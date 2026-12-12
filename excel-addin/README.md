@@ -4,6 +4,8 @@ Office.js task pane. Same four promotion first presets as the Sheets add-on, a f
 
 The manifest id is an Office add-in identifier. It is not an OAuth client id.
 
+Node.js 18 or newer is required.
+
 ## Run the task pane
 
 From `excel-addin/`:
@@ -12,7 +14,13 @@ From `excel-addin/`:
 npm start
 ```
 
-That serves `https://localhost:3000/taskpane.html` and creates a localhost certificate under `.certs/` on first launch. Trust that certificate in the OS before Excel will load the page.
+That serves `https://localhost:3000/taskpane.html`. The first launch writes `.certs/localhost.crt` and `.certs/localhost.key`. Trust the certificate before Excel will load the page.
+
+macOS, from the repo root: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain .certs/localhost.crt`
+Or open `.certs/localhost.crt` in Keychain Access and set Secure Sockets Layer to Always Trust.
+
+Windows, from the repo root: `certutil -addstore -user Root .certs\localhost.crt`
+Restart Excel after the certificate is in the Current User Trusted Root store.
 
 ## Sideload
 
@@ -34,7 +42,23 @@ Open the Settings drawer in the task pane.
 
 Caller email is optional. When set, it is sent as `user_email` and stamped on `_lineage` if the token has no email claim.
 
-For Entra ID, register the add-in in the tenant and add `WebApplicationInfo` to the manifest with your own `<ENTRA_CLIENT_ID>` and Application ID URI. Leave that block out until the registration exists. Do not commit a real client id.
+## Entra ID checklist
+
+This matches `python scripts/deploy_agentcore_oidc.py --idp entra`. Do not commit the client id, tenant id, or audience.
+
+1. Register an application in Microsoft Entra ID and copy its application (client) id into `ENTRA_CLIENT_ID`.
+2. Copy the directory (tenant) id into `ENTRA_TENANT_ID`. The discovery URL is `https://login.microsoftonline.com/<TENANT_ID>/v2.0/.well-known/openid-configuration`.
+3. Set an Application ID URI such as `api://localhost:3000/<ENTRA_CLIENT_ID>` and expose a scope the task pane can request. Put the value that appears in the access token `aud` claim into `ENTRA_AUDIENCE`.
+4. Preauthorize the Office applications that call `Office.auth.getAccessToken`.
+5. Add `WebApplicationInfo` to `manifest.xml` with that client id and resource only on your machine. Leave it out of git.
+6. Load the variables, then deploy. `--client-id` overrides `ENTRA_CLIENT_ID` and is sent as `allowedClients`. `ENTRA_AUDIENCE` is `allowedAudience`.
+
+```bash
+set -a
+source .env
+set +a
+python scripts/deploy_agentcore_oidc.py --idp entra --client-id "$ENTRA_CLIENT_ID" --with-dependencies
+```
 
 ## What apply does
 

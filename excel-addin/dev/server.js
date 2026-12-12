@@ -22,8 +22,8 @@ const types = {
 };
 
 function ensureCerts() {
-  const key = path.join(certDir, "key.pem");
-  const cert = path.join(certDir, "cert.pem");
+  const key = path.join(certDir, "localhost.key");
+  const cert = path.join(certDir, "localhost.crt");
   if (fs.existsSync(key) && fs.existsSync(cert)) return { key, cert };
   fs.mkdirSync(certDir, { recursive: true });
   execFileSync("openssl", [

@@ -17,6 +17,8 @@ npm-debug.log*
 # Local secrets, certs, and packages
 .env
 .certs/
+*.pem
+*.key
 *.zip
 
 # Generated dataset

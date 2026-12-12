@@ -63,41 +63,64 @@ The shell records the ExecuteSql statement in `_lineage`. `EXECUTION_MODE=local`
 
 Bring your own ontology is published when `CreateOntology` accepts the Turtle in `context/ontology/merchandising.ttl`. The Glue connection is mapped to the AWS managed Data ontology, because a Glue source does not take a customer ontology as its mapping target.
 
-## Quickstart
+## Prerequisites
 
-Set the placeholders in `.env.example` before any AWS call. The scripts refuse a value that still contains `<` or `>`.
+1. AWS CLI v2, configured for an account where you can create IAM roles, S3 buckets, and Glue databases, and where you can call Bedrock.
+2. Claude model access enabled for the model id in that region. The default is `us.anthropic.claude-haiku-5-5`.
+3. Python 3.11 or newer for the dataset scripts and the local shell. The AgentCore code package itself targets Python 3.13.
+4. Node.js 18 or newer, only if you sideload the Excel add-in.
 
-### 1. Provision the synthetic dataset and AWS Context
+The scripts refuse an environment value that still contains `<` or `>`.
+
+## AWS Quickstart
+
+### Step 1. Deploy the foundation stack
 
 ```bash
+aws cloudformation deploy --template-file infra/cloudformation.yaml --stack-name agentic-workbook-foundation --capabilities CAPABILITY_NAMED_IAM
+```
+
+This creates the demo bucket (public access blocked, server side encryption on), the Glue database, and the least privilege roles. Copy the stack outputs into `.env`: `DemoBucketName`, `GlueDatabaseName`, `RuntimeRoleArn`, `IngestionRoleArn`, and `DataAccessRoleArn`.
+
+`DataAccessRole` is optional at query time. Leave `DATA_ACCESS_ROLE_ARN` unset and AWS Context reads with the caller credentials. `AgentContextId` defaults to `*` so the runtime role can exist before the agent context does. After `setup_context.py` prints `AGENT_CONTEXT_ID`, update the stack parameter to that id if you want the ExecuteSql permission narrowed.
+
+AWS Context and Bedrock AgentCore Runtime are not in this template. Those re:Invent 2026 services are provisioned via API and CLI scripts right after the CloudFormation foundation stack: `scripts/setup_context.py`, then `scripts/deploy_agentcore.py` or `scripts/deploy_agentcore_oidc.py`.
+
+Fallback: create the same roles by hand from `iam/`. Replace `<ACCOUNT_ID>`, `<REGION>`, `<DEMO_BUCKET>`, and `<AGENT_CONTEXT_ID>` in those JSON files before you attach them. The stack above does that substitution with `${AWS::AccountId}` and `${AWS::Region}`.
+
+### Step 2. Load `.env`, then build data, context, and the runtime
+
+```bash
+cp .env.example .env
 python -m venv .venv
 source .venv/bin/activate
 pip install -r scripts/requirements.txt
+set -a
+source .env
+set +a
 python scripts/generate_dataset.py --out build/dataset
 python scripts/provision_data.py --data build/dataset
 python scripts/setup_context.py
+python scripts/deploy_agentcore_oidc.py --idp google --client-id "$GOOGLE_OIDC_CLIENT_ID" --with-dependencies
 ```
 
-`provision_data.py` uploads Parquet plus the handbook, ontology, and memos, then registers Glue database `merchandising`. `setup_context.py` prints `ONTOLOGY_ID`, `CONNECTION_ID`, and `AGENT_CONTEXT_ID`.
+`set -a` exports every variable `source .env` assigns. `set +a` turns that export behavior off again. Run those three lines in the same shell you use for the Python scripts, so `DEMO_BUCKET`, `INGESTION_ROLE_ARN`, and `RUNTIME_ROLE_ARN` are visible. Put `AGENT_CONTEXT_ID` and `CONNECTION_ID` from the `setup_context.py` output into `.env` before the deploy if the runtime should call ExecuteSql.
 
-Create the roles in `iam/` first. Replace `<ACCOUNT_ID>`, `<REGION>`, `<DEMO_BUCKET>`, and `<AGENT_CONTEXT_ID>` in the JSON, then attach the trust and permissions documents. The runtime role is read only. The ingestion role is what Glue assumes to push catalog metadata. The data access role is optional. Omit `DATA_ACCESS_ROLE_ARN` and AWS Context uses the caller credentials.
+`provision_data.py` uploads Parquet plus the handbook, ontology, and memos, then registers the Glue tables. `setup_context.py` prints `ONTOLOGY_ID`, `CONNECTION_ID`, and `AGENT_CONTEXT_ID`.
 
-### 2. Deploy Bedrock AgentCore Runtime
-
-SigV4 debug runtime, direct Python 3.13 code, no JWT authorizer:
+SigV4 debug runtime, with no JWT authorizer:
 
 ```bash
 python scripts/deploy_agentcore.py --with-dependencies
 ```
 
-OIDC runtime for Google Sheets or Entra ID:
+Entra ID instead of Google:
 
 ```bash
-python scripts/deploy_agentcore_oidc.py --idp google --with-dependencies
-python scripts/deploy_agentcore_oidc.py --idp entra --with-dependencies
+python scripts/deploy_agentcore_oidc.py --idp entra --client-id "$ENTRA_CLIENT_ID" --with-dependencies
 ```
 
-`--package-only` writes the zip and does not call AWS. The zip root `main.py` is the shim in `agent/runtime_entry.py`. Dependencies are installed for `manylinux2014_aarch64` and Python 3.13, which is what AgentCore direct code deploy expects. Set `MODEL_ID` to override the default `us.anthropic.claude-haiku-5-5`.
+`--package-only` writes the zip and does not call AWS. The zip root `main.py` is the shim in `agent/runtime_entry.py`. Dependencies are installed for `manylinux2014_aarch64` and Python 3.13. Set `MODEL_ID` to override the default.
 
 Invoke a check:
 
@@ -110,11 +133,11 @@ JWT mode reads `AGENT_RUNTIME_URL` and `AGENT_JWT`.
 
 To emit GenAI traces, launch the process under `opentelemetry-instrument` in the runtime entry point and keep the runtime role's X-Ray permissions. The shell also sets span attributes when an OpenTelemetry SDK is already configured.
 
-### 3. Install a client
+## Client setup
 
-Google Sheets: follow `apps-script/README.md`. The menu name is AgenticWorkbook.
+Google Sheets: [apps-script/README.md](apps-script/README.md). The menu name is AgenticWorkbook.
 
-Excel: follow `excel-addin/README.md`. `npm start` serves `https://localhost:3000/taskpane.html`. The Home tab button is Open AgenticWorkbook.
+Microsoft Excel: [excel-addin/README.md](excel-addin/README.md). `npm start` serves `https://localhost:3000/taskpane.html`. The Home tab button is Open AgenticWorkbook.
 
 Both clients lead with the same four presets:
 
@@ -132,8 +155,9 @@ agent/            Strands entrypoint and the deterministic shell
 apps-script/      Google Sheets add-on
 excel-addin/      Excel Office.js task pane
 context/          Handbook, Turtle ontology, regional memos
+infra/            CloudFormation foundation stack
 scripts/          Dataset, Glue, AWS Context, AgentCore deploy
-iam/              Runtime, ingestion, and data access role templates
+iam/              Role JSON fallback, same permissions as the stack
 tests/            pytest for the shell
 ```
 
