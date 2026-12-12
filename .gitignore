@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Local secrets, certs, and packages
+.env
+.certs/
+*.zip
+
+# Generated dataset
+data/
+
+# OS
+.DS_Store

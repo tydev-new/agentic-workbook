@@ -1,0 +1,148 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix merch: <https://example.com/ontology/merchandising#> .
+
+<https://example.com/ontology/merchandising> a owl:Ontology ;
+    rdfs:label "Merchandising" ;
+    rdfs:comment "Produce merchandising concepts for AgenticWorkbook. Handbook rules HB-1.1 through HB-4.4 constrain how agents use these classes." .
+
+merch:Store a owl:Class ;
+    rdfs:label "Store" ;
+    skos:definition "A retail location. HB-2.1 excludes a store from a period when openedOn is fewer than 60 days before the period end." .
+
+merch:Product a owl:Class ;
+    rdfs:label "Product" ;
+    skos:definition "A governed produce SKU. HB-1.1 limits reporting to the published produce list." .
+
+merch:Region a owl:Class ;
+    rdfs:label "Region" ;
+    skos:definition "Pacific, Mountain, Central, or Atlantic. HB-2.4 rolls a region up from eligible stores only." .
+
+merch:Promotion a owl:Class ;
+    rdfs:label "Promotion" ;
+    skos:definition "A dated offer on one SKU. HB-2.2 and HB-3.7 compare it with the prior window of the same length and do not apply ad hoc adjustments." .
+
+merch:DailySales a owl:Class ;
+    rdfs:label "DailySales" ;
+    skos:definition "One store, one SKU, one day: units, net sales, cost, and shrink." .
+
+merch:Shipment a owl:Class ;
+    rdfs:label "Shipment" ;
+    skos:definition "Inbound cases received by a store for a SKU. Shipments are not sales." .
+
+merch:storeId a owl:DatatypeProperty ;
+    rdfs:label "storeId" ;
+    rdfs:domain merch:Store ;
+    rdfs:range xsd:string .
+
+merch:storeName a owl:DatatypeProperty ;
+    rdfs:label "storeName" ;
+    rdfs:domain merch:Store ;
+    rdfs:range xsd:string .
+
+merch:openedOn a owl:DatatypeProperty ;
+    rdfs:label "openedOn" ;
+    rdfs:domain merch:Store ;
+    rdfs:range xsd:date .
+
+merch:skuId a owl:DatatypeProperty ;
+    rdfs:label "skuId" ;
+    rdfs:domain merch:Product ;
+    rdfs:range xsd:string .
+
+merch:skuName a owl:DatatypeProperty ;
+    rdfs:label "skuName" ;
+    rdfs:domain merch:Product ;
+    rdfs:range xsd:string .
+
+merch:unitCost a owl:DatatypeProperty ;
+    rdfs:label "unitCost" ;
+    rdfs:domain merch:Product ;
+    rdfs:range xsd:decimal .
+
+merch:regionName a owl:DatatypeProperty ;
+    rdfs:label "regionName" ;
+    rdfs:domain merch:Region ;
+    rdfs:range xsd:string .
+
+merch:promoId a owl:DatatypeProperty ;
+    rdfs:label "promoId" ;
+    rdfs:domain merch:Promotion ;
+    rdfs:range xsd:string .
+
+merch:promoStart a owl:DatatypeProperty ;
+    rdfs:label "promoStart" ;
+    rdfs:domain merch:Promotion ;
+    rdfs:range xsd:date .
+
+merch:promoEnd a owl:DatatypeProperty ;
+    rdfs:label "promoEnd" ;
+    rdfs:domain merch:Promotion ;
+    rdfs:range xsd:date .
+
+merch:saleDate a owl:DatatypeProperty ;
+    rdfs:label "saleDate" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range xsd:date .
+
+merch:netSales a owl:DatatypeProperty ;
+    rdfs:label "netSales" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range xsd:decimal .
+
+merch:units a owl:DatatypeProperty ;
+    rdfs:label "units" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range xsd:decimal .
+
+merch:cogs a owl:DatatypeProperty ;
+    rdfs:label "cogs" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range xsd:decimal .
+
+merch:shrink a owl:DatatypeProperty ;
+    rdfs:label "shrink" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range xsd:decimal .
+
+merch:cases a owl:DatatypeProperty ;
+    rdfs:label "cases" ;
+    rdfs:domain merch:Shipment ;
+    rdfs:range xsd:integer .
+
+merch:storeInRegion a owl:ObjectProperty ;
+    rdfs:label "storeInRegion" ;
+    rdfs:domain merch:Store ;
+    rdfs:range merch:Region .
+
+merch:saleStore a owl:ObjectProperty ;
+    rdfs:label "saleStore" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range merch:Store .
+
+merch:saleProduct a owl:ObjectProperty ;
+    rdfs:label "saleProduct" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range merch:Product .
+
+merch:salePromotion a owl:ObjectProperty ;
+    rdfs:label "salePromotion" ;
+    rdfs:domain merch:DailySales ;
+    rdfs:range merch:Promotion .
+
+merch:shipmentStore a owl:ObjectProperty ;
+    rdfs:label "shipmentStore" ;
+    rdfs:domain merch:Shipment ;
+    rdfs:range merch:Store .
+
+merch:shipmentProduct a owl:ObjectProperty ;
+    rdfs:label "shipmentProduct" ;
+    rdfs:domain merch:Shipment ;
+    rdfs:range merch:Product .
+
+merch:promotionProduct a owl:ObjectProperty ;
+    rdfs:label "promotionProduct" ;
+    rdfs:domain merch:Promotion ;
+    rdfs:range merch:Product .

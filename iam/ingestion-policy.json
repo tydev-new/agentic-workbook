@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "IngestIntoAgentContext",
+      "Effect": "Allow",
+      "Action": "context:IngestAgentContext",
+      "Resource": "arn:aws:context:<REGION>:<ACCOUNT_ID>:agent-context/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "<ACCOUNT_ID>"
+        }
+      }
+    },
+    {
+      "Sid": "SendCatalogMetadata",
+      "Effect": "Allow",
+      "Action": "glue:SendMetadata",
+      "Resource": "arn:aws:glue:<REGION>:<ACCOUNT_ID>:catalog"
+    }
+  ]
+}
