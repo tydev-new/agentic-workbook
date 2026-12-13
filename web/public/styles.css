@@ -719,3 +719,20 @@ html body .arch-svg text{font-size:15px !important}
 #demo .query-bar .preset.boundary{border-style:solid}
 #demo .query-bar .preset.on,#demo .query-bar .preset.hero.on{border-color:var(--teal);background:#f0fdfa;box-shadow:inset 0 -3px 0 var(--teal)}
 @media (min-width:761px){#demo .app-body{height:690px}}
+
+/* v29 compare checkmark matrix */
+#compare .cmp-checks{min-width:900px;table-layout:fixed}
+#compare .cmp-checks th,#compare .cmp-checks td{vertical-align:middle;padding:12px 12px}
+#compare .cmp-checks thead th{text-align:center;vertical-align:bottom;line-height:1.35}
+#compare .cmp-checks thead th span{display:block;font-weight:400;margin-top:3px;color:var(--text2)}
+#compare .cmp-checks thead th:first-child{text-align:left;width:27%}
+#compare .cmp-checks tbody th{text-align:left;font-weight:700;line-height:1.4}
+#compare .cmp-checks td{text-align:center}
+#compare .cmp-checks .us{background:#f0fdfa}
+#compare .cmp-checks thead th.us{background:#f0fdfa;color:var(--teal)}
+#compare .cmp-checks .mk{display:block;font-weight:700;line-height:1.3}
+#compare .cmp-checks .mk.yes{color:var(--teal)}
+#compare .cmp-checks .mk.mk-part{color:#92400e}
+#compare .cmp-checks .mk.no{color:#94a3b8}
+#compare .cmp-checks .mn{display:block;font-weight:400;color:var(--text2);line-height:1.35;margin-top:2px}
+#compare .cmp-checks .mk{border:0;background:transparent;padding:0;border-radius:0;box-shadow:none}
