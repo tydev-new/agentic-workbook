@@ -696,3 +696,7 @@ html body .arch-svg text{font-size:15px !important}
 .hero-sub{font-size:var(--fs-normal);font-weight:400;line-height:1.6;color:var(--text2);max-width:820px;margin:0 auto 22px}
 .hero-position{margin-bottom:14px}
 .hba .hba-metric{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-weight:400}
+
+/* v23 Beat 1 hero text left aligned with the Before card */
+.hero-one{text-align:left}
+.hero-position,.hero-sub,.hero-example{margin-left:0;margin-right:0;max-width:none;text-align:left}
