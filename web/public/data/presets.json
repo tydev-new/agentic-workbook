@@ -1,0 +1,2467 @@
+{
+ "product": "AgenticWorkbook",
+ "presets": [
+  {
+   "id": "blueberry-bash",
+   "label": "Blueberry Bash Promo Lift + Chart",
+   "prompt": "How did the Blueberry Bash promo perform in June 2026?",
+   "intent": "promo",
+   "month": "2026-06",
+   "answer": [
+    "**Promo:** Blueberry Bash (PR-2602) ran June 10 to 23, 2026 at 20% off across all regions. Promo-day figures cover those 14 days. Per [HB-2.2], promo activity is noted as context and not adjusted for. Per [HB-2.1], Cedar Opening (W-128, West, opened 2026-05-11) is excluded.",
+    "**Lift by region (avg daily units, promo vs non-promo):** West is up 32.37% (621.0 vs 469.1), Midwest is up 32.67% (680.4 vs 512.9), and East is up 31.65% (717.1 vs 544.7). Every region lifted by about 32%.",
+    "**Promo-day revenue and gross margin:** West took in $31,228.84 revenue and $11,232.64 gross margin. Midwest took in $34,217.41 and $12,307.61. East took in $36,060.04 and $12,970.34, the strongest of the three on both measures.",
+    "**Takeaway:** The promo lifted volume consistently across regions, and East delivered the biggest promo-day revenue and margin. Keep Blueberry Bash's mechanics in mind for future produce promos, since the 20% discount drove roughly a one-third volume lift in every region."
+   ],
+   "highlights": [
+    {
+     "label": "West",
+     "value": "+32.4% lift",
+     "delta": 32.37
+    },
+    {
+     "label": "Midwest",
+     "value": "+32.7% lift",
+     "delta": 32.67
+    },
+    {
+     "label": "East",
+     "value": "+31.6% lift",
+     "delta": 31.65
+    }
+   ],
+   "excluded": [
+    {
+     "store_id": "W-128",
+     "store_name": "Cedar Opening",
+     "region": "West",
+     "open_date": "2026-05-11"
+    }
+   ],
+   "promo": {
+    "name": "Blueberry Bash",
+    "calendar": [
+     {
+      "promo_id": "PR-2602",
+      "region": "All",
+      "start_date": "2026-06-10",
+      "end_date": "2026-06-23",
+      "discount_pct": "0.2",
+      "promo_name": "Blueberry Bash"
+     }
+    ]
+   },
+   "model_id": "us.anthropic.claude-haiku-5-5",
+   "capture": "Live AgentCore capture",
+   "default_cell": "E2",
+   "sheet": {
+    "name": "Blueberry Bash Promo Lift",
+    "range": "A1:K5",
+    "cells": [
+     [
+      {
+       "f": null,
+       "d": "Region",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Avg Daily Units (Promo)",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Avg Daily Units (Non-Promo)",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Lift %",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Gross Margin $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Days",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Non-Promo Days",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Units",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Non-Promo Units",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Unit Cost $",
+       "n": false
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "West",
+       "n": false
+      },
+      {
+       "f": "=I2/G2",
+       "d": "621.0",
+       "n": true
+      },
+      {
+       "f": "=J2/H2",
+       "d": "469.1",
+       "n": true
+      },
+      {
+       "f": "=B2/C2-1",
+       "d": "+32.4%",
+       "n": true
+      },
+      {
+       "f": "=31228.84+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Blueberries 1pt 2026-06 West promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$31,229",
+       "n": true
+      },
+      {
+       "f": "=E2-I2*K2",
+       "d": "$11,233",
+       "n": true
+      },
+      {
+       "f": "=14+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 West promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "14",
+       "n": true
+      },
+      {
+       "f": "=16+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 West non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "16",
+       "n": true
+      },
+      {
+       "f": "=8694+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 West promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "8,694",
+       "n": true
+      },
+      {
+       "f": "=7506+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 West non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "7,506",
+       "n": true
+      },
+      {
+       "f": "=2.3+N(\"AWS Context: merchandising_curated.warehouse_shipments | SUM(units_sold*unit_cost_usd)/SUM(units_sold) | Blueberries 1pt 2026-06 West promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$2.30",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Midwest",
+       "n": false
+      },
+      {
+       "f": "=I3/G3",
+       "d": "680.4",
+       "n": true
+      },
+      {
+       "f": "=J3/H3",
+       "d": "512.9",
+       "n": true
+      },
+      {
+       "f": "=B3/C3-1",
+       "d": "+32.7%",
+       "n": true
+      },
+      {
+       "f": "=34217.41+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Blueberries 1pt 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$34,217",
+       "n": true
+      },
+      {
+       "f": "=E3-I3*K3",
+       "d": "$12,308",
+       "n": true
+      },
+      {
+       "f": "=14+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "14",
+       "n": true
+      },
+      {
+       "f": "=16+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 Midwest non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "16",
+       "n": true
+      },
+      {
+       "f": "=9526+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "9,526",
+       "n": true
+      },
+      {
+       "f": "=8206+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 Midwest non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "8,206",
+       "n": true
+      },
+      {
+       "f": "=2.3+N(\"AWS Context: merchandising_curated.warehouse_shipments | SUM(units_sold*unit_cost_usd)/SUM(units_sold) | Blueberries 1pt 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$2.30",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "East",
+       "n": false
+      },
+      {
+       "f": "=I4/G4",
+       "d": "717.1",
+       "n": true
+      },
+      {
+       "f": "=J4/H4",
+       "d": "544.7",
+       "n": true
+      },
+      {
+       "f": "=B4/C4-1",
+       "d": "+31.6%",
+       "n": true
+      },
+      {
+       "f": "=36060.04+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Blueberries 1pt 2026-06 East promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$36,060",
+       "n": true
+      },
+      {
+       "f": "=E4-I4*K4",
+       "d": "$12,970",
+       "n": true
+      },
+      {
+       "f": "=14+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 East promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "14",
+       "n": true
+      },
+      {
+       "f": "=16+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Blueberries 1pt 2026-06 East non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "16",
+       "n": true
+      },
+      {
+       "f": "=10039+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 East promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "10,039",
+       "n": true
+      },
+      {
+       "f": "=8715+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 East non-promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "8,715",
+       "n": true
+      },
+      {
+       "f": "=2.3+N(\"AWS Context: merchandising_curated.warehouse_shipments | SUM(units_sold*unit_cost_usd)/SUM(units_sold) | Blueberries 1pt 2026-06 East promo days | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$2.30",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Total (all covered regions)",
+       "n": false
+      },
+      {
+       "f": "=SUM(B2:B4)",
+       "d": "2,018.5",
+       "n": true
+      },
+      {
+       "f": "=SUM(C2:C4)",
+       "d": "1,526.7",
+       "n": true
+      },
+      {
+       "f": "=B5/C5-1",
+       "d": "+32.2%",
+       "n": true
+      },
+      {
+       "f": "=SUM(E2:E4)",
+       "d": "$101,506",
+       "n": true
+      },
+      {
+       "f": "=SUM(F2:F4)",
+       "d": "$36,511",
+       "n": true
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      },
+      {
+       "f": "=SUM(I2:I4)",
+       "d": "28,259",
+       "n": true
+      },
+      {
+       "f": "=SUM(J2:J4)",
+       "d": "24,427",
+       "n": true
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      }
+     ]
+    ],
+    "charts": [
+     {
+      "type": "COLUMN",
+      "title": "Blueberry Bash: average daily units, promo vs non-promo days (2026-06)",
+      "labels": [
+       "West",
+       "Midwest",
+       "East"
+      ],
+      "series": [
+       {
+        "name": "Avg Daily Units (Promo)",
+        "data": [
+         621.0,
+         680.43,
+         717.07
+        ]
+       },
+       {
+        "name": "Avg Daily Units (Non-Promo)",
+        "data": [
+         469.12,
+         512.88,
+         544.69
+        ]
+       }
+      ],
+      "x_title": "Region",
+      "y_title": "Avg daily units"
+     }
+    ]
+   },
+   "lineage": [
+    [
+     "applied_at_utc",
+     "user_email",
+     "target_tab",
+     "prompt",
+     "step",
+     "as_of_utc",
+     "row_count",
+     "handbook_rules",
+     "source",
+     "sql"
+    ],
+    [
+     "2026-12-12T15:58:04Z",
+     "analyst@acme-retail.example",
+     "Blueberry Bash Promo Lift",
+     "How did the Blueberry Bash promo perform in June 2026?",
+     "promo_calendar_lookup",
+     "2026-12-12T15:56:30+00:00",
+     1,
+     "HB-2.2",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1009' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
+    ],
+    [
+     "2026-12-12T15:58:04Z",
+     "analyst@acme-retail.example",
+     "Blueberry Bash Promo Lift",
+     "How did the Blueberry Bash promo perform in June 2026?",
+     "promo_performance",
+     "2026-12-12T15:56:31+00:00",
+     6,
+     "HB-1.1,HB-2.1,HB-2.2,HB-4.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1009' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
+    ],
+    [
+     "2026-12-12T15:58:04Z",
+     "analyst@acme-retail.example",
+     "Blueberry Bash Promo Lift",
+     "How did the Blueberry Bash promo perform in June 2026?",
+     "hb_2_1_excluded_stores_2026-06",
+     "2026-12-12T15:56:32+00:00",
+     1,
+     "HB-2.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+    ],
+    [
+     "2026-12-12T15:58:04Z",
+     "analyst@acme-retail.example",
+     "Blueberry Bash Promo Lift",
+     "How did the Blueberry Bash promo perform in June 2026?",
+     "handbook",
+     "",
+     "",
+     "",
+     "s3://acme-retail-agentic-workbook-demo/context/handbook/merchandising_ops_handbook.md",
+     ""
+    ],
+    [
+     "2026-12-12T15:58:04Z",
+     "analyst@acme-retail.example",
+     "Blueberry Bash Promo Lift",
+     "How did the Blueberry Bash promo perform in June 2026?",
+     "excluded_store_HB-2.1",
+     "",
+     "",
+     "HB-2.1",
+     "W-128 Cedar Opening opened 2026-05-11",
+     ""
+    ]
+   ]
+  },
+  {
+   "id": "top-skus",
+   "label": "Top 12 Produce SKUs by Margin + Chart",
+   "prompt": "Top 12 produce SKUs by gross margin for June 2026",
+   "intent": "top_skus",
+   "month": "2026-06",
+   "answer": [
+    "**Top 3 by gross margin $:** Strawberries 1lb led at $118,786.50 GM on $250,771.50 revenue (47.37%). Bananas were second at $111,496.09 on $177,099.88 (62.96%). Hass Avocados were third at $104,242.32 on $193,592.88 (53.85%).",
+    "**Highest GM%:** Bananas at 62.96%. **Lowest GM%:** Blueberries 1pt at 42.62%.",
+    "**Takeaway:** Strawberries earn the most margin dollars on sheer revenue despite a below-average margin rate, while Blueberries carry the thinnest margin and still rank 5th by GM$. Excluded from this view under HB-2.1: W-128 (Cedar Opening, opened 2026-05-11)."
+   ],
+   "highlights": [
+    {
+     "label": "#1 Strawberries 1lb",
+     "value": "$118,786 margin (47.37%)",
+     "delta": null
+    },
+    {
+     "label": "#2 Bananas",
+     "value": "$111,496 margin (62.96%)",
+     "delta": null
+    },
+    {
+     "label": "#3 Hass Avocados",
+     "value": "$104,242 margin (53.85%)",
+     "delta": null
+    }
+   ],
+   "excluded": [
+    {
+     "store_id": "W-128",
+     "store_name": "Cedar Opening",
+     "region": "West",
+     "open_date": "2026-05-11"
+    }
+   ],
+   "promo": null,
+   "model_id": "us.anthropic.claude-haiku-5-5",
+   "capture": "Live AgentCore capture",
+   "default_cell": "B2",
+   "sheet": {
+    "name": "Top SKUs 2026-06",
+    "range": "A1:G14",
+    "cells": [
+     [
+      {
+       "f": null,
+       "d": "SKU",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Gross Margin $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Gross Margin %",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Units Sold",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Avg Unit Cost $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "COGS $",
+       "n": false
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Strawberries 1lb",
+       "n": false
+      },
+      {
+       "f": "=250771.5+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$250,772",
+       "n": true
+      },
+      {
+       "f": "=B2-G2",
+       "d": "$118,786",
+       "n": true
+      },
+      {
+       "f": "=IF(B2=0,\"\",C2/B2)",
+       "d": "47.4%",
+       "n": true
+      },
+      {
+       "f": "=62850+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "62,850",
+       "n": true
+      },
+      {
+       "f": "=IF(E2=0,\"\",G2/E2)",
+       "d": "$2.10",
+       "n": true
+      },
+      {
+       "f": "=131985.0+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Strawberries 1lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$131,985",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Bananas",
+       "n": false
+      },
+      {
+       "f": "=177099.88+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Bananas 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$177,100",
+       "n": true
+      },
+      {
+       "f": "=B3-G3",
+       "d": "$111,496",
+       "n": true
+      },
+      {
+       "f": "=IF(B3=0,\"\",C3/B3)",
+       "d": "63.0%",
+       "n": true
+      },
+      {
+       "f": "=312399+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Bananas 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "312,399",
+       "n": true
+      },
+      {
+       "f": "=IF(E3=0,\"\",G3/E3)",
+       "d": "$0.21",
+       "n": true
+      },
+      {
+       "f": "=65603.79+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Bananas 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$65,604",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Hass Avocados",
+       "n": false
+      },
+      {
+       "f": "=193592.88+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Hass Avocados 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$193,593",
+       "n": true
+      },
+      {
+       "f": "=B4-G4",
+       "d": "$104,242",
+       "n": true
+      },
+      {
+       "f": "=IF(B4=0,\"\",C4/B4)",
+       "d": "53.8%",
+       "n": true
+      },
+      {
+       "f": "=114552+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Hass Avocados 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "114,552",
+       "n": true
+      },
+      {
+       "f": "=IF(E4=0,\"\",G4/E4)",
+       "d": "$0.78",
+       "n": true
+      },
+      {
+       "f": "=89350.56+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Hass Avocados 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$89,351",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Baby Spinach 5oz",
+       "n": false
+      },
+      {
+       "f": "=168734.52+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Baby Spinach 5oz 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$168,735",
+       "n": true
+      },
+      {
+       "f": "=B5-G5",
+       "d": "$91,378",
+       "n": true
+      },
+      {
+       "f": "=IF(B5=0,\"\",C5/B5)",
+       "d": "54.2%",
+       "n": true
+      },
+      {
+       "f": "=48348+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Baby Spinach 5oz 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "48,348",
+       "n": true
+      },
+      {
+       "f": "=IF(E5=0,\"\",G5/E5)",
+       "d": "$1.60",
+       "n": true
+      },
+      {
+       "f": "=77356.8+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Baby Spinach 5oz 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$77,357",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Blueberries 1pt",
+       "n": false
+      },
+      {
+       "f": "=211183.52+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Blueberries 1pt 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$211,184",
+       "n": true
+      },
+      {
+       "f": "=B6-G6",
+       "d": "$90,006",
+       "n": true
+      },
+      {
+       "f": "=IF(B6=0,\"\",C6/B6)",
+       "d": "42.6%",
+       "n": true
+      },
+      {
+       "f": "=52686+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Blueberries 1pt 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "52,686",
+       "n": true
+      },
+      {
+       "f": "=IF(E6=0,\"\",G6/E6)",
+       "d": "$2.30",
+       "n": true
+      },
+      {
+       "f": "=121177.8+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Blueberries 1pt 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$121,178",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Gala Apples",
+       "n": false
+      },
+      {
+       "f": "=153779.92+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Gala Apples 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$153,780",
+       "n": true
+      },
+      {
+       "f": "=B7-G7",
+       "d": "$89,791",
+       "n": true
+      },
+      {
+       "f": "=IF(B7=0,\"\",C7/B7)",
+       "d": "58.4%",
+       "n": true
+      },
+      {
+       "f": "=103208+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Gala Apples 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "103,208",
+       "n": true
+      },
+      {
+       "f": "=IF(E7=0,\"\",G7/E7)",
+       "d": "$0.62",
+       "n": true
+      },
+      {
+       "f": "=63988.96+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Gala Apples 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$63,989",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Romaine Hearts 3ct",
+       "n": false
+      },
+      {
+       "f": "=157979.64+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Romaine Hearts 3ct 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$157,980",
+       "n": true
+      },
+      {
+       "f": "=B8-G8",
+       "d": "$86,651",
+       "n": true
+      },
+      {
+       "f": "=IF(B8=0,\"\",C8/B8)",
+       "d": "54.8%",
+       "n": true
+      },
+      {
+       "f": "=52836+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Romaine Hearts 3ct 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "52,836",
+       "n": true
+      },
+      {
+       "f": "=IF(E8=0,\"\",G8/E8)",
+       "d": "$1.35",
+       "n": true
+      },
+      {
+       "f": "=71328.6+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Romaine Hearts 3ct 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$71,329",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Russet Potatoes 5lb",
+       "n": false
+      },
+      {
+       "f": "=163502.22+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Russet Potatoes 5lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$163,502",
+       "n": true
+      },
+      {
+       "f": "=B9-G9",
+       "d": "$83,595",
+       "n": true
+      },
+      {
+       "f": "=IF(B9=0,\"\",C9/B9)",
+       "d": "51.1%",
+       "n": true
+      },
+      {
+       "f": "=40978+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Russet Potatoes 5lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "40,978",
+       "n": true
+      },
+      {
+       "f": "=IF(E9=0,\"\",G9/E9)",
+       "d": "$1.95",
+       "n": true
+      },
+      {
+       "f": "=79907.1+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Russet Potatoes 5lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$79,907",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Yellow Onions 3lb",
+       "n": false
+      },
+      {
+       "f": "=132750.02+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Yellow Onions 3lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$132,750",
+       "n": true
+      },
+      {
+       "f": "=B10-G10",
+       "d": "$70,593",
+       "n": true
+      },
+      {
+       "f": "=IF(B10=0,\"\",C10/B10)",
+       "d": "53.2%",
+       "n": true
+      },
+      {
+       "f": "=44398+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Yellow Onions 3lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "44,398",
+       "n": true
+      },
+      {
+       "f": "=IF(E10=0,\"\",G10/E10)",
+       "d": "$1.40",
+       "n": true
+      },
+      {
+       "f": "=62157.2+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Yellow Onions 3lb 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$62,157",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Roma Tomatoes",
+       "n": false
+      },
+      {
+       "f": "=111830.1+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Roma Tomatoes 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$111,830",
+       "n": true
+      },
+      {
+       "f": "=B11-G11",
+       "d": "$64,151",
+       "n": true
+      },
+      {
+       "f": "=IF(B11=0,\"\",C11/B11)",
+       "d": "57.4%",
+       "n": true
+      },
+      {
+       "f": "=86690+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Roma Tomatoes 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "86,690",
+       "n": true
+      },
+      {
+       "f": "=IF(E11=0,\"\",G11/E11)",
+       "d": "$0.55",
+       "n": true
+      },
+      {
+       "f": "=47679.5+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Roma Tomatoes 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$47,680",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Navel Oranges",
+       "n": false
+      },
+      {
+       "f": "=96416.18+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Navel Oranges 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$96,416",
+       "n": true
+      },
+      {
+       "f": "=B12-G12",
+       "d": "$57,526",
+       "n": true
+      },
+      {
+       "f": "=IF(B12=0,\"\",C12/B12)",
+       "d": "59.7%",
+       "n": true
+      },
+      {
+       "f": "=81022+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Navel Oranges 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "81,022",
+       "n": true
+      },
+      {
+       "f": "=IF(E12=0,\"\",G12/E12)",
+       "d": "$0.48",
+       "n": true
+      },
+      {
+       "f": "=38890.56+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Navel Oranges 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$38,891",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Lemons",
+       "n": false
+      },
+      {
+       "f": "=56068.22+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Lemons 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$56,068",
+       "n": true
+      },
+      {
+       "f": "=B13-G13",
+       "d": "$32,129",
+       "n": true
+      },
+      {
+       "f": "=IF(B13=0,\"\",C13/B13)",
+       "d": "57.3%",
+       "n": true
+      },
+      {
+       "f": "=62998+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Lemons 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "62,998",
+       "n": true
+      },
+      {
+       "f": "=IF(E13=0,\"\",G13/E13)",
+       "d": "$0.38",
+       "n": true
+      },
+      {
+       "f": "=23939.24+N(\"AWS Context: merchandising_curated.pos_daily_sales+warehouse_shipments | SUM(units_sold*unit_cost_usd) | Lemons 2026-06 | HB-2.1 excl W-128 | 2026-12-12T15:56Z | _lineage\")",
+       "d": "$23,939",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Total",
+       "n": false
+      },
+      {
+       "f": "=SUM(B2:B13)",
+       "d": "$1,873,709",
+       "n": true
+      },
+      {
+       "f": "=SUM(C2:C13)",
+       "d": "$1,000,343",
+       "n": true
+      },
+      {
+       "f": "=IF(B14=0,\"\",C14/B14)",
+       "d": "53.4%",
+       "n": true
+      },
+      {
+       "f": "=SUM(E2:E13)",
+       "d": "1,062,965",
+       "n": true
+      },
+      {
+       "f": "=IF(E14=0,\"\",G14/E14)",
+       "d": "$0.82",
+       "n": true
+      },
+      {
+       "f": "=SUM(G2:G13)",
+       "d": "$873,365",
+       "n": true
+      }
+     ]
+    ],
+    "charts": [
+     {
+      "type": "BAR",
+      "title": "Produce SKUs ranked by gross margin $ (2026-06)",
+      "labels": [
+       "Strawberries 1lb",
+       "Bananas",
+       "Hass Avocados",
+       "Baby Spinach 5oz",
+       "Blueberries 1pt",
+       "Gala Apples",
+       "Romaine Hearts 3ct",
+       "Russet Potatoes 5lb",
+       "Yellow Onions 3lb",
+       "Roma Tomatoes",
+       "Navel Oranges",
+       "Lemons"
+      ],
+      "series": [
+       {
+        "name": "Revenue $",
+        "data": [
+         250771.5,
+         177099.88,
+         193592.88,
+         168734.52,
+         211183.52,
+         153779.92,
+         157979.64,
+         163502.22,
+         132750.02,
+         111830.1,
+         96416.18,
+         56068.22
+        ]
+       },
+       {
+        "name": "Gross Margin $",
+        "data": [
+         118786.5,
+         111496.09,
+         104242.32,
+         91377.72,
+         90005.72,
+         89790.96,
+         86651.04,
+         83595.12,
+         70592.82,
+         64150.6,
+         57525.62,
+         32128.98
+        ]
+       }
+      ],
+      "x_title": "USD",
+      "y_title": "SKU"
+     }
+    ]
+   },
+   "lineage": [
+    [
+     "applied_at_utc",
+     "user_email",
+     "target_tab",
+     "prompt",
+     "step",
+     "as_of_utc",
+     "row_count",
+     "handbook_rules",
+     "source",
+     "sql"
+    ],
+    [
+     "2026-12-12T15:58:41Z",
+     "analyst@acme-retail.example",
+     "Top SKUs 2026-06",
+     "Top 12 produce SKUs by gross margin for June 2026",
+     "top_skus_performance",
+     "2026-12-12T15:56:29+00:00",
+     12,
+     "HB-1.1,HB-2.1,HB-4.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"p\".\"sku_id\", \"p\".\"sku_name\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" WHERE \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"p\".\"sku_id\", \"p\".\"sku_name\""
+    ],
+    [
+     "2026-12-12T15:58:41Z",
+     "analyst@acme-retail.example",
+     "Top SKUs 2026-06",
+     "Top 12 produce SKUs by gross margin for June 2026",
+     "hb_2_1_excluded_stores_2026-06",
+     "2026-12-12T15:56:30+00:00",
+     1,
+     "HB-2.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+    ],
+    [
+     "2026-12-12T15:58:41Z",
+     "analyst@acme-retail.example",
+     "Top SKUs 2026-06",
+     "Top 12 produce SKUs by gross margin for June 2026",
+     "handbook",
+     "",
+     "",
+     "",
+     "s3://acme-retail-agentic-workbook-demo/context/handbook/merchandising_ops_handbook.md",
+     ""
+    ],
+    [
+     "2026-12-12T15:58:41Z",
+     "analyst@acme-retail.example",
+     "Top SKUs 2026-06",
+     "Top 12 produce SKUs by gross margin for June 2026",
+     "excluded_store_HB-2.1",
+     "",
+     "",
+     "HB-2.1",
+     "W-128 Cedar Opening opened 2026-05-11",
+     ""
+    ]
+   ]
+  },
+  {
+   "id": "summer-banana-days",
+   "label": "Summer Banana Days Promo Lift + Chart",
+   "prompt": "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+   "intent": "promo",
+   "month": "2026-06",
+   "answer": [
+    "**Promo:** Summer Banana Days (PR-2601) ran June 4 to 17, 2026 at 20% off in the Midwest only. Per [HB-2.2], promo activity is noted as context and not adjusted for. Per [HB-2.1], Cedar Opening (W-128, West, opened 2026-05-11) is excluded.",
+    "**Lift (avg daily units, promo vs non-promo):** Midwest is up 30.98% (4,367.7 vs 3,334.8) across 14 promo days and 16 non-promo days.",
+    "**Promo-day revenue and gross margin:** Midwest took in $28,861.79 revenue and $16,020.71 gross margin on 61,148 units.",
+    "**Takeaway:** A single-region promo still lifted volume by about 31%, in line with Blueberry Bash, which makes Summer Banana Days a good candidate to test in West and East next June."
+   ],
+   "highlights": [
+    {
+     "label": "Midwest",
+     "value": "+31.0% lift",
+     "delta": 30.98
+    }
+   ],
+   "excluded": [
+    {
+     "store_id": "W-128",
+     "store_name": "Cedar Opening",
+     "region": "West",
+     "open_date": "2026-05-11"
+    }
+   ],
+   "promo": {
+    "name": "Summer Banana Days",
+    "calendar": [
+     {
+      "promo_id": "PR-2601",
+      "region": "Midwest",
+      "start_date": "2026-06-04",
+      "end_date": "2026-06-17",
+      "discount_pct": "0.2",
+      "promo_name": "Summer Banana Days"
+     }
+    ]
+   },
+   "model_id": "us.anthropic.claude-haiku-5-5",
+   "capture": "Governed tool replay (same agent code and data)",
+   "default_cell": "E2",
+   "sheet": {
+    "name": "Summer Banana Days Promo Lift",
+    "range": "A1:K3",
+    "cells": [
+     [
+      {
+       "f": null,
+       "d": "Region",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Avg Daily Units (Promo)",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Avg Daily Units (Non-Promo)",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Lift %",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Gross Margin $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Days",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Non-Promo Days",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Promo Units",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Non-Promo Units",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Unit Cost $",
+       "n": false
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Midwest",
+       "n": false
+      },
+      {
+       "f": "=I2/G2",
+       "d": "4,367.7",
+       "n": true
+      },
+      {
+       "f": "=J2/H2",
+       "d": "3,334.8",
+       "n": true
+      },
+      {
+       "f": "=B2/C2-1",
+       "d": "+31.0%",
+       "n": true
+      },
+      {
+       "f": "=28861.79+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Bananas 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$28,862",
+       "n": true
+      },
+      {
+       "f": "=E2-I2*K2",
+       "d": "$16,021",
+       "n": true
+      },
+      {
+       "f": "=14+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Bananas 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "14",
+       "n": true
+      },
+      {
+       "f": "=16+N(\"AWS Context: merchandising_curated.pos_daily_sales+promo_calendar | COUNT(DISTINCT sale_date) | Bananas 2026-06 Midwest non-promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "16",
+       "n": true
+      },
+      {
+       "f": "=61148+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Bananas 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "61,148",
+       "n": true
+      },
+      {
+       "f": "=53356+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Bananas 2026-06 Midwest non-promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "53,356",
+       "n": true
+      },
+      {
+       "f": "=0.21+N(\"AWS Context: merchandising_curated.warehouse_shipments | SUM(units_sold*unit_cost_usd)/SUM(units_sold) | Bananas 2026-06 Midwest promo days | HB-2.1 excl W-128 | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$0.21",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "Total (all covered regions)",
+       "n": false
+      },
+      {
+       "f": "=SUM(B2:B2)",
+       "d": "4,367.7",
+       "n": true
+      },
+      {
+       "f": "=SUM(C2:C2)",
+       "d": "3,334.8",
+       "n": true
+      },
+      {
+       "f": "=B3/C3-1",
+       "d": "+31.0%",
+       "n": true
+      },
+      {
+       "f": "=SUM(E2:E2)",
+       "d": "$28,862",
+       "n": true
+      },
+      {
+       "f": "=SUM(F2:F2)",
+       "d": "$16,021",
+       "n": true
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      },
+      {
+       "f": "=SUM(I2:I2)",
+       "d": "61,148",
+       "n": true
+      },
+      {
+       "f": "=SUM(J2:J2)",
+       "d": "53,356",
+       "n": true
+      },
+      {
+       "f": null,
+       "d": "",
+       "n": false
+      }
+     ]
+    ],
+    "charts": [
+     {
+      "type": "COLUMN",
+      "title": "Summer Banana Days: average daily units, promo vs non-promo days (2026-06)",
+      "labels": [
+       "Midwest"
+      ],
+      "series": [
+       {
+        "name": "Avg Daily Units (Promo)",
+        "data": [
+         4367.71
+        ]
+       },
+       {
+        "name": "Avg Daily Units (Non-Promo)",
+        "data": [
+         3334.75
+        ]
+       }
+      ],
+      "x_title": "Region",
+      "y_title": "Avg daily units"
+     }
+    ]
+   },
+   "lineage": [
+    [
+     "applied_at_utc",
+     "user_email",
+     "target_tab",
+     "prompt",
+     "step",
+     "as_of_utc",
+     "row_count",
+     "handbook_rules",
+     "source",
+     "sql"
+    ],
+    [
+     "2026-12-12T16:02:17Z",
+     "analyst@acme-retail.example",
+     "Summer Banana Days Promo Lift",
+     "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+     "promo_calendar_lookup",
+     "2026-12-12T16:29:45+00:00",
+     1,
+     "HB-2.2",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1001' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
+    ],
+    [
+     "2026-12-12T16:02:17Z",
+     "analyst@acme-retail.example",
+     "Summer Banana Days Promo Lift",
+     "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+     "promo_performance",
+     "2026-12-12T16:29:45+00:00",
+     4,
+     "HB-1.1,HB-2.1,HB-2.2,HB-4.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1001' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
+    ],
+    [
+     "2026-12-12T16:02:17Z",
+     "analyst@acme-retail.example",
+     "Summer Banana Days Promo Lift",
+     "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+     "hb_2_1_excluded_stores_2026-06",
+     "2026-12-12T16:29:45+00:00",
+     1,
+     "HB-2.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+    ],
+    [
+     "2026-12-12T16:02:17Z",
+     "analyst@acme-retail.example",
+     "Summer Banana Days Promo Lift",
+     "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+     "handbook",
+     "",
+     "",
+     "",
+     "s3://acme-retail-agentic-workbook-demo/context/handbook/merchandising_ops_handbook.md",
+     ""
+    ],
+    [
+     "2026-12-12T16:02:17Z",
+     "analyst@acme-retail.example",
+     "Summer Banana Days Promo Lift",
+     "Analyze Summer Banana Days promotion lift, revenue, and gross margin by region in June 2026 with a chart",
+     "excluded_store_HB-2.1",
+     "",
+     "",
+     "HB-2.1",
+     "W-128 Cedar Opening opened 2026-05-11",
+     ""
+    ]
+   ]
+  },
+  {
+   "id": "produce-revenue-trend",
+   "label": "18-Month Produce Revenue Trend + Chart",
+   "prompt": "Show an 18-month strawberries revenue trend by region with a chart",
+   "intent": "trend",
+   "month": "2026-06",
+   "answer": [
+    "**Overall shape (2025-01 to 2026-06):** Strawberries 1lb revenue follows a clear seasonal wave in all three regions, rising into summer and dipping in winter. East is consistently the largest region, then Midwest, then West.",
+    "**Peak and low:** The peak month was 2025-08 at $269,341 across all regions. The low was 2026-02 at $204,607.",
+    "**Latest month (2026-06):** West $78,519, Midwest $83,567, East $88,686, for $250,772 total vs $252,818 in 2025-06 (-0.8% YoY).",
+    "**Takeaway:** Demand is stable year over year, so the summer peak is the window to protect with in-stock and promo planning. Per [HB-2.1], stores opened fewer than 60 days before each month end are excluded for that month."
+   ],
+   "highlights": [
+    {
+     "label": "West 2026-06",
+     "value": "$78,519",
+     "delta": null
+    },
+    {
+     "label": "Midwest 2026-06",
+     "value": "$83,567",
+     "delta": null
+    },
+    {
+     "label": "East 2026-06",
+     "value": "$88,686",
+     "delta": null
+    }
+   ],
+   "excluded": [
+    {
+     "store_id": "W-128",
+     "store_name": "Cedar Opening",
+     "region": "West",
+     "open_date": "2026-05-11"
+    }
+   ],
+   "promo": null,
+   "model_id": "us.anthropic.claude-haiku-5-5",
+   "capture": "Governed tool replay (same agent code and data)",
+   "default_cell": "B2",
+   "sheet": {
+    "name": "Strawberries 1lb 18M Trend",
+    "range": "A1:H19",
+    "cells": [
+     [
+      {
+       "f": null,
+       "d": "Month",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "West Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Midwest Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "East Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "All Regions Revenue $",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "West Units Sold",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "Midwest Units Sold",
+       "n": false
+      },
+      {
+       "f": null,
+       "d": "East Units Sold",
+       "n": false
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-01",
+       "n": false
+      },
+      {
+       "f": "=71325.24+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-01 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$71,325",
+       "n": true
+      },
+      {
+       "f": "=75035.94+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-01 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$75,036",
+       "n": true
+      },
+      {
+       "f": "=80973.06+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-01 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$80,973",
+       "n": true
+      },
+      {
+       "f": "=SUM(B2:D2)",
+       "d": "$227,334",
+       "n": true
+      },
+      {
+       "f": "=17876+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-01 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "17,876",
+       "n": true
+      },
+      {
+       "f": "=18806+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-01 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,806",
+       "n": true
+      },
+      {
+       "f": "=20294+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-01 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,294",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-02",
+       "n": false
+      },
+      {
+       "f": "=64657.95+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-02 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$64,658",
+       "n": true
+      },
+      {
+       "f": "=69509.79+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-02 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$69,510",
+       "n": true
+      },
+      {
+       "f": "=74233.95+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-02 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$74,234",
+       "n": true
+      },
+      {
+       "f": "=SUM(B3:D3)",
+       "d": "$208,402",
+       "n": true
+      },
+      {
+       "f": "=16205+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-02 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "16,205",
+       "n": true
+      },
+      {
+       "f": "=17421+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-02 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "17,421",
+       "n": true
+      },
+      {
+       "f": "=18605+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-02 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,605",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-03",
+       "n": false
+      },
+      {
+       "f": "=72366.63+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-03 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$72,367",
+       "n": true
+      },
+      {
+       "f": "=77896.77+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-03 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$77,897",
+       "n": true
+      },
+      {
+       "f": "=82748.61+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-03 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$82,749",
+       "n": true
+      },
+      {
+       "f": "=SUM(B4:D4)",
+       "d": "$233,012",
+       "n": true
+      },
+      {
+       "f": "=18137+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-03 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,137",
+       "n": true
+      },
+      {
+       "f": "=19523+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-03 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,523",
+       "n": true
+      },
+      {
+       "f": "=20739+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-03 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,739",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-04",
+       "n": false
+      },
+      {
+       "f": "=72314.76+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-04 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$72,315",
+       "n": true
+      },
+      {
+       "f": "=76787.55+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-04 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$76,788",
+       "n": true
+      },
+      {
+       "f": "=82329.66+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-04 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$82,330",
+       "n": true
+      },
+      {
+       "f": "=SUM(B5:D5)",
+       "d": "$231,432",
+       "n": true
+      },
+      {
+       "f": "=18124+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-04 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,124",
+       "n": true
+      },
+      {
+       "f": "=19245+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-04 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,245",
+       "n": true
+      },
+      {
+       "f": "=20634+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-04 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,634",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-05",
+       "n": false
+      },
+      {
+       "f": "=81362.46+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-05 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$81,362",
+       "n": true
+      },
+      {
+       "f": "=86413.86+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-05 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$86,414",
+       "n": true
+      },
+      {
+       "f": "=92828.16+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-05 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$92,828",
+       "n": true
+      },
+      {
+       "f": "=SUM(B6:D6)",
+       "d": "$260,604",
+       "n": true
+      },
+      {
+       "f": "=22706+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-05 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,706",
+       "n": true
+      },
+      {
+       "f": "=24114+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-05 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "24,114",
+       "n": true
+      },
+      {
+       "f": "=25893+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-05 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "25,893",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-06",
+       "n": false
+      },
+      {
+       "f": "=78551.13+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-06 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$78,551",
+       "n": true
+      },
+      {
+       "f": "=83821.92+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-06 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$83,822",
+       "n": true
+      },
+      {
+       "f": "=90445.32+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-06 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$90,445",
+       "n": true
+      },
+      {
+       "f": "=SUM(B7:D7)",
+       "d": "$252,818",
+       "n": true
+      },
+      {
+       "f": "=19687+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-06 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,687",
+       "n": true
+      },
+      {
+       "f": "=21008+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-06 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "21,008",
+       "n": true
+      },
+      {
+       "f": "=22668+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-06 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,668",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-07",
+       "n": false
+      },
+      {
+       "f": "=81539.64+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-07 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$81,540",
+       "n": true
+      },
+      {
+       "f": "=87125.64+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-07 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$87,126",
+       "n": true
+      },
+      {
+       "f": "=94144.05+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-07 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$94,144",
+       "n": true
+      },
+      {
+       "f": "=SUM(B8:D8)",
+       "d": "$262,809",
+       "n": true
+      },
+      {
+       "f": "=20436+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-07 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,436",
+       "n": true
+      },
+      {
+       "f": "=21836+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-07 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "21,836",
+       "n": true
+      },
+      {
+       "f": "=23595+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-07 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "23,595",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-08",
+       "n": false
+      },
+      {
+       "f": "=82988.01+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-08 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$82,988",
+       "n": true
+      },
+      {
+       "f": "=90126.12+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-08 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$90,126",
+       "n": true
+      },
+      {
+       "f": "=96226.83+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-08 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$96,227",
+       "n": true
+      },
+      {
+       "f": "=SUM(B9:D9)",
+       "d": "$269,341",
+       "n": true
+      },
+      {
+       "f": "=20799+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-08 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,799",
+       "n": true
+      },
+      {
+       "f": "=22588+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-08 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,588",
+       "n": true
+      },
+      {
+       "f": "=24117+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-08 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "24,117",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-09",
+       "n": false
+      },
+      {
+       "f": "=78814.47+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-09 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$78,814",
+       "n": true
+      },
+      {
+       "f": "=84113.19+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-09 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$84,113",
+       "n": true
+      },
+      {
+       "f": "=89759.04+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-09 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$89,759",
+       "n": true
+      },
+      {
+       "f": "=SUM(B10:D10)",
+       "d": "$252,687",
+       "n": true
+      },
+      {
+       "f": "=19753+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-09 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,753",
+       "n": true
+      },
+      {
+       "f": "=21081+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-09 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "21,081",
+       "n": true
+      },
+      {
+       "f": "=22496+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-09 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,496",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-10",
+       "n": false
+      },
+      {
+       "f": "=77808.99+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-10 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$77,809",
+       "n": true
+      },
+      {
+       "f": "=83391.0+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-10 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$83,391",
+       "n": true
+      },
+      {
+       "f": "=90596.94+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-10 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$90,597",
+       "n": true
+      },
+      {
+       "f": "=SUM(B11:D11)",
+       "d": "$251,797",
+       "n": true
+      },
+      {
+       "f": "=19501+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-10 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,501",
+       "n": true
+      },
+      {
+       "f": "=20900+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-10 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,900",
+       "n": true
+      },
+      {
+       "f": "=22706+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-10 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,706",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-11",
+       "n": false
+      },
+      {
+       "f": "=73248.42+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-11 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$73,248",
+       "n": true
+      },
+      {
+       "f": "=78455.37+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-11 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$78,455",
+       "n": true
+      },
+      {
+       "f": "=84588.0+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-11 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$84,588",
+       "n": true
+      },
+      {
+       "f": "=SUM(B12:D12)",
+       "d": "$236,292",
+       "n": true
+      },
+      {
+       "f": "=18358+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-11 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,358",
+       "n": true
+      },
+      {
+       "f": "=19663+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-11 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,663",
+       "n": true
+      },
+      {
+       "f": "=21200+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-11 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "21,200",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2025-12",
+       "n": false
+      },
+      {
+       "f": "=71660.4+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-12 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$71,660",
+       "n": true
+      },
+      {
+       "f": "=77098.77+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-12 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$77,099",
+       "n": true
+      },
+      {
+       "f": "=82425.42+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2025-12 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$82,425",
+       "n": true
+      },
+      {
+       "f": "=SUM(B13:D13)",
+       "d": "$231,185",
+       "n": true
+      },
+      {
+       "f": "=17960+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-12 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "17,960",
+       "n": true
+      },
+      {
+       "f": "=19323+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-12 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,323",
+       "n": true
+      },
+      {
+       "f": "=20658+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2025-12 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,658",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-01",
+       "n": false
+      },
+      {
+       "f": "=70706.79+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-01 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$70,707",
+       "n": true
+      },
+      {
+       "f": "=76368.6+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-01 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$76,369",
+       "n": true
+      },
+      {
+       "f": "=83542.62+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-01 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$83,543",
+       "n": true
+      },
+      {
+       "f": "=SUM(B14:D14)",
+       "d": "$230,618",
+       "n": true
+      },
+      {
+       "f": "=17721+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-01 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "17,721",
+       "n": true
+      },
+      {
+       "f": "=19140+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-01 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,140",
+       "n": true
+      },
+      {
+       "f": "=20938+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-01 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,938",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-02",
+       "n": false
+      },
+      {
+       "f": "=63700.35+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-02 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$63,700",
+       "n": true
+      },
+      {
+       "f": "=68604.06+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-02 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$68,604",
+       "n": true
+      },
+      {
+       "f": "=72302.79+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-02 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$72,303",
+       "n": true
+      },
+      {
+       "f": "=SUM(B15:D15)",
+       "d": "$204,607",
+       "n": true
+      },
+      {
+       "f": "=15965+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-02 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "15,965",
+       "n": true
+      },
+      {
+       "f": "=17194+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-02 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "17,194",
+       "n": true
+      },
+      {
+       "f": "=18121+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-02 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,121",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-03",
+       "n": false
+      },
+      {
+       "f": "=72873.36+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-03 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$72,873",
+       "n": true
+      },
+      {
+       "f": "=77146.65+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-03 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$77,147",
+       "n": true
+      },
+      {
+       "f": "=81886.77+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-03 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$81,887",
+       "n": true
+      },
+      {
+       "f": "=SUM(B16:D16)",
+       "d": "$231,907",
+       "n": true
+      },
+      {
+       "f": "=18264+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-03 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,264",
+       "n": true
+      },
+      {
+       "f": "=19335+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-03 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,335",
+       "n": true
+      },
+      {
+       "f": "=20523+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-03 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,523",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-04",
+       "n": false
+      },
+      {
+       "f": "=72897.3+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-04 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$72,897",
+       "n": true
+      },
+      {
+       "f": "=76608.0+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-04 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$76,608",
+       "n": true
+      },
+      {
+       "f": "=82557.09+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-04 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$82,557",
+       "n": true
+      },
+      {
+       "f": "=SUM(B17:D17)",
+       "d": "$232,062",
+       "n": true
+      },
+      {
+       "f": "=18270+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-04 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "18,270",
+       "n": true
+      },
+      {
+       "f": "=19200+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-04 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,200",
+       "n": true
+      },
+      {
+       "f": "=20691+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-04 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,691",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-05",
+       "n": false
+      },
+      {
+       "f": "=79197.51+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-05 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$79,198",
+       "n": true
+      },
+      {
+       "f": "=85366.05+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-05 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$85,366",
+       "n": true
+      },
+      {
+       "f": "=90337.59+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-05 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$90,338",
+       "n": true
+      },
+      {
+       "f": "=SUM(B18:D18)",
+       "d": "$254,901",
+       "n": true
+      },
+      {
+       "f": "=19849+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-05 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,849",
+       "n": true
+      },
+      {
+       "f": "=21395+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-05 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "21,395",
+       "n": true
+      },
+      {
+       "f": "=22641+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-05 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,641",
+       "n": true
+      }
+     ],
+     [
+      {
+       "f": null,
+       "d": "2026-06",
+       "n": false
+      },
+      {
+       "f": "=78519.21+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-06 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$78,519",
+       "n": true
+      },
+      {
+       "f": "=83566.56+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-06 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$83,567",
+       "n": true
+      },
+      {
+       "f": "=88685.73+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(net_sales_usd) | Strawberries 1lb 2026-06 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "$88,686",
+       "n": true
+      },
+      {
+       "f": "=SUM(B19:D19)",
+       "d": "$250,772",
+       "n": true
+      },
+      {
+       "f": "=19679+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-06 West | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "19,679",
+       "n": true
+      },
+      {
+       "f": "=20944+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-06 Midwest | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "20,944",
+       "n": true
+      },
+      {
+       "f": "=22227+N(\"AWS Context: merchandising_curated.pos_daily_sales | SUM(units_sold) | Strawberries 1lb 2026-06 East | HB-2.1 excl stores <60d old | 2026-12-12T16:29Z | _lineage\")",
+       "d": "22,227",
+       "n": true
+      }
+     ]
+    ],
+    "charts": [
+     {
+      "type": "LINE",
+      "title": "Strawberries 1lb: monthly revenue by region (Jan 2025 to Jun 2026)",
+      "labels": [
+       "2025-01",
+       "2025-02",
+       "2025-03",
+       "2025-04",
+       "2025-05",
+       "2025-06",
+       "2025-07",
+       "2025-08",
+       "2025-09",
+       "2025-10",
+       "2025-11",
+       "2025-12",
+       "2026-01",
+       "2026-02",
+       "2026-03",
+       "2026-04",
+       "2026-05",
+       "2026-06"
+      ],
+      "series": [
+       {
+        "name": "West Revenue $",
+        "data": [
+         71325.24,
+         64657.95,
+         72366.63,
+         72314.76,
+         81362.46,
+         78551.13,
+         81539.64,
+         82988.01,
+         78814.47,
+         77808.99,
+         73248.42,
+         71660.4,
+         70706.79,
+         63700.35,
+         72873.36,
+         72897.3,
+         79197.51,
+         78519.21
+        ]
+       },
+       {
+        "name": "Midwest Revenue $",
+        "data": [
+         75035.94,
+         69509.79,
+         77896.77,
+         76787.55,
+         86413.86,
+         83821.92,
+         87125.64,
+         90126.12,
+         84113.19,
+         83391.0,
+         78455.37,
+         77098.77,
+         76368.6,
+         68604.06,
+         77146.65,
+         76608.0,
+         85366.05,
+         83566.56
+        ]
+       },
+       {
+        "name": "East Revenue $",
+        "data": [
+         80973.06,
+         74233.95,
+         82748.61,
+         82329.66,
+         92828.16,
+         90445.32,
+         94144.05,
+         96226.83,
+         89759.04,
+         90596.94,
+         84588.0,
+         82425.42,
+         83542.62,
+         72302.79,
+         81886.77,
+         82557.09,
+         90337.59,
+         88685.73
+        ]
+       }
+      ],
+      "x_title": "Month",
+      "y_title": "Revenue $"
+     }
+    ]
+   },
+   "lineage": [
+    [
+     "applied_at_utc",
+     "user_email",
+     "target_tab",
+     "prompt",
+     "step",
+     "as_of_utc",
+     "row_count",
+     "handbook_rules",
+     "source",
+     "sql"
+    ],
+    [
+     "2026-12-12T16:03:09Z",
+     "analyst@acme-retail.example",
+     "Strawberries 1lb 18M Trend",
+     "Show an 18-month strawberries revenue trend by region with a chart",
+     "monthly_trend_18m",
+     "2026-12-12T16:29:46+00:00",
+     54,
+     "HB-1.1,HB-1.2,HB-2.1,HB-4.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\") AS \"yr\", EXTRACT(MONTH FROM \"w\".\"ship_date\") AS \"mo\", SUM(\"w\".\"shipped_units\") AS \"shipped_units\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" ON \"p\".\"store_id\" = \"w\".\"store_id\" AND \"p\".\"sku_id\" = \"w\".\"sku_id\" AND \"p\".\"sale_date\" = \"w\".\"ship_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"w\".\"store_id\" WHERE \"w\".\"sku_id\" = 'SKU-1003' AND ((\"w\".\"ship_date\" BETWEEN DATE '2025-01-01' AND DATE '2025-01-31' AND \"m\".\"open_date\" <= DATE '2024-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND \"m\".\"open_date\" <= DATE '2024-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-03-01' AND DATE '2025-03-31' AND \"m\".\"open_date\" <= DATE '2025-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-04-01' AND DATE '2025-04-30' AND \"m\".\"open_date\" <= DATE '2025-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-05-01' AND DATE '2025-05-31' AND \"m\".\"open_date\" <= DATE '2025-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-06-01' AND DATE '2025-06-30' AND \"m\".\"open_date\" <= DATE '2025-05-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-07-01' AND DATE '2025-07-31' AND \"m\".\"open_date\" <= DATE '2025-06-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-08-01' AND DATE '2025-08-31' AND \"m\".\"open_date\" <= DATE '2025-07-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-09-01' AND DATE '2025-09-30' AND \"m\".\"open_date\" <= DATE '2025-08-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-10-01' AND DATE '2025-10-31' AND \"m\".\"open_date\" <= DATE '2025-09-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-11-01' AND DATE '2025-11-30' AND \"m\".\"open_date\" <= DATE '2025-10-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-12-01' AND DATE '2025-12-31' AND \"m\".\"open_date\" <= DATE '2025-11-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-01-01' AND DATE '2026-01-31' AND \"m\".\"open_date\" <= DATE '2025-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-02-01' AND DATE '2026-02-28' AND \"m\".\"open_date\" <= DATE '2025-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-03-01' AND DATE '2026-03-31' AND \"m\".\"open_date\" <= DATE '2026-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-04-01' AND DATE '2026-04-30' AND \"m\".\"open_date\" <= DATE '2026-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-05-01' AND DATE '2026-05-31' AND \"m\".\"open_date\" <= DATE '2026-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01')) GROUP BY \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\"), EXTRACT(MONTH FROM \"w\".\"ship_date\")"
+    ],
+    [
+     "2026-12-12T16:03:09Z",
+     "analyst@acme-retail.example",
+     "Strawberries 1lb 18M Trend",
+     "Show an 18-month strawberries revenue trend by region with a chart",
+     "hb_2_1_excluded_stores_2026-06",
+     "2026-12-12T16:29:46+00:00",
+     1,
+     "HB-2.1",
+     "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+    ],
+    [
+     "2026-12-12T16:03:09Z",
+     "analyst@acme-retail.example",
+     "Strawberries 1lb 18M Trend",
+     "Show an 18-month strawberries revenue trend by region with a chart",
+     "handbook",
+     "",
+     "",
+     "",
+     "s3://acme-retail-agentic-workbook-demo/context/handbook/merchandising_ops_handbook.md",
+     ""
+    ],
+    [
+     "2026-12-12T16:03:09Z",
+     "analyst@acme-retail.example",
+     "Strawberries 1lb 18M Trend",
+     "Show an 18-month strawberries revenue trend by region with a chart",
+     "excluded_store_HB-2.1",
+     "",
+     "",
+     "HB-2.1",
+     "W-128 Cedar Opening opened 2026-05-11",
+     ""
+    ]
+   ]
+  }
+ ]
+}

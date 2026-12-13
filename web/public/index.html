@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgenticWorkbook: trusted AI answers inside Excel and Google Sheets</title>
+<meta name="description" content="AgenticWorkbook brings trusted AI answers into Microsoft Excel and Google Sheets with AWS Context, Amazon Bedrock AgentCore, and Strands Agents. Every number shows its source in the cell and is backed by a permanent audit trail.">
+<meta property="og:title" content="AgenticWorkbook: trusted AI answers inside Excel and Google Sheets">
+<meta property="og:description" content="Try the interactive demo: trusted answers, the source in every cell, and a permanent _lineage audit tab.">
+<meta property="og:image" content="/architecture.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><path d='M8 9h16v14H8z' fill='none' stroke='white' stroke-width='2'/><path d='M8 14h16M14 9v14' stroke='white' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top"><span class="logo"></span>AgenticWorkbook</a>
+    <nav>
+      <a href="#architecture">How It Works</a>
+      <a href="#demo">Demo</a>
+      <a href="#compare">Compare</a>
+      <a href="#series">Articles</a>
+      <a href="#connect">Contact</a>
+      <a class="nav-gh" href="https://github.com/tydev-new/agentic-workbook" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero beat1">
+  <div class="wrap hero-one">
+    <p class="hero-position">Business teams need faster, trustworthy answers from company data scattered across many systems and spreadsheets.</p>
+    <p class="hero-sub">AgenticWorkbook is a complete open-source frontend and backend system that connects Excel and Google Sheets to governed AI agents and company data, under your rules and with every number traced to its source.</p>
+    <p class="hero-example">For example, take a grocery store analyst measuring whether the Blueberry Bash promotion lifted sales:</p>
+    <div class="hero-ba">
+      <div class="hba hba-before">
+        <div class="hba-tag">Before</div>
+        <p>The analyst has to export data from 4 separate systems (daily register sales, warehouse shipments, store opening dates, and the promo calendar), stitch them together in a spreadsheet, remember to exclude newly opened stores under the company rule, and manually trace formulas whenever leadership questions a number.</p>
+        <p class="hba-metric">2 to 3 hours of manual exports, joins, and rule checks. 0 cell-level traceability when a number is questioned.</p>
+      </div>
+      <div class="hba hba-after">
+        <div class="hba-tag">After, with AgenticWorkbook</div>
+        <p>The analyst asks one plain-English question inside Excel or Google Sheets. The agent queries all 4 sources on AWS under read-only limits, applies the company rule automatically, writes the table into the sheet, and stamps every cell with its exact SQL and rule audit trail.</p>
+        <p class="hba-metric">Under 30 seconds from one plain-English question to a finished table and chart. 100% of cells traced to the exact query and rule. 0 unapproved exports or writes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="architecture" class="how architecture beat4">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="how-it-works">How It Works</h2>
+      <p>From the grocery store analyst's question to a spreadsheet answer anyone can check, in three steps, then the AWS architecture underneath.</p>
+    </div>
+    <ol class="steps3">
+      <li><span class="s3n">1</span><b>The analyst asks</b><p>The grocery store analyst types a question in the sidebar of Excel or Google Sheets, such as "How did the Blueberry Bash promo perform in June 2026?"</p></li>
+      <li><span class="s3n">2</span><b>The agent checks the rules and the data</b><p>It reads the company's rulebook, including the 60 day new store exclusion (<code>HB-2.1</code>), and looks up the 4 approved data sources with read only queries.</p></li>
+      <li><span class="s3n">3</span><b>The answer lands in the sheet</b><p>The result appears as a table and chart. Click any number to see its source and rule in the formula bar, and every request is logged in the <code>_lineage</code> tab.</p></li>
+    </ol>
+      <p class="arch-lead">The spreadsheet stays the place where people work. AgentCore runs the agent, AWS Context holds your approved rules and data access, and the results come back as formulas you can audit.</p>
+      <figure class="arch">
+      <svg class="arch-svg" viewBox="0 0 760 520" width="760" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
+        <title id="archTitle">AgenticWorkbook architecture</title>
+        <desc id="archDesc">1. Question from Excel and Google Sheets to Amazon Bedrock AgentCore. 2. AgentCore reads the approved rulebook HB-2.1 from AWS Context. 3. AgentCore runs read only SQL on the AWS Data Lakehouse, Athena and Glue curated tables. 4. The table, source tracking formulas and the lineage tab return to Excel and Google Sheets.</desc>
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+        </defs>
+        <g class="bx">
+          <rect x="125" y="14" width="220" height="92" rx="12"/>
+          <rect x="125" y="190" width="240" height="110" rx="12" class="accent"/>
+          <rect x="505" y="190" width="220" height="110" rx="12"/>
+          <rect x="125" y="390" width="240" height="110" rx="12"/>
+        </g>
+        <g class="bt" text-anchor="middle">
+          <text x="235" y="52" class="b">Excel &amp; Google Sheets</text>
+          <text x="235" y="76" class="s">User asks in sidebar</text>
+          <text x="245" y="226" class="b">Amazon Bedrock</text>
+          <text x="245" y="248" class="b">AgentCore</text>
+          <text x="245" y="274" class="s">Strands Agent,</text>
+          <text x="245" y="294" class="s">read only IAM</text>
+          <text x="615" y="236" class="b">AWS Context</text>
+          <text x="615" y="260" class="s">Approved rulebook</text>
+          <text x="245" y="432" class="b">AWS Data Lakehouse</text>
+          <text x="245" y="456" class="s">Athena + Glue</text>
+          <text x="245" y="476" class="s">curated tables</text>
+        </g>
+        <g class="ar">
+          <line x1="290" y1="108" x2="290" y2="186" marker-end="url(#ah)"/>
+          <line x1="367" y1="245" x2="501" y2="245" marker-start="url(#ah)" marker-end="url(#ah)"/>
+          <line x1="245" y1="302" x2="245" y2="386" marker-end="url(#ah)"/>
+          <path d="M125 270 H60 V60 H121" marker-end="url(#ah)"/>
+        </g>
+        <g class="lb">
+          <text x="304" y="154">1. Question</text>
+          <text x="434" y="228" text-anchor="middle">2. Read rules</text>
+          <text x="434" y="272" text-anchor="middle">(HB-2.1)</text>
+          <text x="259" y="352">3. Read-only SQL</text>
+          <text x="72" y="330">4. Table + +N("...")</text>
+          <text x="72" y="352">+ _lineage</text>
+        </g>
+      </svg>
+      </figure>
+      <div class="enforce enf-hero">
+        <div class="enf-title">How the bound is enforced (not just prompts)</div>
+        <div class="enf-grid">
+          <div class="enf-item"><b>1. Access limits (AWS IAM + OIDC)</b><span>Read only <code>SELECT</code> on the approved <code>merchandising_curated</code> Glue tables. IAM denies writes, deletes, and any table outside that scope, even under prompt injection.</span></div>
+          <div class="enf-item"><b>2. Business rules (AWS Context)</b><span>Approved formulas and exclusions (<code>HB-2.1</code>) live in the versioned handbook in AWS Context, not in ad hoc prompts.</span></div>
+          <div class="enf-item"><b>3. Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced cell shows its source in the formula bar, and every run, including blocked requests, is recorded in the append only <code>_lineage</code> tab.</span></div>
+        </div>
+      </div>
+
+    </div>
+</section>
+
+<section id="demo" class="demo-section">
+  <div class="wrap">
+    <div class="section-head demo-head">
+      <h2>Interactive demo</h2>
+      <p class="demo-line">A zero login preview of the native sidebar that runs inside Microsoft Excel and Google Sheets.</p>
+    </div>
+
+    <div class="query-bar presets" id="presets" role="group" aria-label="Sample queries"></div>
+
+    <div class="app" id="app" data-mode="sheets">
+      <div class="app-top">
+        <div class="doc-title">
+          <span class="doc-icon"></span>
+          <div>
+            <div class="doc-name" id="docName">AgenticWorkbook Demo</div>
+            <div class="menu" id="menuBar"></div>
+          </div>
+        </div>
+        <div class="mode-switch" role="tablist" aria-label="Spreadsheet view">
+          <button class="mode on" data-mode="sheets" role="tab">Google Sheets view</button>
+          <button class="mode" data-mode="excel" role="tab">Excel view</button>
+        </div>
+      </div>
+
+      <div class="fx-bar">
+        <div class="name-box" id="nameBox">E2</div>
+        <div class="fx">fx</div>
+        <div class="fx-formula" id="fxFormula"></div>
+        <div class="fx-badge" id="fxBadge" title="N(&quot;text&quot;) evaluates to 0 in both Excel and Google Sheets, so the value is unchanged and the source travels with the cell.">Source tracking via <code>+N(...)</code> in Excel &amp; Google Sheets</div>
+      </div>
+
+      <div class="app-body">
+        <div class="grid-pane">
+          <div class="grid-scroll" id="gridScroll">
+            <table class="grid" id="grid"></table>
+          </div>
+          <div class="chart-wrap" id="chartWrap">
+            <div class="chart-title" id="chartTitle"></div>
+            <div class="chart-box"><canvas id="chart"></canvas></div>
+          </div>
+          <div class="rulebook" id="rulebook" hidden>
+            <div class="rb-head">
+              <div>
+                <div class="rb-kicker">Active Rulebook</div>
+                <h3>Merchandising Ops Handbook <span class="rb-ver">v1, versioned in AWS Context</span></h3>
+              </div>
+              <span class="rb-pill">Read only</span>
+            </div>
+            <p class="rb-intro">The agent reads this handbook from AWS Context before every answer and cites rule IDs such as <code>HB-2.1</code> in <code>_lineage</code>. The system's own code, not the prompt, enforces these rules.</p>
+
+            <div class="rb-sec">
+              <h4><code>HB-2.1</code> 60 day open date exclusion</h4>
+              <p>Exclude any store whose <code>store_master.open_date</code> is fewer than 60 days before the last day of the analysis period, so new store ramp never skews results. For June 2026 that excludes <b>W-128 Cedar Opening</b> (opened 2026-05-11). Excluded stores are listed in <code>_lineage</code>.</p>
+            </div>
+
+            <div class="rb-sec">
+              <h4>Approved metric definitions</h4>
+              <dl class="rb-dl">
+                <dt>Promo Lift %</dt><dd>Average daily units on promo days divided by average daily units on non promo days, minus 1. Promo days come from <code>promo_calendar</code>.</dd>
+                <dt>Comparison window</dt><dd>Compare the same calendar month against the prior year (<code>HB-2.2</code>). Promotions are noted as context and not adjusted for.</dd>
+                <dt>Gross Margin $</dt><dd>Net revenue minus units sold times unit cost.</dd>
+                <dt>Gross Margin %</dt><dd>Gross margin divided by net revenue.</dd>
+              </dl>
+            </div>
+
+            <div class="rb-sec">
+              <h4>Allowed data scope (read only IAM)</h4>
+              <p><code>SELECT</code> only, through AWS Context ExecuteSql, on the approved <code>merchandising_curated</code> Glue tables: <code>pos_daily_sales</code>, <code>warehouse_shipments</code>, <code>store_master</code>, <code>promo_calendar</code>.</p>
+            </div>
+
+            <div class="rb-sec rb-block">
+              <h4>Hard boundaries (blocked by IAM and rulebook)</h4>
+              <ul>
+                <li>No <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, or <code>DROP</code>. Only read only queries (<code>HB-4.4</code>).</li>
+                <li>No tables outside the approved <code>merchandising_curated</code> scope, including any customer PII or raw receipt level data.</li>
+                <li>No overwriting existing formulas or user entered cells without an approved diff preview (<code>HB-4.3</code>).</li>
+              </ul>
+            </div>
+
+            <div class="rb-sec">
+              <h4>Required source tracking and audit trail</h4>
+              <ul>
+                <li>Raw numbers are written as <code>=value+N("AWS Context: ...")</code>, and totals stay live formulas (<code>HB-4.1</code>).</li>
+                <li>Every apply appends rows to <code>_lineage</code> with the SQL, as of timestamp, row count, and rule IDs (<code>HB-4.2</code>).</li>
+                <li>Blocked requests are recorded in <code>_lineage</code> with step <code>BLOCKED</code> and 0 rows written.</li>
+              </ul>
+            </div>
+            <div class="enforce">
+              <div class="enf-title">How the boundary is enforced (not just prompts)</div>
+              <div class="enf-grid">
+                <div class="enf-item"><b>1. Access limits (AWS IAM + OIDC)</b><span>The Bedrock AgentCore execution role is read only: <code>SELECT</code> on the approved <code>merchandising_curated</code> Glue tables. Even if a prompt tried to bypass instructions, IAM denies <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>DROP</code>, and access to any table outside that scope.</span></div>
+                <div class="enf-item"><b>2. Business rules (AWS Context)</b><span>Approved metric formulas and exclusions (<code>HB-2.1</code>) live in the versioned handbook in AWS Context, not in ad hoc user prompts.</span></div>
+                <div class="enf-item"><b>3. Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced cell shows its source in the formula bar, and every run, including blocked attempts, appends a row to the append only <code>_lineage</code> tab. CloudWatch GenAI observability is Part 3 of the launch series.</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="tabs" id="tabs"></div>
+        </div>
+
+        <aside class="sidebar">
+          <div class="sb-head"><span class="logo sm"></span>AgenticWorkbook<button type="button" class="rb-badge" id="rbBadge" title="Open the active rulebook">Active Rulebook: HB-2.1</button><span class="sb-sub" id="sbSub">Extensions</span></div>
+          <div class="sb-body">
+            <div class="prompt-box" id="promptBox"></div>
+            <div class="answer" id="answer"></div>
+            <details class="steps-toggle" id="stepsToggle" hidden>
+              <summary id="stepsSummary">Show steps and rules applied</summary>
+              <ol class="trace" id="trace"></ol>
+              <div class="steps-extra" id="stepsExtra"></div>
+            </details>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="compare" class="compare beat3">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>How AgenticWorkbook compares to other solutions</h2>
+      <p>Most teams already use one of three approaches to get answers into a spreadsheet. Here is how they line up across five questions buyers ask.</p>
+    </div>
+    <div class="cmp-table-wrap cmp-matrix-wrap">
+      <table class="cmp-table cmp-matrix">
+        <thead><tr><th scope="col">Criteria</th><th scope="col" class="us">AgenticWorkbook</th><th scope="col">Built-in spreadsheet AI<span>Excel Copilot, Gemini in Google Sheets</span></th><th scope="col">Packaged spreadsheet &amp; FP&amp;A SaaS<span>Vena, Cube, Pigment</span></th><th scope="col">Custom in-house scripts</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Can you trust the numbers?</th><td class="us">Enforced shared company rules like <code>HB-2.1</code>, plus a cell level audit trail (<code>+N("...")</code> and <code>_lineage</code>).</td><td>Per-user prompts, with no shared company rulebook enforced.</td><td>Governed inside the vendor's model, not as open cell-level SQL and rule trails over your lakehouse.</td><td>Hard-coded scripts.</td></tr>
+          <tr><th scope="row">Is your company data safe?</th><td class="us">Stays inside your own AWS account, with hard read only IAM boundaries.</td><td>Data goes through the vendor's cloud.</td><td>Data is copied into the vendor's hosted SaaS database, outside your own AWS account.</td><td>Custom scripts you must secure yourself.</td></tr>
+          <tr><th scope="row">Will your team actually use it?</th><td class="us">Works natively inside both Excel and Google Sheets, across multiple internal data sources.</td><td>Locked to one spreadsheet vendor.</td><td>Spreadsheet add-ins (some Excel-only or web-first), tied to models synced into their SaaS layer.</td><td>Brittle custom glue.</td></tr>
+          <tr><th scope="row">Will your team outgrow it?</th><td class="us">Extends beyond one-off analytics to unstructured files, scheduled rules, and automated data workflows.</td><td>Sheet-centric edits.</td><td>Built for FP&amp;A and planning models, not custom open-source data agents or unstructured workflows.</td><td>Slow custom rewrites.</td></tr>
+          <tr><th scope="row">What does it cost, and are you locked in?</th><td class="us">Open-source and self-hosted on your own AWS bill, with no vendor lock-in.</td><td>Per-seat SaaS add-ons.</td><td>Quote-only annual SaaS contracts plus onboarding fees, with high vendor lock-in.</td><td>Ongoing engineering upkeep.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="production" class="production">
+  <div class="wrap">
+    <div class="prod-card">
+      <span class="pill soon">Coming tomorrow</span>
+      <h2>From Open-Source Stack to Full Production</h2>
+      <p>Today's release covers the core working data agent stack. Tomorrow we will fill in this section with the missing steps needed to turn it into a full end-to-end production system: unstructured file ingestion, team permissions, error and lineage feedback loops, and rollout hardening.</p>
+    </div>
+  </div>
+</section>
+
+<section id="series" class="series">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Deep-Dive Articles</h2>
+      <p>Follow along as the articles go from trusted answers in your spreadsheet, to turning the stack into a production solution, to monitoring and improving the agent over time.</p>
+    </div>
+    <div class="series-grid">
+      <div class="part"><h3>Trusted Answers Inside Your Spreadsheet</h3><div class="part-link">Coming soon</div></div>
+      <div class="part"><h3>Turning the Stack into a Production Solution</h3><p class="part-sum">Expanding beyond messy file and image ingestion to what it takes to turn an open-source data agent stack into a full end-to-end production product (team permissions, error feedback loops, and real-world rollout).</p><div class="part-link">Coming soon</div></div>
+      <div class="part"><h3>Watching Every Agent Run and Improving It Automatically</h3><div class="part-link">Coming soon</div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<section id="connect" class="senior-cta">
+  <div class="wrap">
+    <div class="senior-card">
+      <div class="senior-copy">
+        <h2>Looking for trusted, auditable AI over your company data?</h2>
+        <p>I would love your feedback on this pattern, or bring me the trickiest spreadsheet or data problem your team is wrestling with. Always happy to compare notes, and I also partner with leaders on focused pilot builds and senior AI architecture roles.</p>
+      </div>
+      <div class="senior-actions">
+        <a class="btn primary" href="mailto:yongthebuilder@gmail.com?subject=AgenticWorkbook%20%2F%20Governed%20AI">Email Me</a>
+        <a class="btn" href="https://www.linkedin.com/in/ytian" target="_blank" rel="noopener">Connect on LinkedIn</a>
+        <a class="btn" href="https://github.com/tydev-new/agentic-workbook" target="_blank" rel="noopener">View on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span><span class="logo sm"></span> AgenticWorkbook</span>
+    <span>Built on AWS Context, Amazon Bedrock AgentCore, and Strands Agents. Synthetic demo data.</span>
+  </div>
+</footer>
+
+<script src="/vendor/chart.umd.min.js" defer></script>
+<script src="/app.js" defer></script>
+</body>
+</html>
