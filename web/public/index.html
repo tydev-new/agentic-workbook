@@ -59,52 +59,50 @@
       <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with its exact source query and rule.</p></li>
     </ol>
       <figure class="arch">
-      <svg class="arch-svg" viewBox="0 0 760 520" width="760" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
+      <svg class="arch-svg" viewBox="-100 0 860 520" width="860" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
         <title id="archTitle">AgenticWorkbook architecture</title>
-        <desc id="archDesc">1. Question from Excel and Google Sheets to Amazon Bedrock AgentCore. 2. AgentCore reads the approved rulebook HB-2.1 from AWS Context. 3. AgentCore runs read only SQL on the AWS Data Lakehouse, Athena and Glue curated tables. 4. The table, source tracking formulas and the lineage tab return to Excel and Google Sheets.</desc>
+        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent reads the approved company rulebook from AWS Context. 3. The AI Agent runs read only SQL on company data in the AWS Data Lakehouse, Athena and Glue curated tables. 4. The table and audit trail return to the user in Excel and Google Sheets.</desc>
         <defs>
           <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
         </defs>
         <g class="bx">
           <rect x="125" y="14" width="220" height="92" rx="12"/>
-          <rect x="125" y="190" width="240" height="110" rx="12" class="accent"/>
-          <rect x="505" y="190" width="220" height="110" rx="12"/>
+          <rect x="108" y="190" width="264" height="110" rx="12" class="accent"/>
+          <rect x="519" y="190" width="220" height="110" rx="12"/>
           <rect x="125" y="390" width="240" height="110" rx="12"/>
         </g>
         <g class="bt" text-anchor="middle">
-          <text x="235" y="52" class="b">Excel &amp; Google Sheets</text>
-          <text x="235" y="76" class="s">User asks in sidebar</text>
-          <text x="245" y="226" class="b">Amazon Bedrock</text>
-          <text x="245" y="248" class="b">AgentCore</text>
-          <text x="245" y="274" class="s">Strands Agent,</text>
-          <text x="245" y="294" class="s">read only IAM</text>
-          <text x="615" y="236" class="b">AWS Context</text>
-          <text x="615" y="260" class="s">Approved rulebook</text>
-          <text x="245" y="432" class="b">AWS Data Lakehouse</text>
-          <text x="245" y="456" class="s">Athena + Glue</text>
-          <text x="245" y="476" class="s">curated tables</text>
+          <text x="235" y="54" class="b">User</text>
+          <text x="235" y="78" class="s">Excel &amp; Google Sheets</text>
+          <text x="240" y="227" class="b">AI Agent</text>
+          <text x="240" y="251" class="s">Amazon Bedrock AgentCore</text>
+          <text x="240" y="273" class="s">Strands Agent, read-only IAM</text>
+          <text x="629" y="239" class="b">Company Rulebook</text>
+          <text x="629" y="263" class="s">AWS Context</text>
+          <text x="245" y="427" class="b">Company Data</text>
+          <text x="245" y="451" class="s">AWS Data Lakehouse</text>
+          <text x="245" y="473" class="s">Athena + Glue</text>
         </g>
         <g class="ar">
           <line x1="290" y1="108" x2="290" y2="186" marker-end="url(#ah)"/>
-          <line x1="367" y1="245" x2="501" y2="245" marker-start="url(#ah)" marker-end="url(#ah)"/>
+          <line x1="374" y1="245" x2="515" y2="245" marker-start="url(#ah)" marker-end="url(#ah)"/>
           <line x1="245" y1="302" x2="245" y2="386" marker-end="url(#ah)"/>
-          <path d="M125 270 H60 V60 H121" marker-end="url(#ah)"/>
+          <path d="M108 270 H30 V60 H121" marker-end="url(#ah)"/>
         </g>
         <g class="lb">
           <text x="304" y="154">1. Question</text>
-          <text x="434" y="228" text-anchor="middle">2. Read rules</text>
-          <text x="434" y="272" text-anchor="middle">(HB-2.1)</text>
+          <text x="445" y="228" text-anchor="middle">2. Read rules</text>
           <text x="259" y="352">3. Read-only SQL</text>
-          <text x="72" y="330">4. Table + +N("...")</text>
-          <text x="72" y="352">+ _lineage</text>
+          <text x="-92" y="162">4. Table &amp;</text>
+          <text x="-92" y="184">audit trail</text>
         </g>
       </svg>
       </figure>
       <div class="enforce enf-hero">
         <div class="enf-title">How access and rules are enforced (not just prompts)</div>
         <div class="enf-grid">
-          <div class="enf-item"><b>Access limits (AWS IAM + OIDC)</b><span>Enforced at the cloud permission layer: read only <code>SELECT</code> on approved <code>merchandising_curated</code> Glue tables, denying writes, deletes, and out of scope tables even under prompt injection.</span></div>
-          <div class="enf-item"><b>Business rules (AWS Context)</b><span>Stored in a versioned handbook (<code>HB-2.1</code>) read at runtime, rather than fragile ad hoc prompt instructions.</span></div>
+          <div class="enf-item"><b>Access limits (AWS IAM + OIDC)</b><span>Enforced at the cloud permission layer: read only <code>SELECT</code> on approved curated tables, denying writes, deletes, and out of scope tables even under prompt injection.</span></div>
+          <div class="enf-item"><b>Business rules (AWS Context)</b><span>Stored in a versioned company rulebook read at runtime, rather than fragile ad hoc prompt instructions.</span></div>
           <div class="enf-item"><b>Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced formula embeds its SQL and rule via <code>+N("...")</code>, and every run, including blocked attempts, is logged to the append only <code>_lineage</code> tab and CloudWatch.</span></div>
         </div>
       </div>
@@ -238,7 +236,7 @@
       <table class="cmp-table cmp-matrix">
         <thead><tr><th scope="col">Criteria</th><th scope="col" class="us">AgenticWorkbook</th><th scope="col">Built-in spreadsheet AI<span>Excel Copilot, Gemini in Google Sheets</span></th><th scope="col">Packaged spreadsheet &amp; FP&amp;A SaaS<span>Vena, Cube, Pigment</span></th><th scope="col">Custom in-house scripts</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Can you trust the numbers?</th><td class="us">Enforced shared company rules like <code>HB-2.1</code>, plus a cell level audit trail (<code>+N("...")</code> and <code>_lineage</code>).</td><td>Per-user prompts, with no shared company rulebook enforced.</td><td>Governed inside the vendor's model, not as open cell-level SQL and rule trails over your lakehouse.</td><td>Hard-coded scripts.</td></tr>
+          <tr><th scope="row">Can you trust the numbers?</th><td class="us">Enforced shared company rules, plus a cell level audit trail (<code>+N("...")</code> and <code>_lineage</code>).</td><td>Per-user prompts, with no shared company rulebook enforced.</td><td>Governed inside the vendor's model, not as open cell-level SQL and rule trails over your lakehouse.</td><td>Hard-coded scripts.</td></tr>
           <tr><th scope="row">Is your company data safe?</th><td class="us">Stays inside your own AWS account, with hard read only IAM boundaries.</td><td>Data goes through the vendor's cloud.</td><td>Data is copied into the vendor's hosted SaaS database, outside your own AWS account.</td><td>Custom scripts you must secure yourself.</td></tr>
           <tr><th scope="row">Will your team actually use it?</th><td class="us">Works natively inside both Excel and Google Sheets, across multiple internal data sources.</td><td>Locked to one spreadsheet vendor.</td><td>Spreadsheet add-ins (some Excel-only or web-first), tied to models synced into their SaaS layer.</td><td>Brittle custom glue.</td></tr>
           <tr><th scope="row">Will your team outgrow it?</th><td class="us">Extends beyond one-off analytics to unstructured files, scheduled rules, and automated data workflows.</td><td>Sheet-centric edits.</td><td>Built for FP&amp;A and planning models, not custom open-source data agents or unstructured workflows.</td><td>Slow custom rewrites.</td></tr>
