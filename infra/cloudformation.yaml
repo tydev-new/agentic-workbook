@@ -1,0 +1,241 @@
+# Foundation only. AWS Context is created by scripts/setup_context.py.
+# Bedrock AgentCore Runtime is created by scripts/deploy_agentcore.py
+# or scripts/deploy_agentcore_oidc.py after this stack exists.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AgenticWorkbook foundation: demo bucket, Glue database, and least privilege
+  roles for the runtime, catalog ingestion, and optional data access.
+
+Parameters:
+  DemoBucketName:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional S3 bucket name. Leave empty to use
+      agentic-workbook-${AWS::AccountId}-${AWS::Region}.
+    AllowedPattern: "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    ConstraintDescription: Empty, or a DNS compliant bucket name.
+  GlueDatabaseName:
+    Type: String
+    Default: merchandising
+    Description: AWS Glue database for the synthetic produce tables.
+    AllowedPattern: "^[a-z0-9_]{1,255}$"
+  AgentContextId:
+    Type: String
+    Default: "*"
+    Description: >-
+      Agent context id for the runtime ExecuteSql permission. Use * until
+      scripts/setup_context.py prints AGENT_CONTEXT_ID, then update the stack.
+    AllowedPattern: "^[A-Za-z0-9_*-]+$"
+  CreateDataAccessRole:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: >-
+      Create the optional data access role. Leave DATA_ACCESS_ROLE_ARN unset
+      to query with caller credentials instead.
+
+Conditions:
+  UseNamedBucket: !Not [!Equals [!Ref DemoBucketName, ""]]
+  CreateDataAccessRole: !Equals [!Ref CreateDataAccessRole, "true"]
+
+Resources:
+  DemoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !If
+        - UseNamedBucket
+        - !Ref DemoBucketName
+        - !Sub "agentic-workbook-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+
+  MerchandisingDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Ref GlueDatabaseName
+        Description: AgenticWorkbook produce facts
+
+  AgentCoreRuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AgentCoreRuntimeRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAgentCoreAssume
+            Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: AgentCoreRuntime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteRuntimeLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*"
+              - Sid: InvokeHaiku
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/*"
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+              - Sid: ReadAgentContext
+                Effect: Allow
+                Action:
+                  - context:ExecuteSql
+                  - context:GetAgentContext
+                Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/${AgentContextId}"
+              - Sid: ReadHandbookBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt DemoBucket.Arn
+              - Sid: ReadHandbookObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub "${DemoBucket.Arn}/*"
+              - Sid: ReadMerchandisingCatalog
+                Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetPartition
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${GlueDatabaseName}"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${GlueDatabaseName}/*"
+              - Sid: EmitGenAiTraces
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+
+  ContextIngestionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ContextIngestionRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowGlueAssume
+            Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog/*"
+      Policies:
+        - PolicyName: ContextIngestion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: IngestIntoAgentContext
+                Effect: Allow
+                Action: context:IngestAgentContext
+                Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: SendCatalogMetadata
+                Effect: Allow
+                Action: glue:SendMetadata
+                Resource: !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+
+  DataAccessRole:
+    Type: AWS::IAM::Role
+    Condition: CreateDataAccessRole
+    Properties:
+      RoleName: DataAccessRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowContextAssume
+            Effect: Allow
+            Principal:
+              Service: context.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: ContextDataAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListDemoBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt DemoBucket.Arn
+              - Sid: ReadDemoObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub "${DemoBucket.Arn}/*"
+              - Sid: ReadMerchandisingTables
+                Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetPartition
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${GlueDatabaseName}"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${GlueDatabaseName}/*"
+              - Sid: LakeFormationDataAccess
+                Effect: Allow
+                Action: lakeformation:GetDataAccess
+                Resource: "*"
+
+Outputs:
+  DemoBucketName:
+    Description: Value for DEMO_BUCKET.
+    Value: !Ref DemoBucket
+  GlueDatabaseName:
+    Description: Value for GLUE_DATABASE.
+    Value: !Ref GlueDatabaseName
+  RuntimeRoleArn:
+    Description: Value for RUNTIME_ROLE_ARN.
+    Value: !GetAtt AgentCoreRuntimeRole.Arn
+  IngestionRoleArn:
+    Description: Value for INGESTION_ROLE_ARN.
+    Value: !GetAtt ContextIngestionRole.Arn
+  DataAccessRoleArn:
+    Condition: CreateDataAccessRole
+    Description: Optional value for DATA_ACCESS_ROLE_ARN.
+    Value: !GetAtt DataAccessRole.Arn

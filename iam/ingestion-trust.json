@@ -1,0 +1,24 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowGlueAssume",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "glue.amazonaws.com"
+      },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "<ACCOUNT_ID>"
+        },
+        "ArnLike": {
+          "aws:SourceArn": [
+            "arn:aws:glue:<REGION>:<ACCOUNT_ID>:catalog",
+            "arn:aws:glue:<REGION>:<ACCOUNT_ID>:catalog/*"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgenticWorkbook</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>AgenticWorkbook</h1>
+      <p>Governed produce analytics for Excel. Diff first, then live formulas and lineage.</p>
+    </header>
+    <main>
+      <details id="settings">
+        <summary>Settings</summary>
+        <label for="endpoint">Endpoint URL</label>
+        <input id="endpoint" type="url" spellcheck="false" placeholder="https://&lt;AGENT_RUNTIME_HOST&gt;/invocations" />
+        <label for="authMode">Authentication</label>
+        <select id="authMode">
+          <option value="entra">Entra ID (Office.auth.getAccessToken)</option>
+          <option value="devtoken">Pasted dev token</option>
+          <option value="proxy">Proxy mode (no bearer token)</option>
+        </select>
+        <label for="devToken">Dev token</label>
+        <textarea id="devToken" spellcheck="false" placeholder="Paste a bearer token for local debugging."></textarea>
+        <label for="callerEmail">Caller email (optional)</label>
+        <input id="callerEmail" type="email" placeholder="analyst@example.com" />
+        <button id="saveSettings" type="button">Save settings</button>
+      </details>
+      <div id="presets"></div>
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" placeholder="Ask for a promo lift, a margin ranking, or an 18 month trend."></textarea>
+      <button class="action" id="preview" type="button">Preview</button>
+      <div class="chips" id="highlights"></div>
+      <div class="diff" id="diff"></div>
+      <button class="apply" id="apply" type="button" disabled>Apply to Sheet</button>
+      <button class="quiet" id="clear" type="button">Clear demo tabs</button>
+      <p id="status"></p>
+    </main>
+    <script src="taskpane.js"></script>
+  </body>
+</html>

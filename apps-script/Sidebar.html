@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --paper: #f3efe6;
+        --ink: #1c2421;
+        --pine: #1f6a4a;
+        --berry: #5b3a86;
+        --line: #d9d2c5;
+        --card: #fffdf8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 13px/1.45 "Avenir Next", "Segoe UI", sans-serif;
+      }
+      header {
+        padding: 16px 16px 12px;
+        background: var(--ink);
+        color: #f6f1e7;
+      }
+      header h1 {
+        margin: 0;
+        font: 22px/1.1 Palatino, "Palatino Linotype", Georgia, serif;
+        letter-spacing: 0.01em;
+      }
+      header p { margin: 6px 0 0; color: #d9d0c2; font-size: 12px; }
+      main { padding: 14px 14px 24px; }
+      .preset {
+        display: block;
+        width: 100%;
+        text-align: left;
+        margin: 0 0 8px;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--pine);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .preset.hero { border-left-color: var(--berry); }
+      .preset strong { display: block; font-size: 13px; }
+      .preset span { display: block; color: #5c675f; font-size: 11px; margin-top: 2px; }
+      label { display: block; margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #5c675f; }
+      textarea {
+        width: 100%;
+        min-height: 72px;
+        resize: vertical;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+      }
+      button.action, button.apply {
+        width: 100%;
+        margin-top: 8px;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        cursor: pointer;
+        font: inherit;
+      }
+      button.action { background: var(--ink); color: #f6f1e7; }
+      button.apply { background: var(--pine); color: white; }
+      button.apply:disabled { background: #b7c4bc; cursor: default; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      .chip {
+        background: #efe6f6;
+        color: #3d275c;
+        border-radius: 999px;
+        padding: 4px 8px;
+        font-size: 11px;
+      }
+      .diff { margin-top: 10px; }
+      .diff-row, .chart-note {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .chart-note { display: block; color: var(--pine); font-weight: 600; }
+      .tag {
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: 10px;
+        color: #5c675f;
+      }
+      #status { min-height: 1.2em; color: #5c675f; font-size: 12px; }
+      #status.error { color: #8c2f2f; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>AgenticWorkbook</h1>
+      <p>Governed produce analytics. Diff first, then live formulas and lineage.</p>
+    </header>
+    <main>
+      <div id="presets"></div>
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" placeholder="Ask for a promo lift, a margin ranking, or an 18 month trend."></textarea>
+      <button class="action" id="preview" type="button">Preview</button>
+      <div class="chips" id="highlights"></div>
+      <div class="diff" id="diff"></div>
+      <button class="apply" id="apply" type="button" disabled>Apply to Sheet</button>
+      <p id="status"></p>
+    </main>
+    <script>
+      var PRESETS = [
+        {
+          hero: true,
+          label: "Blueberry Bash Promo Lift + Chart",
+          hint: "June 2026 hero, eligible stores, column chart",
+          prompt: "Blueberry Bash promo lift for June 2026. Include eligible stores, the prior window comparison, gross margin, and a column chart.",
+        },
+        {
+          label: "Top 12 Produce SKUs by Margin + Chart",
+          hint: "June gross margin dollars, bar chart",
+          prompt: "Top 12 produce SKUs by gross margin dollars with a bar chart.",
+        },
+        {
+          label: "Summer Banana Days Promo Lift + Chart",
+          hint: "June 2025 banana event, column chart",
+          prompt: "Summer Banana Days promo lift with a column chart.",
+        },
+        {
+          label: "18-Month Produce Revenue Trend + Chart",
+          hint: "2025-01 through 2026-06, line chart",
+          prompt: "18 month produce revenue trend from 2025-01 through 2026-06 with a line chart.",
+        },
+      ];
+
+      var latest = null;
+
+      function boot() {
+        var host = document.getElementById("presets");
+        PRESETS.forEach(function (preset) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "preset" + (preset.hero ? " hero" : "");
+          var title = document.createElement("strong");
+          title.textContent = preset.label;
+          var hint = document.createElement("span");
+          hint.textContent = preset.hint;
+          button.appendChild(title);
+          button.appendChild(hint);
+          button.addEventListener("click", function () {
+            document.getElementById("prompt").value = preset.prompt;
+            onPreview();
+          });
+          host.appendChild(button);
+        });
+        document.getElementById("preview").addEventListener("click", onPreview);
+        document.getElementById("apply").addEventListener("click", onApply);
+      }
+
+      function onPreview() {
+        var prompt = document.getElementById("prompt").value.trim();
+        if (!prompt) {
+          setStatus("Enter a prompt.", true);
+          return;
+        }
+        latest = null;
+        document.getElementById("apply").disabled = true;
+        setStatus("Running the governed shell...");
+        google.script.run
+          .withSuccessHandler(function (payload) {
+            latest = payload;
+            google.script.run
+              .withSuccessHandler(function (names) {
+                var plan = previewPlan(payload.writes, payload.charts, names);
+                renderHighlights(payload.highlights || []);
+                renderPreview(plan);
+                document.getElementById("apply").disabled = false;
+                setStatus("Review the diff, then apply.");
+              })
+              .withFailureHandler(fail)
+              .listSheetNames();
+          })
+          .withFailureHandler(fail)
+          .callAgent(prompt);
+      }
+
+      function onApply() {
+        if (!latest) {
+          setStatus("Preview a result before applying.", true);
+          return;
+        }
+        setStatus("Writing the sheet...");
+        google.script.run
+          .withSuccessHandler(function () {
+            setStatus("Applied. _lineage was appended.");
+          })
+          .withFailureHandler(fail)
+          .applySheetWrites(latest);
+      }
+
+      function previewPlan(writes, charts, existingNames) {
+        var have = {};
+        (existingNames || []).forEach(function (name) {
+          have[name] = true;
+        });
+        var items = (writes || []).map(function (write) {
+          var sheet = clampSheetName(write.sheet);
+          var action = "new";
+          if (write.mode === "append") action = "append";
+          else if (have[sheet]) action = "replace";
+          return { sheet: sheet, action: action, formulaCount: countFormulas(write.values) };
+        });
+        var chartNotes = (charts || []).map(function (chart) {
+          return "+ 1 " + String(chart.type || "column").toLowerCase() + " chart";
+        });
+        return { items: items, chartNotes: chartNotes };
+      }
+
+      function countFormulas(values) {
+        var count = 0;
+        (values || []).forEach(function (row) {
+          (row || []).forEach(function (cell) {
+            if (typeof cell === "string" && cell.charAt(0) === "=") count += 1;
+          });
+        });
+        return count;
+      }
+
+      function clampSheetName(name) {
+        var text = String(name == null ? "" : name).replace(/[:\\/?*\[\]]/g, " ");
+        text = text.replace(/\s+/g, " ").trim();
+        if (!text) text = "Sheet";
+        if (text.length > 31) text = text.slice(0, 31).trim();
+        return text;
+      }
+
+      function renderHighlights(highlights) {
+        var host = document.getElementById("highlights");
+        host.textContent = "";
+        highlights.forEach(function (text) {
+          var chip = document.createElement("span");
+          chip.className = "chip";
+          chip.textContent = text;
+          host.appendChild(chip);
+        });
+      }
+
+      function renderPreview(plan) {
+        var host = document.getElementById("diff");
+        host.textContent = "";
+        plan.items.forEach(function (item) {
+          var row = document.createElement("div");
+          row.className = "diff-row";
+          var name = document.createElement("span");
+          name.textContent = item.sheet;
+          var action = document.createElement("span");
+          action.className = "tag";
+          action.textContent = item.action;
+          var count = document.createElement("span");
+          count.textContent = String(item.formulaCount);
+          row.appendChild(name);
+          row.appendChild(action);
+          row.appendChild(count);
+          host.appendChild(row);
+        });
+        plan.chartNotes.forEach(function (note) {
+          var line = document.createElement("p");
+          line.className = "chart-note";
+          line.textContent = note;
+          host.appendChild(line);
+        });
+      }
+
+      function setStatus(message, isError) {
+        var node = document.getElementById("status");
+        node.textContent = message;
+        node.className = isError ? "error" : "";
+      }
+
+      function fail(error) {
+        var message = error && error.message ? error.message : "The governed call failed.";
+        setStatus(message, true);
+      }
+
+      document.addEventListener("DOMContentLoaded", boot);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "agentic-workbook-excel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgenticWorkbook task pane for Microsoft Excel",
+  "scripts": {
+    "start": "node dev/server.js",
+    "test": "node test/apply-sheet-writes.test.js"
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=18"
+  }
+}
