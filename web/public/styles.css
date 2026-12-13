@@ -723,7 +723,7 @@ html body .arch-svg text{font-size:15px !important}
 /* v29 compare checkmark matrix */
 #compare .cmp-checks{min-width:900px;table-layout:fixed}
 #compare .cmp-checks th,#compare .cmp-checks td{vertical-align:middle;padding:12px 12px}
-#compare .cmp-checks thead th{text-align:center;vertical-align:bottom;line-height:1.35}
+#compare .cmp-checks thead th{text-align:center;vertical-align:top;line-height:1.35}
 #compare .cmp-checks thead th span{display:block;font-weight:400;margin-top:3px;color:var(--text2)}
 #compare .cmp-checks thead th:first-child{text-align:left;width:27%}
 #compare .cmp-checks tbody th{text-align:left;font-weight:700;line-height:1.4}
@@ -924,3 +924,23 @@ figure.arch.prod-arch svg.arch-svg{display:block;width:960px;max-width:none;heig
 .opt-card .pill{display:inline-block;margin-bottom:10px}
 .opt-card h2{margin:0 0 8px}
 .opt-card p{margin:0 auto;max-width:680px;color:var(--text2)}
+
+/* Demo 1: label above the sample query cards; query text normal weight */
+#demo .presets-label{margin:0 0 8px;color:var(--text2);font-weight:400}
+html body #demo #presets .preset,html body #demo #presets .preset .preset-q{font-weight:400 !important}
+html body #demo #presets .preset b{font-weight:400 !important}
+/* Demo tabs: bold in every state */
+#demo .v2-tab{font-weight:700}
+/* Mobile demo tab bar: one tab per row so the Demo N labels stay on one line */
+@media (max-width:760px){#demo .v2-tabs{grid-template-columns:1fr}#demo .v2-tab{text-align:left;padding:7px 12px}}
+
+/* Production diagram: same shape as the V1 architecture diagram, same fixed size and sideways scroll on small screens */
+figure.arch.prod-arch{max-width:966px}
+figure.arch.prod-arch svg.arch-svg{width:940px}
+
+/* Production diagram: parts added in production use one soft amber accent; legend */
+.prod-svg .bx rect.added{fill:#fffbeb;stroke:#f59e0b}
+.prod-svg .bt .added-tag{fill:#92400e}
+.prod-svg .legend text{font-weight:400;fill:#475569}
+.prod-svg .legend .lg-core{fill:#f0fdfa;stroke:#0f766e;stroke-width:1.5}
+.prod-svg .legend .lg-added{fill:#fffbeb;stroke:#f59e0b;stroke-width:1.5}

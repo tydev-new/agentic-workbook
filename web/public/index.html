@@ -63,40 +63,39 @@
       <figure class="arch">
       <svg class="arch-svg" viewBox="-100 0 860 520" width="860" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
         <title id="archTitle">AgenticWorkbook architecture</title>
-        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent reads the approved company rulebook from AWS Context. 3. The AI Agent runs read only SQL on company data in the AWS Data Lakehouse, Athena and Glue curated tables. 4. The table and audit trail return to the user in Excel and Google Sheets.</desc>
+        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent gets the approved rules from the company rulebook in AWS Context. 3. The AI Agent sends a read-only SQL query to company data in the AWS Data Lakehouse, Athena and Glue curated tables, and gets the results back. 4. The answer returns to the user in Excel and Google Sheets.</desc>
         <defs>
-          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+          <marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
         </defs>
         <g class="bx">
-          <rect x="125" y="14" width="220" height="92" rx="12"/>
+          <rect x="130" y="14" width="220" height="92" rx="12"/>
           <rect x="108" y="190" width="264" height="110" rx="12" class="accent"/>
           <rect x="519" y="190" width="220" height="110" rx="12"/>
-          <rect x="125" y="390" width="240" height="110" rx="12"/>
+          <rect x="120" y="390" width="240" height="110" rx="12"/>
         </g>
         <g class="bt" text-anchor="middle">
-          <text x="235" y="54" class="b">User</text>
-          <text x="235" y="78" class="s">Excel &amp; Google Sheets</text>
+          <text x="240" y="54" class="b">User</text>
+          <text x="240" y="78" class="s">Excel &amp; Google Sheets</text>
           <text x="240" y="227" class="b">AI Agent</text>
           <text x="240" y="251" class="s">Amazon Bedrock AgentCore</text>
           <text x="240" y="273" class="s">Strands Agent, read-only IAM</text>
           <text x="629" y="239" class="b">Company Rulebook</text>
           <text x="629" y="263" class="s">AWS Context</text>
-          <text x="245" y="427" class="b">Company Data</text>
-          <text x="245" y="451" class="s">AWS Data Lakehouse</text>
-          <text x="245" y="473" class="s">Athena + Glue</text>
+          <text x="240" y="427" class="b">Company Data</text>
+          <text x="240" y="451" class="s">AWS Data Lakehouse</text>
+          <text x="240" y="473" class="s">Athena + Glue</text>
         </g>
         <g class="ar">
-          <line x1="290" y1="108" x2="290" y2="186" marker-end="url(#ah)"/>
-          <line x1="374" y1="245" x2="515" y2="245" marker-start="url(#ah)" marker-end="url(#ah)"/>
-          <line x1="245" y1="302" x2="245" y2="386" marker-end="url(#ah)"/>
-          <path d="M108 270 H30 V60 H121" marker-end="url(#ah)"/>
+          <line x1="240" y1="106" x2="240" y2="190" marker-end="url(#ah)"/>
+          <line x1="519" y1="245" x2="372" y2="245" marker-end="url(#ah)"/>
+          <line x1="240" y1="300" x2="240" y2="390" marker-start="url(#ah)" marker-end="url(#ah)"/>
+          <path d="M108 245 H30 V60 H130" marker-end="url(#ah)"/>
         </g>
         <g class="lb">
-          <text x="304" y="154">1. Question</text>
-          <text x="445" y="228" text-anchor="middle">2. Read rules</text>
-          <text x="259" y="352">3. Read-only SQL</text>
-          <text x="-92" y="162">4. Table &amp;</text>
-          <text x="-92" y="184">audit trail</text>
+          <text x="254" y="154">1. Question</text>
+          <text x="445" y="228" text-anchor="middle">2. Approved rules</text>
+          <text x="254" y="352">3. SQL query and results</text>
+          <text x="-92" y="172">4. Answer</text>
         </g>
       </svg>
       </figure>
@@ -120,13 +119,14 @@
     </div>
 
     <div class="v2-tabs" id="v2Tabs" role="tablist" aria-label="Demo steps">
-      <button type="button" class="v2-tab on" data-tab="1" role="tab" aria-selected="true">1. Spreadsheet Analyst</button>
-      <button type="button" class="v2-tab" data-tab="2" role="tab" aria-selected="false">2. Messy File Ingestion</button>
-      <button type="button" class="v2-tab" data-tab="3" role="tab" aria-selected="false">3. Rulebooks &amp; Diff</button>
-      <button type="button" class="v2-tab" data-tab="4" role="tab" aria-selected="false">4. Run Monitor &amp; Evals</button>
+      <button type="button" class="v2-tab on" data-tab="1" role="tab" aria-selected="true">Demo 1: Spreadsheet Analyst</button>
+      <button type="button" class="v2-tab" data-tab="2" role="tab" aria-selected="false">Demo 2: Messy File Ingestion</button>
+      <button type="button" class="v2-tab" data-tab="3" role="tab" aria-selected="false">Demo 3: Rulebooks &amp; Diff</button>
+      <button type="button" class="v2-tab" data-tab="4" role="tab" aria-selected="false">Demo 4: Run Monitor &amp; Evals</button>
     </div>
 
     <div class="v2-panel" id="tab1" role="tabpanel">
+      <p class="presets-label" id="presetsLabel">Pick a sample query below to run it in the sidebar. In the actual Excel and Google Sheets add-in, you can type any question in plain English.</p>
       <div class="query-bar presets" id="presets" role="group" aria-label="Sample queries"></div>
 
       <div class="app" id="app" data-mode="sheets">
@@ -242,66 +242,81 @@
 <section id="production" class="production">
   <div class="wrap">
     <div class="section-head">
-      <h2>From Open-Source Stack to Full Production</h2>
-      <p>The open-source stack answers questions over company data you already have. Production adds a second way to bring data in, team permissions, a run monitor, and tests that run on every change.</p>
+      <h2>From Open-Source Stack to Production</h2>
+      <p>Agentic Workbook is customized for each company in production. It adds four components: a way to bring your data in, company sign-in with team permissions, owner-approved rulebook changes, and monitoring and tests so every answer can be trusted.</p>
     </div>
     <figure class="arch prod-arch">
-      <svg class="arch-svg" viewBox="0 0 960 476" width="960" height="476" role="img" aria-labelledby="prodTitle prodDesc" xmlns="http://www.w3.org/2000/svg">
-        <title id="prodTitle">Two entry paths into one governed company data layer</title>
-        <desc id="prodDesc">Path A reads an existing warehouse or lakehouse in place. Path B maps and checks messy files, then publishes curated tables. Both feed the same governed company data, which the AI agent reads under company rules and returns to the user in Excel and Google Sheets.</desc>
+      <svg class="arch-svg prod-svg" viewBox="-100 0 940 780" width="940" height="780" role="img" aria-labelledby="prodTitle prodDesc" xmlns="http://www.w3.org/2000/svg">
+        <title id="prodTitle">AgenticWorkbook architecture in production</title>
+        <desc id="prodDesc">The same flow as the open-source stack. 1. The user asks a question from Excel and Google Sheets, and it passes through company SSO with team permissions before reaching the AI Agent. 2. The AI Agent gets the approved rules from the company rulebook in AWS Context. 3. The AI Agent sends a read-only SQL query to company data and gets the results back. Company data comes from a data warehouse fed by ERP, POS and WMS, read in place, or from file uploads of CSV, Excel, PDF and system exports, cleaned and checked on upload. 4. The answer returns to the user. 5. Every run is logged to the Run Monitor. 6. The user can flag a wrong answer to the Run Monitor.</desc>
         <defs>
-          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+          <marker id="ah3" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
         </defs>
         <g class="bx">
-          <rect x="20" y="20" width="250" height="100" rx="12"/>
-          <rect x="355" y="20" width="250" height="100" rx="12"/>
-          <rect x="690" y="20" width="250" height="100" rx="12"/>
-          <rect x="20" y="200" width="920" height="80" rx="12" class="accent"/>
-          <rect x="20" y="360" width="250" height="100" rx="12"/>
-          <rect x="355" y="360" width="250" height="100" rx="12"/>
-          <rect x="690" y="360" width="250" height="100" rx="12"/>
+          <rect x="130" y="14" width="220" height="92" rx="12" class="accent"/>
+          <rect x="108" y="280" width="264" height="110" rx="12" class="accent"/>
+          <rect x="519" y="280" width="220" height="110" rx="12" class="accent"/>
+          <rect x="120" y="480" width="240" height="110" rx="12" class="accent"/>
+          <rect x="519" y="480" width="220" height="110" rx="12" class="added"/>
+          <rect x="-55" y="674" width="280" height="84" rx="12" class="added"/>
+          <rect x="255" y="674" width="280" height="84" rx="12" class="added"/>
+          <rect x="140" y="142" width="200" height="76" rx="12" class="added"/>
         </g>
         <g class="bt" text-anchor="middle">
-          <text x="145" y="52" class="b">Path A: Existing warehouse</text>
-          <text x="145" y="76" class="s">Athena, BigQuery, Databricks,</text>
-          <text x="145" y="98" class="s">Redshift, Postgres</text>
-          <text x="480" y="52" class="b">Path B: No data lake yet</text>
-          <text x="480" y="76" class="s">CSV, Excel, PDF, SFTP, Drive</text>
-          <text x="480" y="98" class="s">Presigned URL or watched folder</text>
-          <text x="815" y="58" class="b">AI map + Layer 1 checks</text>
-          <text x="815" y="84" class="s">Human sign-off on drift</text>
-          <text x="480" y="234" class="b">Company Data</text>
-          <text x="480" y="258" class="s">Governed curated tables, read only</text>
-          <text x="145" y="398" class="b">Company Rulebook</text>
-          <text x="145" y="424" class="s">AWS Context</text>
-          <text x="480" y="398" class="b">AI Agent</text>
-          <text x="480" y="424" class="s">Amazon Bedrock AgentCore</text>
-          <text x="815" y="398" class="b">User</text>
-          <text x="815" y="424" class="s">Excel &amp; Google Sheets</text>
+          <text x="240" y="54" class="b">User</text>
+          <text x="240" y="78" class="s">Excel &amp; Google Sheets</text>
+          <text x="240" y="317" class="b">AI Agent</text>
+          <text x="240" y="341" class="s">Amazon Bedrock AgentCore</text>
+          <text x="240" y="363" class="s">Strands Agent, read-only IAM</text>
+          <text x="629" y="329" class="b">Company Rulebook</text>
+          <text x="629" y="353" class="s">AWS Context</text>
+          <text x="240" y="517" class="b">Company Data</text>
+          <text x="240" y="541" class="s">AWS Data Lakehouse</text>
+          <text x="240" y="563" class="s">Athena + Glue</text>
+          <text x="629" y="529" class="b">Run Monitor</text>
+          <text x="629" y="553" class="s">Logs every run</text>
+          <text x="85" y="710" class="b">Data warehouse</text>
+          <text x="85" y="734" class="s">Fed by ERP, POS, WMS</text>
+          <text x="395" y="710" class="b">File uploads</text>
+          <text x="395" y="734" class="s">CSV, Excel, PDF, and system exports</text>
+          <text x="240" y="174" class="b">Company SSO</text>
+          <text x="240" y="198" class="s">Team permissions</text>
         </g>
         <g class="ar">
-          <line x1="145" y1="122" x2="145" y2="196" marker-end="url(#ah2)"/>
-          <line x1="607" y1="70" x2="686" y2="70" marker-end="url(#ah2)"/>
-          <line x1="815" y1="122" x2="815" y2="196" marker-end="url(#ah2)"/>
-          <line x1="480" y1="282" x2="480" y2="356" marker-end="url(#ah2)"/>
-          <line x1="272" y1="410" x2="351" y2="410" marker-end="url(#ah2)"/>
-          <line x1="607" y1="410" x2="686" y2="410" marker-end="url(#ah2)"/>
+          <line x1="240" y1="106" x2="240" y2="142" marker-end="url(#ah3)"/>
+          <line x1="240" y1="218" x2="240" y2="280" marker-end="url(#ah3)"/>
+          <line x1="519" y1="335" x2="372" y2="335" marker-end="url(#ah3)"/>
+          <line x1="240" y1="390" x2="240" y2="480" marker-start="url(#ah3)" marker-end="url(#ah3)"/>
+          <path d="M108 335 H30 V60 H130" marker-end="url(#ah3)"/>
+          <path d="M240 390 V435 H629 V480" marker-end="url(#ah3)"/>
+          <path d="M350 60 H790 V535 H739" stroke-dasharray="6 5" marker-end="url(#ah3)"/>
+          <path d="M85 674 V632 H395 V674"/>
+          <line x1="240" y1="632" x2="240" y2="590" marker-end="url(#ah3)"/>
         </g>
         <g class="lb">
-          <text x="157" y="165">a1. Read in place</text>
-          <text x="646" y="58" text-anchor="middle">b1. Map</text>
-          <text x="803" y="165" text-anchor="end">b2. Publish</text>
-          <text x="492" y="325">3. Read-only SQL</text>
-          <text x="311" y="398" text-anchor="middle">4. Rules</text>
-          <text x="646" y="398" text-anchor="middle">5. Answer</text>
+          <text x="254" y="130">1. Question</text>
+          <text x="445" y="318" text-anchor="middle">2. Approved rules</text>
+          <text x="226" y="431" text-anchor="end">3. SQL query</text>
+          <text x="226" y="453" text-anchor="end">and results</text>
+          <text x="-92" y="200">4. Answer</text>
+          <text x="782" y="48" text-anchor="end">6. Flag wrong answer</text>
+          <text x="470" y="426" text-anchor="middle">5. Run log</text>
+          <text x="73" y="658" text-anchor="end">Read in place</text>
+          <text x="407" y="658">Cleaned and checked on upload</text>
+        </g>
+        <g class="legend">
+          <rect x="640" y="686" width="26" height="16" rx="4" class="lg-core"/>
+          <text x="676" y="699">Open-source stack</text>
+          <rect x="640" y="714" width="26" height="16" rx="4" class="lg-added"/>
+          <text x="676" y="727">Added in production</text>
         </g>
       </svg>
     </figure>
     <div class="pillars">
-      <div class="pillar"><b>SSO to scoped IAM roles</b><p>People sign in with company SSO and get a short-lived, read-only AWS role for their team. Each role sees only its own tables, rows, and columns. No static IAM users or long-lived keys.</p></div>
-      <div class="pillar"><b>Messy file and rulebook ingestion</b><p>Teams drop files into a watched folder or upload them through S3 presigned URLs behind SSO, never a public bucket. Rulebook changes show a plain diff and go live only after the owner approves.</p></div>
-      <div class="pillar"><b>Run monitor and governed feedback</b><p>Every run is logged with its role, rulebook version, SQL, and cost. Anyone can flag a run, and the flag goes to the right owner: the eval suite, the rulebook owner, or data engineering.</p></div>
-      <div class="pillar"><b>Two-layer evals</b><p>Layer 1 checks every file for types, nulls, duplicates, dates, keys, and cross-file totals. Layer 2 tests the agent with golden SQL, rule edge cases, and refusal tests on every change.</p></div>
+      <div class="pillar"><b>Company sign-in and team permissions</b><p>Users sign in with their company account and get temporary, read-only access for their team. Each team sees only its own data. No shared logins or permanent keys.</p></div>
+      <div class="pillar"><b>Bringing data and rulebooks in</b><p>Teams drop files into a shared folder or upload them through a secure link after signing in, never a public folder. Rulebook changes show exactly what changed and go live only after the owner approves.</p></div>
+      <div class="pillar"><b>Run monitor and feedback</b><p>Every run is logged with who ran it, the rulebook version, the query, and the cost. Anyone can flag a run, and the flag goes to the person who can fix it.</p></div>
+      <div class="pillar"><b>Tests on data and answers</b><p>Every file is checked for missing values, duplicates, bad dates, and totals that don't add up. Every change to the agent is tested against known correct answers, rule edge cases, and questions it should refuse.</p></div>
     </div>
   </div>
 </section>

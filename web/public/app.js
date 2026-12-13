@@ -200,7 +200,7 @@
   /* ---------- query cards ---------- */
   function renderPresets() {
     $("presets").innerHTML = QUERIES.map(function (q) {
-      return "<button class=\"preset" + (S.q === q.id ? " on" : "") + "\" data-q=\"" + q.id + "\"><b>" + q.id + ":</b> " + esc(q.label) + "</button>";
+      return "<button class=\"preset" + (S.q === q.id ? " on" : "") + "\" data-q=\"" + q.id + "\"><b>" + q.id + ":</b> <span class=\"preset-q\">" + esc(q.label) + "</span></button>";
     }).join("");
   }
   $("presets").addEventListener("click", function (e) { var b = e.target.closest(".preset"); if (b && !S.running) run(b.dataset.q, false); });
