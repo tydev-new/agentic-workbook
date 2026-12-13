@@ -1,0 +1,503 @@
+# V2 add-on for the foundation stack in infra/cloudformation.yaml.
+# That template has Outputs and no Export names, so values arrive as Parameters.
+# See v2/infra/README.md for the ImportValue option after exports are added.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AgenticWorkbook V2 add-on. Raw and curated buckets, an ingestion Lambda,
+  Glue tables in the V1 database, and one read only team role.
+
+Parameters:
+  GlueDatabaseName:
+    Type: String
+    Default: merchandising
+    Description: Glue database from the V1 foundation stack.
+    AllowedPattern: "^[a-z0-9_]{1,255}$"
+  V1StackName:
+    Type: String
+    Default: foundation
+    Description: Name of the deployed V1 foundation stack. Stored as a tag.
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9-]{0,127}$"
+  V1DemoBucketName:
+    Type: String
+    Description: >-
+      V1 demo bucket, or any private bucket that already holds the ingestion zip.
+      No default.
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    ConstraintDescription: DNS compliant bucket name.
+  LambdaCodeKey:
+    Type: String
+    Default: v2/ingestion.zip
+    Description: S3 key of the zip built from handler.py and v2_core.py.
+    AllowedPattern: "^[A-Za-z0-9!_.*'()/=+-]{1,1024}$"
+  RawRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    MaxValue: 3650
+    Description: Days to keep objects under incoming/ and quarantine/ in the raw bucket.
+  IdentityProviderArn:
+    Type: String
+    Description: >-
+      IAM OIDC provider ARN or IAM Identity Center SAML provider ARN. No default.
+    AllowedPattern: "^arn:(aws|aws-us-gov|aws-cn):iam::[0-9]{12}:(oidc-provider|saml-provider)/.+$"
+  AssumeRoleAction:
+    Type: String
+    Default: sts:AssumeRoleWithWebIdentity
+    AllowedValues:
+      - sts:AssumeRoleWithWebIdentity
+      - sts:AssumeRoleWithSAML
+    Description: >-
+      sts:AssumeRoleWithWebIdentity for OIDC.
+      sts:AssumeRoleWithSAML for IAM Identity Center.
+  IdentityConditionKey:
+    Type: String
+    Description: >-
+      Trust policy condition key. Use the OIDC host plus :aud, or SAML:aud for
+      Identity Center. No default.
+    AllowedPattern: "^[A-Za-z0-9._:/=+-]{3,128}$"
+  IdentityConditionValue:
+    Type: String
+    Description: OIDC audience or SAML audience. No default.
+    AllowedPattern: "^[A-Za-z0-9._:/=+@-]{1,256}$"
+  AllowedDataSourceArns:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional comma separated bucket and object ARNs the sample role may also
+      read. No spaces. Empty means only this stack's curated bucket.
+    AllowedPattern: "^$|^arn:[A-Za-z0-9:/_,.+*=@-]+$"
+
+Conditions:
+  HasExtraSources: !Not [!Equals [!Ref AllowedDataSourceArns, ""]]
+
+Resources:
+  RawBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: IngestionInvokePermission
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireIncoming
+            Status: Enabled
+            Prefix: incoming/
+            ExpirationInDays: !Ref RawRetentionDays
+          - Id: ExpireQuarantine
+            Status: Enabled
+            Prefix: quarantine/
+            ExpirationInDays: !Ref RawRetentionDays
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: "s3:ObjectCreated:*"
+            Function: !GetAtt IngestionFunction.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: incoming/
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+        - Key: V1Stack
+          Value: !Ref V1StackName
+
+  RawBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref RawBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}"
+              - !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  CuratedBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "agentic-workbook-v2-curated-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+        - Key: V1Stack
+          Value: !Ref V1StackName
+
+  CuratedBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref CuratedBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt CuratedBucket.Arn
+              - !Sub "${CuratedBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  IngestionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aw-v2-ingest
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowLambdaAssume
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: IngestLanding
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListRawBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}"
+              - Sid: ReadIncoming
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}/incoming/*"
+              - Sid: WriteQuarantine
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}/quarantine/*"
+              - Sid: WriteCurated
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::agentic-workbook-v2-curated-${AWS::AccountId}-${AWS::Region}/*"
+              - Sid: WriteFunctionLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/aw-v2-ingest"
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/aw-v2-ingest:*"
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+        - Key: V1Stack
+          Value: !Ref V1StackName
+
+  IngestionFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: aw-v2-ingest
+      Description: Schema check and curated write. The handler calls v2_core.
+      Runtime: python3.12
+      Handler: handler.handler
+      Role: !GetAtt IngestionRole.Arn
+      Timeout: 120
+      MemorySize: 2048
+      Code:
+        S3Bucket: !Ref V1DemoBucketName
+        S3Key: !Ref LambdaCodeKey
+      Environment:
+        Variables:
+          CURATED_BUCKET: !Ref CuratedBucket
+          INCOMING_PREFIX: incoming/
+          QUARANTINE_PREFIX: quarantine/
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+        - Key: V1Stack
+          Value: !Ref V1StackName
+
+  IngestionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref IngestionFunction
+      Principal: s3.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}"
+
+  CuratedPromoSalesTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GlueDatabaseName
+      TableInput:
+        Name: curated_promo_sales
+        Description: Curated promo sales written by the V2 ingestion Lambda.
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+        StorageDescriptor:
+          Location: !Sub "s3://${CuratedBucket}/curated_promo_sales/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: promo_name
+              Type: string
+            - Name: sku_code
+              Type: string
+            - Name: store_id
+              Type: bigint
+            - Name: promo_start
+              Type: date
+            - Name: promo_end
+              Type: date
+            - Name: promo_units
+              Type: bigint
+            - Name: base_units
+              Type: bigint
+            - Name: unit_price
+              Type: double
+            - Name: unit_cost
+              Type: double
+            - Name: source_file
+              Type: string
+            - Name: ingest_run_id
+              Type: string
+            - Name: approved_by
+              Type: string
+            - Name: ingested_at
+              Type: string
+
+  CuratedStoresTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GlueDatabaseName
+      TableInput:
+        Name: curated_stores
+        Description: Curated stores written by the V2 ingestion Lambda.
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+        StorageDescriptor:
+          Location: !Sub "s3://${CuratedBucket}/curated_stores/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: store_id
+              Type: bigint
+            - Name: store_name
+              Type: string
+            - Name: city
+              Type: string
+            - Name: state
+              Type: string
+            - Name: region
+              Type: string
+            - Name: opened_date
+              Type: date
+            - Name: square_feet
+              Type: bigint
+            - Name: source_sheet
+              Type: string
+            - Name: source_file
+              Type: string
+            - Name: ingest_run_id
+              Type: string
+            - Name: approved_by
+              Type: string
+            - Name: ingested_at
+              Type: string
+
+  CuratedPromoCalendarTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GlueDatabaseName
+      TableInput:
+        Name: curated_promo_calendar
+        Description: Curated promo calendar written by the V2 ingestion Lambda.
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+        StorageDescriptor:
+          Location: !Sub "s3://${CuratedBucket}/curated_promo_calendar/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - Name: promo_name
+              Type: string
+            - Name: window_start
+              Type: date
+            - Name: window_end
+              Type: date
+            - Name: category
+              Type: string
+            - Name: source_file
+              Type: string
+            - Name: ingest_run_id
+              Type: string
+            - Name: approved_by
+              Type: string
+            - Name: ingested_at
+              Type: string
+
+  MerchandisingAnalystRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aw-v2-merchandising-analyst
+      AssumeRolePolicyDocument: !Sub
+        - |
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "AllowIdentityProvider",
+                "Effect": "Allow",
+                "Principal": {"Federated": "${ProviderArn}"},
+                "Action": "${AssumeAction}",
+                "Condition": {
+                  "StringEquals": {
+                    "${ConditionKey}": "${ConditionValue}"
+                  }
+                }
+              }
+            ]
+          }
+        - ProviderArn: !Ref IdentityProviderArn
+          AssumeAction: !Ref AssumeRoleAction
+          ConditionKey: !Ref IdentityConditionKey
+          ConditionValue: !Ref IdentityConditionValue
+      Policies:
+        - PolicyName: ReadCurated
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: !If
+              - HasExtraSources
+              - - Sid: ReadCuratedObjects
+                  Effect: Allow
+                  Action:
+                    - s3:GetObject
+                  Resource: !Sub "${CuratedBucket.Arn}/*"
+                - Sid: ListCuratedBucket
+                  Effect: Allow
+                  Action: s3:ListBucket
+                  Resource: !GetAtt CuratedBucket.Arn
+                - Sid: ReadGlueCatalog
+                  Effect: Allow
+                  Action:
+                    - glue:GetDatabase
+                    - glue:GetTable
+                    - glue:GetTables
+                    - glue:GetPartition
+                    - glue:GetPartitions
+                  Resource:
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${GlueDatabaseName}"
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${GlueDatabaseName}/*"
+                - Sid: LakeFormationDataAccess
+                  Effect: Allow
+                  Action: lakeformation:GetDataAccess
+                  Resource: "*"
+                - Sid: ReadAllowedSources
+                  Effect: Allow
+                  Action:
+                    - s3:GetObject
+                    - s3:ListBucket
+                  Resource: !Split [",", !Ref AllowedDataSourceArns]
+              - - Sid: ReadCuratedObjects
+                  Effect: Allow
+                  Action:
+                    - s3:GetObject
+                  Resource: !Sub "${CuratedBucket.Arn}/*"
+                - Sid: ListCuratedBucket
+                  Effect: Allow
+                  Action: s3:ListBucket
+                  Resource: !GetAtt CuratedBucket.Arn
+                - Sid: ReadGlueCatalog
+                  Effect: Allow
+                  Action:
+                    - glue:GetDatabase
+                    - glue:GetTable
+                    - glue:GetTables
+                    - glue:GetPartition
+                    - glue:GetPartitions
+                  Resource:
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${GlueDatabaseName}"
+                    - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${GlueDatabaseName}/*"
+                - Sid: LakeFormationDataAccess
+                  Effect: Allow
+                  Action: lakeformation:GetDataAccess
+                  Resource: "*"
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+        - Key: V1Stack
+          Value: !Ref V1StackName
+
+Outputs:
+  RawBucketName:
+    Description: Raw landing bucket.
+    Value: !Ref RawBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-RawBucketName"
+  CuratedBucketName:
+    Description: Curated bucket.
+    Value: !Ref CuratedBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-CuratedBucketName"
+  IngestionFunctionArn:
+    Description: Ingestion Lambda ARN.
+    Value: !GetAtt IngestionFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-IngestionFunctionArn"
+  MerchandisingAnalystRoleArn:
+    Description: Sample read only team role ARN.
+    Value: !GetAtt MerchandisingAnalystRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-MerchandisingAnalystRoleArn"

@@ -2,6 +2,8 @@
 
 Deterministic synthetic grocery merchandising data, rulebooks, and a two-layer eval harness. The pipeline never calls a network or a cloud service, and this tree contains no credentials.
 
+The CloudFormation add-on that layers onto the V1 foundation stack (`infra/cloudformation.yaml`) is described in [v2/infra/README.md](infra/README.md).
+
 ## ingestion/
 
 Synthetic messy source files, plus the curated tables the pipeline is expected to publish.
