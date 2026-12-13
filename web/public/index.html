@@ -51,12 +51,12 @@
   <div class="wrap">
     <div class="section-head">
       <h2 id="how-it-works">How It Works</h2>
-      <p>From the grocery store analyst's question to a spreadsheet answer anyone can check, in three steps, then the AWS architecture underneath.</p>
+      <p>AgenticWorkbook connects to your existing data, enforces your company rulebooks, and delivers auditable answers straight into Excel and Google Sheets.</p>
     </div>
     <ol class="steps3">
-      <li><span class="s3n">1</span><b>The analyst asks</b><p>The grocery store analyst types a question in the sidebar of Excel or Google Sheets, such as "How did the Blueberry Bash promo perform in June 2026?"</p></li>
-      <li><span class="s3n">2</span><b>The agent checks the rules and the data</b><p>It reads the company's rulebook, including the 60 day new store exclusion (<code>HB-2.1</code>), and looks up the 4 approved data sources with read only queries.</p></li>
-      <li><span class="s3n">3</span><b>The answer lands in the sheet</b><p>The result appears as a table and chart. Click any number to see its source and rule in the formula bar, and every request is logged in the <code>_lineage</code> tab.</p></li>
+      <li><b>Works across your existing data architecture</b><p>Most companies keep data spread across operational databases, a warehouse or lakehouse, cloud files, and spreadsheets. AgenticWorkbook connects across your curated data layer with read-only access inside your own cloud, so you never have to rip and replace your stack or copy data into a vendor's SaaS database.</p></li>
+      <li><b>Uses your existing company rulebooks</b><p>Teams already have metric definitions, exclusions, and approval rules documented in handbooks, wikis, or SQL models (like excluding newly opened stores for 60 days). AgenticWorkbook turns those existing rulebooks into shared policies that the agent must follow on every run.</p></li>
+      <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with its exact source query and rule.</p></li>
     </ol>
       <p class="arch-lead">The spreadsheet stays the place where people work. AgentCore runs the agent, AWS Context holds your approved rules and data access, and the results come back as formulas you can audit.</p>
       <figure class="arch">
@@ -102,7 +102,7 @@
       </svg>
       </figure>
       <div class="enforce enf-hero">
-        <div class="enf-title">How the bound is enforced (not just prompts)</div>
+        <div class="enf-title">How access and rules are enforced (not just prompts)</div>
         <div class="enf-grid">
           <div class="enf-item"><b>1. Access limits (AWS IAM + OIDC)</b><span>Read only <code>SELECT</code> on the approved <code>merchandising_curated</code> Glue tables. IAM denies writes, deletes, and any table outside that scope, even under prompt injection.</span></div>
           <div class="enf-item"><b>2. Business rules (AWS Context)</b><span>Approved formulas and exclusions (<code>HB-2.1</code>) live in the versioned handbook in AWS Context, not in ad hoc prompts.</span></div>
