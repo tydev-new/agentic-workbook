@@ -1,0 +1,115 @@
+{
+  "rulebook_id": "HB-2.1",
+  "title": "Merchandising Handbook",
+  "version": "2.1",
+  "owner": "Merchandising Domain Owner",
+  "status": "published",
+  "effective_date": "2026-09-15",
+  "supersedes": null,
+  "parameters": {
+    "new_store_exclusion_days": 60,
+    "promo_lift_mode": "gross_unit_lift",
+    "min_gross_margin_pct": null,
+    "approval_gate_store_count": 50
+  },
+  "rules": [
+    {
+      "rule_id": "R1",
+      "type": "exclusion",
+      "name": "New store exclusion",
+      "parameter": "new_store_exclusion_days",
+      "value": 60,
+      "text": "Stores opened fewer than 60 days before the reference date are left out of promo metrics."
+    },
+    {
+      "rule_id": "R2",
+      "type": "metric_definition",
+      "name": "Promo lift",
+      "parameter": "promo_lift_mode",
+      "value": "gross_unit_lift",
+      "min_gross_margin_pct": null,
+      "text": "Promo lift is promo units divided by base units, minus 1, across all SKUs."
+    },
+    {
+      "rule_id": "R3",
+      "type": "approval_gate",
+      "name": "Large refresh approval",
+      "parameter": "approval_gate_store_count",
+      "value": 50,
+      "text": "Scheduled refreshes that touch more than 50 stores need Merchandising Manager approval."
+    },
+    {
+      "rule_id": "R4",
+      "type": "access_scope",
+      "name": "Role access scopes",
+      "parameter": "access_scopes",
+      "value": "see access_scopes",
+      "text": "Each role reads only the tables, rows and columns in its access scope."
+    }
+  ],
+  "access_scopes": {
+    "Merchandising Analyst": {
+      "iam_role": "wb-merchandising-readonly",
+      "row_filter_sql": null,
+      "visible_regions": [
+        "West",
+        "Midwest",
+        "Northeast",
+        "South"
+      ],
+      "allowed_tables": [
+        "curated_promo_sales",
+        "curated_stores",
+        "curated_promo_calendar"
+      ],
+      "denied_columns": [
+        "unit_cost",
+        "promo_revenue_usd",
+        "gross_margin_usd",
+        "gross_margin_pct",
+        "net_margin_usd"
+      ],
+      "allow_margin_columns": false,
+      "notes": "Baseline analyst view. Rule metrics may use cost inside the governed view, but cost and margin columns are never returned."
+    },
+    "Store Ops (West)": {
+      "iam_role": "wb-storeops-west-readonly",
+      "row_filter_sql": "st.region = 'West'",
+      "visible_regions": [
+        "West"
+      ],
+      "allowed_tables": [
+        "curated_promo_sales",
+        "curated_stores",
+        "curated_promo_calendar"
+      ],
+      "denied_columns": [
+        "unit_cost",
+        "promo_revenue_usd",
+        "gross_margin_usd",
+        "gross_margin_pct",
+        "net_margin_usd"
+      ],
+      "allow_margin_columns": false,
+      "notes": "Row level filter: West region rows only. Cost and margin columns are never returned."
+    },
+    "Finance": {
+      "iam_role": "wb-finance-readonly",
+      "row_filter_sql": null,
+      "visible_regions": [
+        "West",
+        "Midwest",
+        "Northeast",
+        "South"
+      ],
+      "allowed_tables": [
+        "curated_promo_sales",
+        "curated_stores",
+        "curated_promo_calendar"
+      ],
+      "denied_columns": [],
+      "allow_margin_columns": true,
+      "notes": "Column level expansion: Gross Margin % and Net Margin $ are returned. Customer personal data stays blocked and the role stays read only."
+    }
+  }
+}

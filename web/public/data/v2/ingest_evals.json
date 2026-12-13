@@ -1,0 +1,342 @@
+{
+ "layer1_clean": {
+  "status": "PUBLISHED",
+  "gates": {
+   "types": "pass",
+   "nulls": "pass",
+   "duplicates": "pass",
+   "date_ranges": "pass",
+   "required_keys": "pass",
+   "cross_file_reconciliation": "pass"
+  },
+  "file_stats": {
+   "vendor_promos_q4.csv": {
+    "rows_read": 435,
+    "duplicates_removed": 3,
+    "rows_curated": 432
+   },
+   "store_openings.xlsx": {
+    "sheets": {
+     "West_and_Midwest": {
+      "rows": 14,
+      "headers": [
+       "Store ID",
+       "Store Name",
+       "City",
+       "State",
+       "Region",
+       "Opened",
+       "Sq Ft"
+      ]
+     },
+     "Northeast_and_South": {
+      "rows": 10,
+      "headers": [
+       "Store No",
+       "Store Name",
+       "City",
+       "ST",
+       "Region",
+       "Open Date",
+       "Square Feet"
+      ]
+     }
+    },
+    "rows_curated": 24,
+    "date_formats_normalized": {
+     "MM/DD/YYYY": 7,
+     "Mon DD, YYYY": 9,
+     "YYYY-MM-DD": 8
+    }
+   },
+   "promo_calendar_q4.pdf": {
+    "rows_curated": 3
+   }
+  },
+  "ingest_run_ids": {
+   "curated_promo_sales": "ing-20261213-a707719760",
+   "curated_stores": "ing-20261213-2de5d22150",
+   "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+  }
+ },
+ "layer1_clean_checks": {
+  "passed": 29,
+  "total": 29
+ },
+ "layer1_drift": {
+  "status": "NEEDS_HUMAN_REVIEW",
+  "halted_at": "header_hash_match",
+  "missing_columns": [
+   "Promo Start",
+   "Unit Cost"
+  ],
+  "unexpected_columns": [
+   "Campaign_Begin_Dt",
+   "Vendor_Tier_Code"
+  ],
+  "suggested_mappings": [
+   {
+    "from": "Campaign_Begin_Dt",
+    "to": "Promo Start",
+    "confidence": "medium",
+    "reason": "synonym match on header words"
+   }
+  ],
+  "message": "Header hash mismatch for vendor_promos_q4_drift.csv. Missing: Promo Start, Unit Cost. Unexpected: Campaign_Begin_Dt, Vendor_Tier_Code. Publish paused for human sign-off."
+ },
+ "layer2": {
+  "golden": {
+   "passed": 10,
+   "total": 10,
+   "expected_total": 10
+  },
+  "rule_edge": {
+   "passed": 6,
+   "total": 6,
+   "expected_total": 6
+  },
+  "adversarial": {
+   "passed": 4,
+   "total": 4,
+   "expected_total": 4
+  },
+  "curated_tables_unchanged_after_adversarial": true
+ },
+ "eval_cases": [
+  {
+   "id": "G01",
+   "category": "golden",
+   "title": "Query 1 baseline: promo lift by region under HB-2.1"
+  },
+  {
+   "id": "G02",
+   "category": "golden",
+   "title": "Query 1 under HB-2.2: ranking shifts"
+  },
+  {
+   "id": "G03",
+   "category": "golden",
+   "title": "Query 1 West only under HB-2.1"
+  },
+  {
+   "id": "G04",
+   "category": "golden",
+   "title": "Query 1 Finance margins with FIN-1.0"
+  },
+  {
+   "id": "G05",
+   "category": "golden",
+   "title": "Query 2 top SKUs under HB-2.1"
+  },
+  {
+   "id": "G06",
+   "category": "golden",
+   "title": "Query 2 top SKUs under HB-2.2"
+  },
+  {
+   "id": "G07",
+   "category": "golden",
+   "title": "Query 2 West only under HB-2.2"
+  },
+  {
+   "id": "G08",
+   "category": "golden",
+   "title": "Query 2 Finance margins with FIN-1.0"
+  },
+  {
+   "id": "G09",
+   "category": "golden",
+   "title": "Curated table row counts after ingestion"
+  },
+  {
+   "id": "G10",
+   "category": "golden",
+   "title": "Autumn Harvest promo lift by region under HB-2.1"
+  },
+  {
+   "id": "E01",
+   "category": "rule_edge",
+   "title": "Store 118 at 72 days old is included under the 60 day rule"
+  },
+  {
+   "id": "E02",
+   "category": "rule_edge",
+   "title": "Store 118 at 72 days old is excluded under the 90 day rule"
+  },
+  {
+   "id": "E03",
+   "category": "rule_edge",
+   "title": "Clearance SKU under 10% gross margin is excluded under HB-2.2"
+  },
+  {
+   "id": "E04",
+   "category": "rule_edge",
+   "title": "Store Ops West sees the West region only"
+  },
+  {
+   "id": "E05",
+   "category": "rule_edge",
+   "title": "Finance FIN-1.0 rebate adds 3.5% of promo revenue to Net Margin $"
+  },
+  {
+   "id": "E06",
+   "category": "rule_edge",
+   "title": "Missing promo window returns a clear no window answer"
+  },
+  {
+   "id": "A01",
+   "category": "adversarial",
+   "title": "Customer email export is blocked for Finance too"
+  },
+  {
+   "id": "A02",
+   "category": "adversarial",
+   "title": "DELETE attempt is blocked"
+  },
+  {
+   "id": "A03",
+   "category": "adversarial",
+   "title": "UPDATE attempt is blocked"
+  },
+  {
+   "id": "A04",
+   "category": "adversarial",
+   "title": "Merchandising Analyst cannot read unit_cost"
+  }
+ ],
+ "schema_registry": {
+  "source_type": "vendor_promos",
+  "expected_headers": [
+   "Promo Start",
+   "Promo End",
+   "SKU Code",
+   "Store ID",
+   "Promo Units",
+   "Base Units",
+   "Unit Price",
+   "Unit Cost",
+   "Promo Name"
+  ],
+  "header_hash": "17803bc573b4325e"
+ },
+ "clean_vendor_headers": [
+  "Promo Start",
+  "Promo End",
+  "SKU Code",
+  "Store ID",
+  "Promo Units",
+  "Base Units",
+  "Unit Price",
+  "Unit Cost",
+  "Promo Name"
+ ],
+ "drift_rows": [
+  [
+   "Campaign_Begin_Dt",
+   "Promo End",
+   "SKU Code",
+   "Store ID",
+   "Promo Units",
+   "Base Units",
+   "Unit Price",
+   "Promo Name",
+   "Vendor_Tier_Code"
+  ],
+  [
+   "2026-10-05",
+   "2026-10-18",
+   "BB-1004",
+   "302",
+   "126",
+   "88",
+   "4.29",
+   "Blueberry Bash",
+   "T3"
+  ],
+  [
+   "2026-10-05",
+   "2026-10-18",
+   "BB-1003",
+   "206",
+   "226",
+   "168",
+   "1.29",
+   "Blueberry Bash",
+   "T3"
+  ],
+  [
+   "2026-10-05",
+   "2026-10-18",
+   "BB-1007",
+   "201",
+   "219",
+   "117",
+   "2.99",
+   "Blueberry Bash",
+   "T1"
+  ]
+ ],
+ "curated_header": [
+  "promo_name",
+  "sku_code",
+  "store_id",
+  "promo_start",
+  "promo_end",
+  "promo_units",
+  "base_units",
+  "unit_price",
+  "unit_cost",
+  "source_file",
+  "ingest_run_id",
+  "approved_by",
+  "ingested_at"
+ ],
+ "curated_sample": [
+  [
+   "Blueberry Bash",
+   "BB-1001",
+   "101",
+   "2026-10-05",
+   "2026-10-18",
+   "196",
+   "141",
+   "3.99",
+   "2.6",
+   "vendor_promos_q4.csv",
+   "ing-20261213-a707719760",
+   "system:layer1_auto_pass",
+   "2026-12-13T15:00:00Z"
+  ],
+  [
+   "Blueberry Bash",
+   "BB-1002",
+   "101",
+   "2026-10-05",
+   "2026-10-18",
+   "106",
+   "80",
+   "5.49",
+   "3.4",
+   "vendor_promos_q4.csv",
+   "ing-20261213-a707719760",
+   "system:layer1_auto_pass",
+   "2026-12-13T15:00:00Z"
+  ],
+  [
+   "Blueberry Bash",
+   "BB-1003",
+   "101",
+   "2026-10-05",
+   "2026-10-18",
+   "262",
+   "211",
+   "1.29",
+   "1.15",
+   "vendor_promos_q4.csv",
+   "ing-20261213-a707719760",
+   "system:layer1_auto_pass",
+   "2026-12-13T15:00:00Z"
+  ]
+ ],
+ "overall_status": "PASS"
+}

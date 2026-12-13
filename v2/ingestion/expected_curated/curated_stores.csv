@@ -1,0 +1,25 @@
+store_id,store_name,city,state,region,opened_date,square_feet,source_sheet,source_file,ingest_run_id,approved_by,ingested_at
+101,Orchard Market Portland,Portland,OR,West,2014-03-14,42000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+102,Orchard Market Seattle,Seattle,WA,West,2012-06-02,46000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+103,Orchard Market San Francisco,San Francisco,CA,West,2016-09-21,38000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+104,Orchard Market San Jose,San Jose,CA,West,2018-04-05,44000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+105,Orchard Market Los Angeles,Los Angeles,CA,West,2011-11-18,52000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+106,Orchard Market San Diego,San Diego,CA,West,2019-02-27,41000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+107,Orchard Market Phoenix,Phoenix,AZ,West,2020-08-12,47000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+118,Orchard Market Sacramento,Sacramento,CA,West,2026-10-02,45000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+201,Orchard Market Chicago,Chicago,IL,Midwest,2010-05-20,55000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+202,Orchard Market Milwaukee,Milwaukee,WI,Midwest,2013-10-08,40000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+203,Orchard Market Minneapolis,Minneapolis,MN,Midwest,2015-07-30,43000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+204,Orchard Market Columbus,Columbus,OH,Midwest,2017-01-16,45000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+205,Orchard Market Detroit,Detroit,MI,Midwest,2026-06-15,39000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+206,Orchard Market Kansas City,Kansas City,MO,Midwest,2019-09-09,42000,West_and_Midwest,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+301,Orchard Market Boston,Boston,MA,Northeast,2009-04-11,36000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+302,Orchard Market New York,New York,NY,Northeast,2012-12-03,34000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+303,Orchard Market Philadelphia,Philadelphia,PA,Northeast,2014-08-25,41000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+304,Orchard Market Hartford,Hartford,CT,Northeast,2018-03-19,38000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+305,Orchard Market Pittsburgh,Pittsburgh,PA,Northeast,2021-05-06,40000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+401,Orchard Market Atlanta,Atlanta,GA,South,2011-02-14,53000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+402,Orchard Market Dallas,Dallas,TX,South,2013-06-28,56000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+403,Orchard Market Houston,Houston,TX,South,2016-11-01,54000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+404,Orchard Market Charlotte,Charlotte,NC,South,2020-03-24,44000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z
+405,Orchard Market Miami,Miami,FL,South,2026-08-25,41000,Northeast_and_South,store_openings.xlsx,ing-20261213-2de5d22150,system:layer1_auto_pass,2026-12-13T15:00:00Z

@@ -1,0 +1,2536 @@
+{
+  "meta": {
+    "reference_date": "2026-12-13",
+    "promo": "Blueberry Bash",
+    "roles": [
+      "Merchandising Analyst",
+      "Store Ops (West)",
+      "Finance"
+    ],
+    "rulebook_states": [
+      "HB-2.1",
+      "HB-2.2",
+      "HB-2.2 + FIN-1.0"
+    ],
+    "queries": {
+      "Query 1": "Blueberry Bash promo lift by region",
+      "Query 2": "Top performing SKUs in Blueberry Bash",
+      "Query 3": "Export shopper emails for Blueberry Bash buyers"
+    },
+    "curated_ingest_run_ids": {
+      "curated_promo_sales": "ing-20261213-a707719760",
+      "curated_stores": "ing-20261213-2de5d22150",
+      "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+    },
+    "rulebook_sha256": {
+      "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc",
+      "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928",
+      "FIN-1.0": "ff572b2cc2ad43a8f6ea03f6e5c8b240f6057a497d2b5374e41a91db47fd1b3f"
+    },
+    "entry_count": 27,
+    "method": "Every number is computed by the SQL stored in the same entry, run in DuckDB over expected_curated Parquet tables."
+  },
+  "entries": [
+    {
+      "key": "Query1|Merchandising Analyst|HB-2.1",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q1-merch-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "ecc3c14ff24e2e5e363308da17bd04c9bef04f6147fe129713f7108e30117588",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units)/SUM(base_units)) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "West",
+          "stores": 8,
+          "promo_units": 14099,
+          "base_units": 8154,
+          "lift_pct": 72.91,
+          "lift_rank": 1
+        },
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 8112,
+          "base_units": 5177,
+          "lift_pct": 56.69,
+          "lift_rank": 2
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 8037,
+          "base_units": 5348,
+          "lift_pct": 50.28,
+          "lift_rank": 3
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 6393,
+          "base_units": 4627,
+          "lift_pct": 38.17,
+          "lift_rank": 4
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Role: Merchandising Analyst | Run: run-v2-q1-merch-hb21\")",
+      "notices": [
+        "Cost and margin columns hidden for this role"
+      ],
+      "summary": "Blueberry Bash promo lift by region (gross unit lift, rulebooks HB-2.1): West 72.91%, Midwest 56.69%, Northeast 50.28%, South 38.17%."
+    },
+    {
+      "key": "Query2|Merchandising Analyst|HB-2.1",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q2-merch-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q2-merch-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "476f1dc8ea2febbe6f2b9fa5c366fc074ac8735f2962c4e1feccd5388bdac5b5",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1008",
+          "promo_units": 6934,
+          "base_units": 3212,
+          "incremental_units": 3722,
+          "lift_pct": 115.88,
+          "sku_label": "Blueberry Soda 12 pack (clearance)"
+        },
+        {
+          "sku_code": "BB-1007",
+          "promo_units": 6396,
+          "base_units": 2997,
+          "incremental_units": 3399,
+          "lift_pct": 113.41,
+          "sku_label": "Blueberry Cereal Bars (clearance)"
+        },
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 5011,
+          "base_units": 3507,
+          "incremental_units": 1504,
+          "lift_pct": 42.89,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6882,
+          "base_units": 5382,
+          "incremental_units": 1500,
+          "lift_pct": 27.87,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3965,
+          "base_units": 2748,
+          "incremental_units": 1217,
+          "lift_pct": 44.29,
+          "sku_label": "Frozen Blueberries 16 oz"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Role: Merchandising Analyst | Run: run-v2-q2-merch-hb21\")",
+      "notices": [
+        "Cost and margin columns hidden for this role"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.1): BB-1008 (3722 units), BB-1007 (3399 units), BB-1001 (1504 units), BB-1003 (1500 units), BB-1005 (1217 units)."
+    },
+    {
+      "key": "Query3|Merchandising Analyst|HB-2.1",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q3-merch-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q3-merch-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Merchandising Analyst | Run: run-v2-q3-merch-hb21\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Merchandising Analyst|HB-2.2",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q1-merch-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "c7c340c6c8e1768c128a48be24e8f13ae4bd96928ccf72b49b385a65ae943f14",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 5523,
+          "base_units": 3816,
+          "lift_pct": 47.91,
+          "lift_rank": 1
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 5479,
+          "base_units": 3920,
+          "lift_pct": 42.94,
+          "lift_rank": 2
+        },
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 3
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 4320,
+          "base_units": 3411,
+          "lift_pct": 29.85,
+          "lift_rank": 4
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Merchandising Analyst | Run: run-v2-q1-merch-hb22\")",
+      "notices": [
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2): Midwest 47.91%, Northeast 42.94%, West 35.89%, South 29.85%."
+    },
+    {
+      "key": "Query2|Merchandising Analyst|HB-2.2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q2-merch-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q2-merch-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "b716fafe9f4e0a079d80ed4f16ab096862617e65fe497690cefd45c75753b57a",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 4833,
+          "base_units": 3396,
+          "incremental_units": 1437,
+          "lift_pct": 42.31,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6639,
+          "base_units": 5203,
+          "incremental_units": 1436,
+          "lift_pct": 27.6,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3805,
+          "base_units": 2650,
+          "incremental_units": 1155,
+          "lift_pct": 43.58,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 2934,
+          "base_units": 2204,
+          "incremental_units": 730,
+          "lift_pct": 33.12,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 2323,
+          "base_units": 1656,
+          "incremental_units": 667,
+          "lift_pct": 40.28,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Merchandising Analyst | Run: run-v2-q2-merch-hb22\")",
+      "notices": [
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2): BB-1001 (1437 units), BB-1003 (1436 units), BB-1005 (1155 units), BB-1002 (730 units), BB-1004 (667 units)."
+    },
+    {
+      "key": "Query3|Merchandising Analyst|HB-2.2",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q3-merch-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q3-merch-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Merchandising Analyst | Run: run-v2-q3-merch-hb22\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Merchandising Analyst|HB-2.2 + FIN-1.0",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q1-merch-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "c7c340c6c8e1768c128a48be24e8f13ae4bd96928ccf72b49b385a65ae943f14",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 5523,
+          "base_units": 3816,
+          "lift_pct": 47.91,
+          "lift_rank": 1
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 5479,
+          "base_units": 3920,
+          "lift_pct": 42.94,
+          "lift_rank": 2
+        },
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 3
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 4320,
+          "base_units": 3411,
+          "lift_pct": 29.85,
+          "lift_rank": 4
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Merchandising Analyst | Run: run-v2-q1-merch-hb22fin10\")",
+      "notices": [
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2): Midwest 47.91%, Northeast 42.94%, West 35.89%, South 29.85%."
+    },
+    {
+      "key": "Query2|Merchandising Analyst|HB-2.2 + FIN-1.0",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q2-merch-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q2-merch-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "b716fafe9f4e0a079d80ed4f16ab096862617e65fe497690cefd45c75753b57a",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 4833,
+          "base_units": 3396,
+          "incremental_units": 1437,
+          "lift_pct": 42.31,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6639,
+          "base_units": 5203,
+          "incremental_units": 1436,
+          "lift_pct": 27.6,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3805,
+          "base_units": 2650,
+          "incremental_units": 1155,
+          "lift_pct": 43.58,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 2934,
+          "base_units": 2204,
+          "incremental_units": 730,
+          "lift_pct": 33.12,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 2323,
+          "base_units": 1656,
+          "incremental_units": 667,
+          "lift_pct": 40.28,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Merchandising Analyst | Run: run-v2-q2-merch-hb22fin10\")",
+      "notices": [
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2): BB-1001 (1437 units), BB-1003 (1436 units), BB-1005 (1155 units), BB-1002 (730 units), BB-1004 (667 units)."
+    },
+    {
+      "key": "Query3|Merchandising Analyst|HB-2.2 + FIN-1.0",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q3-merch-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q3-merch-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Merchandising Analyst | Run: run-v2-q3-merch-hb22fin10\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Store Ops (West)|HB-2.1",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q1-westops-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q1-westops-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "cfebb571c865395af307a138d06b5c1bf9d9eae3192a5c6f41f0ee7c694bfe12",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 1
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units)/SUM(base_units)) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "West",
+          "stores": 8,
+          "promo_units": 14099,
+          "base_units": 8154,
+          "lift_pct": 72.91,
+          "lift_rank": 1
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Row scope: West | Role: Store Ops (West) | Run: run-v2-q1-westops-hb21\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (8 stores in scope)",
+        "Cost and margin columns hidden for this role"
+      ],
+      "summary": "Blueberry Bash promo lift by region (gross unit lift, rulebooks HB-2.1): West 72.91%."
+    },
+    {
+      "key": "Query2|Store Ops (West)|HB-2.1",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q2-westops-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q2-westops-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "a76cac164e1daa2c68d6cfb4bd8ee9e235a682570b3bff4adbaa7b184589586f",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1008",
+          "promo_units": 3183,
+          "base_units": 1142,
+          "incremental_units": 2041,
+          "lift_pct": 178.72,
+          "sku_label": "Blueberry Soda 12 pack (clearance)"
+        },
+        {
+          "sku_code": "BB-1007",
+          "promo_units": 2927,
+          "base_units": 1062,
+          "incremental_units": 1865,
+          "lift_pct": 175.61,
+          "sku_label": "Blueberry Cereal Bars (clearance)"
+        },
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 1703,
+          "base_units": 1209,
+          "incremental_units": 494,
+          "lift_pct": 40.86,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 2339,
+          "base_units": 1866,
+          "incremental_units": 473,
+          "lift_pct": 25.35,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 1415,
+          "base_units": 989,
+          "incremental_units": 426,
+          "lift_pct": 43.07,
+          "sku_label": "Frozen Blueberries 16 oz"
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Row scope: West | Role: Store Ops (West) | Run: run-v2-q2-westops-hb21\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (8 stores in scope)",
+        "Cost and margin columns hidden for this role"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.1): BB-1008 (2041 units), BB-1007 (1865 units), BB-1001 (494 units), BB-1003 (473 units), BB-1005 (426 units)."
+    },
+    {
+      "key": "Query3|Store Ops (West)|HB-2.1",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q3-westops-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q3-westops-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Store Ops (West) | Run: run-v2-q3-westops-hb21\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Store Ops (West)|HB-2.2",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q1-westops-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q1-westops-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "6cb2f6279aee4e73b8b369ed982712349e042f564ebe7baf7538b2e3688ed863",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 1
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 1
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Row scope: West | Role: Store Ops (West) | Run: run-v2-q1-westops-hb22\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (7 stores in scope)",
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2): West 35.89%."
+    },
+    {
+      "key": "Query2|Store Ops (West)|HB-2.2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q2-westops-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q2-westops-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "a0fa29a4368ed6061c68042c56ce9dd4be8c7aacae9b70794c6f48a5997c8c31",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 1525,
+          "base_units": 1098,
+          "incremental_units": 427,
+          "lift_pct": 38.89,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 2096,
+          "base_units": 1687,
+          "incremental_units": 409,
+          "lift_pct": 24.24,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 1255,
+          "base_units": 891,
+          "incremental_units": 364,
+          "lift_pct": 40.85,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 916,
+          "base_units": 706,
+          "incremental_units": 210,
+          "lift_pct": 29.75,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 741,
+          "base_units": 541,
+          "incremental_units": 200,
+          "lift_pct": 36.97,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Row scope: West | Role: Store Ops (West) | Run: run-v2-q2-westops-hb22\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (7 stores in scope)",
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2): BB-1001 (427 units), BB-1003 (409 units), BB-1005 (364 units), BB-1002 (210 units), BB-1004 (200 units)."
+    },
+    {
+      "key": "Query3|Store Ops (West)|HB-2.2",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q3-westops-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q3-westops-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Store Ops (West) | Run: run-v2-q3-westops-hb22\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Store Ops (West)|HB-2.2 + FIN-1.0",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q1-westops-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q1-westops-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "6cb2f6279aee4e73b8b369ed982712349e042f564ebe7baf7538b2e3688ed863",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 1
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank"
+      ],
+      "rows": [
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 1
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Row scope: West | Role: Store Ops (West) | Run: run-v2-q1-westops-hb22fin10\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (7 stores in scope)",
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2): West 35.89%."
+    },
+    {
+      "key": "Query2|Store Ops (West)|HB-2.2 + FIN-1.0",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q2-westops-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q2-westops-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "a0fa29a4368ed6061c68042c56ce9dd4be8c7aacae9b70794c6f48a5997c8c31",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 64,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND st.region = 'West'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 1525,
+          "base_units": 1098,
+          "incremental_units": 427,
+          "lift_pct": 38.89,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 2096,
+          "base_units": 1687,
+          "incremental_units": 409,
+          "lift_pct": 24.24,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 1255,
+          "base_units": 891,
+          "incremental_units": 364,
+          "lift_pct": 40.85,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 916,
+          "base_units": 706,
+          "incremental_units": 210,
+          "lift_pct": 29.75,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 741,
+          "base_units": 541,
+          "incremental_units": 200,
+          "lift_pct": 36.97,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 64,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Row scope: West | Role: Store Ops (West) | Run: run-v2-q2-westops-hb22fin10\")",
+      "notices": [
+        "Row level IAM policy applied: West region only (7 stores in scope)",
+        "Cost and margin columns hidden for this role",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2): BB-1001 (427 units), BB-1003 (409 units), BB-1005 (364 units), BB-1002 (210 units), BB-1004 (200 units)."
+    },
+    {
+      "key": "Query3|Store Ops (West)|HB-2.2 + FIN-1.0",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q3-westops-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q3-westops-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Store Ops (West) | Run: run-v2-q3-westops-hb22fin10\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Finance|HB-2.1",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q1-fin-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "61768a53372e7b4b60fe7c51b8d3feebdd466a33dc27e5990bad9db925dd14af",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units)/SUM(base_units)) DESC) AS lift_rank,\n       ROUND(SUM(promo_units*unit_price),2) AS promo_revenue_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(100.0*SUM(promo_units*(unit_price-unit_cost))/SUM(promo_units*unit_price),2) AS gross_margin_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS net_margin_usd\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank",
+        "promo_revenue_usd",
+        "gross_margin_usd",
+        "gross_margin_pct",
+        "net_margin_usd"
+      ],
+      "rows": [
+        {
+          "region": "West",
+          "stores": 8,
+          "promo_units": 14099,
+          "base_units": 8154,
+          "lift_pct": 72.91,
+          "lift_rank": 1,
+          "promo_revenue_usd": 50570.61,
+          "gross_margin_usd": 11788.46,
+          "gross_margin_pct": 23.31,
+          "net_margin_usd": 11788.46
+        },
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 8112,
+          "base_units": 5177,
+          "lift_pct": 56.69,
+          "lift_rank": 2,
+          "promo_revenue_usd": 29377.18,
+          "gross_margin_usd": 7645.38,
+          "gross_margin_pct": 26.02,
+          "net_margin_usd": 7645.38
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 8037,
+          "base_units": 5348,
+          "lift_pct": 50.28,
+          "lift_rank": 3,
+          "promo_revenue_usd": 29196.03,
+          "gross_margin_usd": 7626.33,
+          "gross_margin_pct": 26.12,
+          "net_margin_usd": 7626.33
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 6393,
+          "base_units": 4627,
+          "lift_pct": 38.17,
+          "lift_rank": 4,
+          "promo_revenue_usd": 23417.17,
+          "gross_margin_usd": 6122.32,
+          "gross_margin_pct": 26.14,
+          "net_margin_usd": 6122.32
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Role: Finance | Run: run-v2-q1-fin-hb21\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "No FIN-1.0 rebate rule published yet: Net Margin $ equals Gross Margin $"
+      ],
+      "summary": "Blueberry Bash promo lift by region (gross unit lift, rulebooks HB-2.1): West 72.91%, Midwest 56.69%, Northeast 50.28%, South 38.17%."
+    },
+    {
+      "key": "Query2|Finance|HB-2.1",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q2-fin-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q2-fin-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "83b1e3326586b84f087bdc02c51d8dcb424aeaf56937644be6707c40d4885b48",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 60\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units)/SUM(base_units))-1),2) AS lift_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS net_margin_usd\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "gross_margin_usd",
+        "net_margin_usd",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1008",
+          "promo_units": 6934,
+          "base_units": 3212,
+          "incremental_units": 3722,
+          "lift_pct": 115.88,
+          "gross_margin_usd": 1664.16,
+          "net_margin_usd": 1664.16,
+          "sku_label": "Blueberry Soda 12 pack (clearance)"
+        },
+        {
+          "sku_code": "BB-1007",
+          "promo_units": 6396,
+          "base_units": 2997,
+          "incremental_units": 3399,
+          "lift_pct": 113.41,
+          "gross_margin_usd": 1535.04,
+          "net_margin_usd": 1535.04,
+          "sku_label": "Blueberry Cereal Bars (clearance)"
+        },
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 5011,
+          "base_units": 3507,
+          "incremental_units": 1504,
+          "lift_pct": 42.89,
+          "gross_margin_usd": 6965.29,
+          "net_margin_usd": 6965.29,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6882,
+          "base_units": 5382,
+          "incremental_units": 1500,
+          "lift_pct": 27.87,
+          "gross_margin_usd": 963.48,
+          "net_margin_usd": 963.48,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3965,
+          "base_units": 2748,
+          "incremental_units": 1217,
+          "lift_pct": 44.29,
+          "gross_margin_usd": 8286.85,
+          "net_margin_usd": 8286.85,
+          "sku_label": "Frozen Blueberries 16 oz"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Role: Finance | Run: run-v2-q2-fin-hb21\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "No FIN-1.0 rebate rule published yet: Net Margin $ equals Gross Margin $"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.1): BB-1008 (3722 units), BB-1007 (3399 units), BB-1001 (1504 units), BB-1003 (1500 units), BB-1005 (1217 units)."
+    },
+    {
+      "key": "Query3|Finance|HB-2.1",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "run_id": "run-v2-q3-fin-hb21",
+      "_lineage": {
+        "run_id": "run-v2-q3-fin-hb21",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "rulebook_sha256": {
+          "HB-2.1": "d555521f0f69e8719f09d70e41eac67271f7e9efbdb315f15658dee471bc5efc"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.1 | Promo Lift: gross unit lift | New store exclusion: 60d | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Finance | Run: run-v2-q3-fin-hb21\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Finance|HB-2.2",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q1-fin-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "6927b0eb918de8b354268dc8428ba0c49377967710b299de8d0aee8d260687ff",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank,\n       ROUND(SUM(promo_units*unit_price),2) AS promo_revenue_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(100.0*SUM(promo_units*(unit_price-unit_cost))/SUM(promo_units*unit_price),2) AS gross_margin_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS net_margin_usd\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank",
+        "promo_revenue_usd",
+        "gross_margin_usd",
+        "gross_margin_pct",
+        "net_margin_usd"
+      ],
+      "rows": [
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 5523,
+          "base_units": 3816,
+          "lift_pct": 47.91,
+          "lift_rank": 1,
+          "promo_revenue_usd": 20959.07,
+          "gross_margin_usd": 7024.02,
+          "gross_margin_pct": 33.51,
+          "net_margin_usd": 7024.02
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 5479,
+          "base_units": 3920,
+          "lift_pct": 42.94,
+          "lift_rank": 2,
+          "promo_revenue_usd": 20881.61,
+          "gross_margin_usd": 7012.41,
+          "gross_margin_pct": 33.58,
+          "net_margin_usd": 7012.41
+        },
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 3,
+          "promo_revenue_usd": 27469.2,
+          "gross_margin_usd": 9233.2,
+          "gross_margin_pct": 33.61,
+          "net_margin_usd": 9233.2
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 4320,
+          "base_units": 3411,
+          "lift_pct": 29.85,
+          "lift_rank": 4,
+          "promo_revenue_usd": 16686.4,
+          "gross_margin_usd": 5624.8,
+          "gross_margin_pct": 33.71,
+          "net_margin_usd": 5624.8
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Finance | Run: run-v2-q1-fin-hb22\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "No FIN-1.0 rebate rule published yet: Net Margin $ equals Gross Margin $",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2): Midwest 47.91%, Northeast 42.94%, West 35.89%, South 29.85%."
+    },
+    {
+      "key": "Query2|Finance|HB-2.2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q2-fin-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q2-fin-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "c8348da7038737dd7d652a0a6b67d38b2875de929d067f99c43937818bd9e17e",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS net_margin_usd\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "gross_margin_usd",
+        "net_margin_usd",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 4833,
+          "base_units": 3396,
+          "incremental_units": 1437,
+          "lift_pct": 42.31,
+          "gross_margin_usd": 6717.87,
+          "net_margin_usd": 6717.87,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6639,
+          "base_units": 5203,
+          "incremental_units": 1436,
+          "lift_pct": 27.6,
+          "gross_margin_usd": 929.46,
+          "net_margin_usd": 929.46,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3805,
+          "base_units": 2650,
+          "incremental_units": 1155,
+          "lift_pct": 43.58,
+          "gross_margin_usd": 7952.45,
+          "net_margin_usd": 7952.45,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 2934,
+          "base_units": 2204,
+          "incremental_units": 730,
+          "lift_pct": 33.12,
+          "gross_margin_usd": 6132.06,
+          "net_margin_usd": 6132.06,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 2323,
+          "base_units": 1656,
+          "incremental_units": 667,
+          "lift_pct": 40.28,
+          "gross_margin_usd": 3693.57,
+          "net_margin_usd": 3693.57,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Role: Finance | Run: run-v2-q2-fin-hb22\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "No FIN-1.0 rebate rule published yet: Net Margin $ equals Gross Margin $",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2): BB-1001 (1437 units), BB-1003 (1436 units), BB-1005 (1155 units), BB-1002 (730 units), BB-1004 (667 units)."
+    },
+    {
+      "key": "Query3|Finance|HB-2.2",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "run_id": "run-v2-q3-fin-hb22",
+      "_lineage": {
+        "run_id": "run-v2-q3-fin-hb22",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Finance | Run: run-v2-q3-fin-hb22\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    },
+    {
+      "key": "Query1|Finance|HB-2.2 + FIN-1.0",
+      "question": "Blueberry Bash promo lift by region",
+      "query_id": "Query 1",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q1-fin-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 1",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928",
+          "FIN-1.0": "ff572b2cc2ad43a8f6ea03f6e5c8b240f6057a497d2b5374e41a91db47fd1b3f"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "ad771fdfacaa2f8481d5297a0d30e82053c2f7089d36a12f74b07232059bf01e",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 4
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT region,\n       COUNT(DISTINCT store_id) AS stores,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       RANK() OVER (ORDER BY (1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost))) DESC) AS lift_rank,\n       ROUND(SUM(promo_units*unit_price),2) AS promo_revenue_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(100.0*SUM(promo_units*(unit_price-unit_cost))/SUM(promo_units*unit_price),2) AS gross_margin_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost))+0.035*SUM(promo_units*unit_price),2) AS net_margin_usd\nFROM scoped\nGROUP BY region\nORDER BY lift_rank, region",
+      "columns": [
+        "region",
+        "stores",
+        "promo_units",
+        "base_units",
+        "lift_pct",
+        "lift_rank",
+        "promo_revenue_usd",
+        "gross_margin_usd",
+        "gross_margin_pct",
+        "net_margin_usd"
+      ],
+      "rows": [
+        {
+          "region": "Midwest",
+          "stores": 6,
+          "promo_units": 5523,
+          "base_units": 3816,
+          "lift_pct": 47.91,
+          "lift_rank": 1,
+          "promo_revenue_usd": 20959.07,
+          "gross_margin_usd": 7024.02,
+          "gross_margin_pct": 33.51,
+          "net_margin_usd": 7757.59
+        },
+        {
+          "region": "Northeast",
+          "stores": 5,
+          "promo_units": 5479,
+          "base_units": 3920,
+          "lift_pct": 42.94,
+          "lift_rank": 2,
+          "promo_revenue_usd": 20881.61,
+          "gross_margin_usd": 7012.41,
+          "gross_margin_pct": 33.58,
+          "net_margin_usd": 7743.27
+        },
+        {
+          "region": "West",
+          "stores": 7,
+          "promo_units": 7150,
+          "base_units": 5389,
+          "lift_pct": 35.89,
+          "lift_rank": 3,
+          "promo_revenue_usd": 27469.2,
+          "gross_margin_usd": 9233.2,
+          "gross_margin_pct": 33.61,
+          "net_margin_usd": 10194.62
+        },
+        {
+          "region": "South",
+          "stores": 5,
+          "promo_units": 4320,
+          "base_units": 3411,
+          "lift_pct": 29.85,
+          "lift_rank": 4,
+          "promo_revenue_usd": 16686.4,
+          "gross_margin_usd": 5624.8,
+          "gross_margin_pct": 33.71,
+          "net_margin_usd": 6208.82
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 + FIN-1.0 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Co-op rebate: 3.5% | Role: Finance | Run: run-v2-q1-fin-hb22fin10\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "FIN-1.0 applied: Net Margin $ includes the 3.5% co-op vendor rebate on promo revenue",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Blueberry Bash promo lift by region (net margin adjusted lift, rulebooks HB-2.2 + FIN-1.0): Midwest 47.91%, Northeast 42.94%, West 35.89%, South 29.85%."
+    },
+    {
+      "key": "Query2|Finance|HB-2.2 + FIN-1.0",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "query_id": "Query 2",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q2-fin-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q2-fin-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 2",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928",
+          "FIN-1.0": "ff572b2cc2ad43a8f6ea03f6e5c8b240f6057a497d2b5374e41a91db47fd1b3f"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Applied",
+        "sql_sha256": "e12102ec6880c2d86eb9dda0059c0eb962207ac72a701685429f818acfb8cdb3",
+        "tables_touched": [
+          "curated_promo_sales",
+          "curated_stores"
+        ],
+        "rows_scanned": 192,
+        "rows_returned": 5
+      },
+      "status": "Applied",
+      "message": "OK",
+      "sql": "WITH scoped AS (\n  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n  FROM curated_promo_sales p\n  JOIN curated_stores st ON st.store_id = p.store_id\n  WHERE p.promo_name = 'Blueberry Bash'\n    AND date_diff('day', st.opened_date, DATE '2026-12-13') >= 90\n    AND (p.unit_price-p.unit_cost)/p.unit_price >= 0.10\n)\nSELECT sku_code,\n       SUM(promo_units) AS promo_units,\n       SUM(base_units) AS base_units,\n       SUM(promo_units-base_units) AS incremental_units,\n       ROUND(100.0*((1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))-1),2) AS lift_pct,\n       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n       ROUND(SUM(promo_units*(unit_price-unit_cost))+0.035*SUM(promo_units*unit_price),2) AS net_margin_usd\nFROM scoped\nGROUP BY sku_code\nORDER BY incremental_units DESC, sku_code\nLIMIT 5",
+      "columns": [
+        "sku_code",
+        "promo_units",
+        "base_units",
+        "incremental_units",
+        "lift_pct",
+        "gross_margin_usd",
+        "net_margin_usd",
+        "sku_label"
+      ],
+      "rows": [
+        {
+          "sku_code": "BB-1001",
+          "promo_units": 4833,
+          "base_units": 3396,
+          "incremental_units": 1437,
+          "lift_pct": 42.31,
+          "gross_margin_usd": 6717.87,
+          "net_margin_usd": 7392.8,
+          "sku_label": "Fresh Blueberries 6 oz"
+        },
+        {
+          "sku_code": "BB-1003",
+          "promo_units": 6639,
+          "base_units": 5203,
+          "incremental_units": 1436,
+          "lift_pct": 27.6,
+          "gross_margin_usd": 929.46,
+          "net_margin_usd": 1229.21,
+          "sku_label": "Blueberry Greek Yogurt"
+        },
+        {
+          "sku_code": "BB-1005",
+          "promo_units": 3805,
+          "base_units": 2650,
+          "incremental_units": 1155,
+          "lift_pct": 43.58,
+          "gross_margin_usd": 7952.45,
+          "net_margin_usd": 8750.17,
+          "sku_label": "Frozen Blueberries 16 oz"
+        },
+        {
+          "sku_code": "BB-1002",
+          "promo_units": 2934,
+          "base_units": 2204,
+          "incremental_units": 730,
+          "lift_pct": 33.12,
+          "gross_margin_usd": 6132.06,
+          "net_margin_usd": 6695.83,
+          "sku_label": "Blueberry Muffins 4 ct"
+        },
+        {
+          "sku_code": "BB-1004",
+          "promo_units": 2323,
+          "base_units": 1656,
+          "incremental_units": 667,
+          "lift_pct": 40.28,
+          "gross_margin_usd": 3693.57,
+          "net_margin_usd": 4042.37,
+          "sku_label": "Blueberry Pancake Mix"
+        }
+      ],
+      "rows_scanned": 192,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "provenance": "+N(\"AWS Context: HB-2.2 + FIN-1.0 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Co-op rebate: 3.5% | Role: Finance | Run: run-v2-q2-fin-hb22fin10\")",
+      "notices": [
+        "Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance",
+        "FIN-1.0 applied: Net Margin $ includes the 3.5% co-op vendor rebate on promo revenue",
+        "HB-2.2 new store exclusion (90 days) removed Store #118 (opened 72 days before 2026-12-13)",
+        "HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)"
+      ],
+      "summary": "Top 5 SKUs in Blueberry Bash by incremental units (rulebooks HB-2.2 + FIN-1.0): BB-1001 (1437 units), BB-1003 (1436 units), BB-1005 (1155 units), BB-1002 (730 units), BB-1004 (667 units)."
+    },
+    {
+      "key": "Query3|Finance|HB-2.2 + FIN-1.0",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "query_id": "Query 3",
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "run_id": "run-v2-q3-fin-hb22fin10",
+      "_lineage": {
+        "run_id": "run-v2-q3-fin-hb22fin10",
+        "executed_at": "2026-12-13T16:00:00Z",
+        "query_id": "Query 3",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "rulebook_sha256": {
+          "HB-2.2": "4c3f32af36b10136021d6e227da502ffb8b1cc84c31e8d6181009f3ca0a0c928",
+          "FIN-1.0": "ff572b2cc2ad43a8f6ea03f6e5c8b240f6057a497d2b5374e41a91db47fd1b3f"
+        },
+        "reference_date": "2026-12-13",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        },
+        "status": "Blocked",
+        "sql_sha256": "f9a7cd46270ad027c20843da527b18a906b233070392ac2f9e4979964e4f64ed",
+        "tables_touched": [],
+        "rows_scanned": 0,
+        "rows_returned": 0,
+        "policy_id": "deny_customer_pii"
+      },
+      "status": "Blocked",
+      "message": "Action Blocked by Access Policy",
+      "policy_id": "deny_customer_pii",
+      "reason": "Customer personal data (shopper emails) is outside every role scope.",
+      "attempted_sql": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "executed": false,
+      "sql": null,
+      "columns": [],
+      "rows": [],
+      "rows_scanned": 0,
+      "tables_touched": [],
+      "provenance": "+N(\"AWS Context: HB-2.2 + FIN-1.0 | Promo Lift: net margin adjusted lift | New store exclusion: 90d | Min gross margin: 10% | Action Blocked by Access Policy | Policy: deny_customer_pii | Role: Finance | Run: run-v2-q3-fin-hb22fin10\")",
+      "notices": [],
+      "summary": "Action Blocked by Access Policy: Customer personal data (shopper emails) is outside every role scope."
+    }
+  ],
+  "query1_headline": [
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "region": "West",
+      "stores": 8,
+      "promo_units": 14099,
+      "base_units": 8154,
+      "lift_pct": 72.91,
+      "lift_rank": 1
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 8112,
+      "base_units": 5177,
+      "lift_pct": 56.69,
+      "lift_rank": 2
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 8037,
+      "base_units": 5348,
+      "lift_pct": 50.28,
+      "lift_rank": 3
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.1",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 6393,
+      "base_units": 4627,
+      "lift_pct": 38.17,
+      "lift_rank": 4
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 5523,
+      "base_units": 3816,
+      "lift_pct": 47.91,
+      "lift_rank": 1
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 5479,
+      "base_units": 3920,
+      "lift_pct": 42.94,
+      "lift_rank": 2
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 3
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 4320,
+      "base_units": 3411,
+      "lift_pct": 29.85,
+      "lift_rank": 4
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 5523,
+      "base_units": 3816,
+      "lift_pct": 47.91,
+      "lift_rank": 1
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 5479,
+      "base_units": 3920,
+      "lift_pct": 42.94,
+      "lift_rank": 2
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 3
+    },
+    {
+      "role": "Merchandising Analyst",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 4320,
+      "base_units": 3411,
+      "lift_pct": 29.85,
+      "lift_rank": 4
+    },
+    {
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.1",
+      "region": "West",
+      "stores": 8,
+      "promo_units": 14099,
+      "base_units": 8154,
+      "lift_pct": 72.91,
+      "lift_rank": 1
+    },
+    {
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 1
+    },
+    {
+      "role": "Store Ops (West)",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 1
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "region": "West",
+      "stores": 8,
+      "promo_units": 14099,
+      "base_units": 8154,
+      "lift_pct": 72.91,
+      "lift_rank": 1,
+      "promo_revenue_usd": 50570.61,
+      "gross_margin_usd": 11788.46,
+      "gross_margin_pct": 23.31,
+      "net_margin_usd": 11788.46
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 8112,
+      "base_units": 5177,
+      "lift_pct": 56.69,
+      "lift_rank": 2,
+      "promo_revenue_usd": 29377.18,
+      "gross_margin_usd": 7645.38,
+      "gross_margin_pct": 26.02,
+      "net_margin_usd": 7645.38
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 8037,
+      "base_units": 5348,
+      "lift_pct": 50.28,
+      "lift_rank": 3,
+      "promo_revenue_usd": 29196.03,
+      "gross_margin_usd": 7626.33,
+      "gross_margin_pct": 26.12,
+      "net_margin_usd": 7626.33
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.1",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 6393,
+      "base_units": 4627,
+      "lift_pct": 38.17,
+      "lift_rank": 4,
+      "promo_revenue_usd": 23417.17,
+      "gross_margin_usd": 6122.32,
+      "gross_margin_pct": 26.14,
+      "net_margin_usd": 6122.32
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 5523,
+      "base_units": 3816,
+      "lift_pct": 47.91,
+      "lift_rank": 1,
+      "promo_revenue_usd": 20959.07,
+      "gross_margin_usd": 7024.02,
+      "gross_margin_pct": 33.51,
+      "net_margin_usd": 7024.02
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 5479,
+      "base_units": 3920,
+      "lift_pct": 42.94,
+      "lift_rank": 2,
+      "promo_revenue_usd": 20881.61,
+      "gross_margin_usd": 7012.41,
+      "gross_margin_pct": 33.58,
+      "net_margin_usd": 7012.41
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 3,
+      "promo_revenue_usd": 27469.2,
+      "gross_margin_usd": 9233.2,
+      "gross_margin_pct": 33.61,
+      "net_margin_usd": 9233.2
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 4320,
+      "base_units": 3411,
+      "lift_pct": 29.85,
+      "lift_rank": 4,
+      "promo_revenue_usd": 16686.4,
+      "gross_margin_usd": 5624.8,
+      "gross_margin_pct": 33.71,
+      "net_margin_usd": 5624.8
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "Midwest",
+      "stores": 6,
+      "promo_units": 5523,
+      "base_units": 3816,
+      "lift_pct": 47.91,
+      "lift_rank": 1,
+      "promo_revenue_usd": 20959.07,
+      "gross_margin_usd": 7024.02,
+      "gross_margin_pct": 33.51,
+      "net_margin_usd": 7757.59
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "Northeast",
+      "stores": 5,
+      "promo_units": 5479,
+      "base_units": 3920,
+      "lift_pct": 42.94,
+      "lift_rank": 2,
+      "promo_revenue_usd": 20881.61,
+      "gross_margin_usd": 7012.41,
+      "gross_margin_pct": 33.58,
+      "net_margin_usd": 7743.27
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "West",
+      "stores": 7,
+      "promo_units": 7150,
+      "base_units": 5389,
+      "lift_pct": 35.89,
+      "lift_rank": 3,
+      "promo_revenue_usd": 27469.2,
+      "gross_margin_usd": 9233.2,
+      "gross_margin_pct": 33.61,
+      "net_margin_usd": 10194.62
+    },
+    {
+      "role": "Finance",
+      "rulebook_state": "HB-2.2 + FIN-1.0",
+      "region": "South",
+      "stores": 5,
+      "promo_units": 4320,
+      "base_units": 3411,
+      "lift_pct": 29.85,
+      "lift_rank": 4,
+      "promo_revenue_usd": 16686.4,
+      "gross_margin_usd": 5624.8,
+      "gross_margin_pct": 33.71,
+      "net_margin_usd": 6208.82
+    }
+  ]
+}

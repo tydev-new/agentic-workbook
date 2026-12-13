@@ -1,0 +1,4 @@
+promo_name,window_start,window_end,category,source_file,ingest_run_id,approved_by,ingested_at
+Blueberry Bash,2026-10-05,2026-10-18,Fresh and Frozen,promo_calendar_q4.pdf,ing-20261213-c40a2dfc9d,system:layer1_auto_pass,2026-12-13T15:00:00Z
+Autumn Harvest,2026-10-26,2026-11-08,Seasonal Grocery,promo_calendar_q4.pdf,ing-20261213-c40a2dfc9d,system:layer1_auto_pass,2026-12-13T15:00:00Z
+Holiday Pantry,2026-11-23,2026-12-06,Holiday Baking and Pantry,promo_calendar_q4.pdf,ing-20261213-c40a2dfc9d,system:layer1_auto_pass,2026-12-13T15:00:00Z

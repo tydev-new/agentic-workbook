@@ -1,0 +1,89 @@
+{
+  "from": null,
+  "to": "FIN-1.0",
+  "change_type": "new_rulebook",
+  "summary": "Brand new rulebook with 4 additions and nothing removed or changed.",
+  "changes": [
+    {
+      "id": "F-D1",
+      "rule_id": "F1",
+      "change_type": "added",
+      "field": "net_margin_usd",
+      "before": null,
+      "after": "gross_margin_usd + coop_vendor_rebate_pct * promo_revenue_usd",
+      "plain_english": "Net Margin $ is Gross Margin $ plus the co-op vendor rebate on promo revenue."
+    },
+    {
+      "id": "F-D2",
+      "rule_id": "F2",
+      "change_type": "added",
+      "field": "coop_vendor_rebate_pct",
+      "before": null,
+      "after": 0.035,
+      "plain_english": "The co-op vendor rebate is 3.5% of promo revenue."
+    },
+    {
+      "id": "F-D3",
+      "rule_id": "F3",
+      "change_type": "added",
+      "field": "applies_to_roles",
+      "before": null,
+      "after": [
+        "Finance"
+      ],
+      "plain_english": "Only the Finance role sees Gross Margin % and Net Margin $."
+    },
+    {
+      "id": "F-D4",
+      "rule_id": "F4",
+      "change_type": "added",
+      "field": "approval_route",
+      "before": null,
+      "after": "Finance VP",
+      "plain_english": "Publishing this policy needs Finance VP approval."
+    }
+  ],
+  "removed_rules": [],
+  "changed_rules": [],
+  "query1_impact_finance_by_region": [
+    {
+      "region": "West",
+      "net_margin_usd_before": 9233.2,
+      "net_margin_usd_after": 10194.62,
+      "gross_margin_usd": 9233.2,
+      "promo_revenue_usd": 27469.2
+    },
+    {
+      "region": "Midwest",
+      "net_margin_usd_before": 7024.02,
+      "net_margin_usd_after": 7757.59,
+      "gross_margin_usd": 7024.02,
+      "promo_revenue_usd": 20959.07
+    },
+    {
+      "region": "Northeast",
+      "net_margin_usd_before": 7012.41,
+      "net_margin_usd_after": 7743.27,
+      "gross_margin_usd": 7012.41,
+      "promo_revenue_usd": 20881.61
+    },
+    {
+      "region": "South",
+      "net_margin_usd_before": 5624.8,
+      "net_margin_usd_after": 6208.82,
+      "gross_margin_usd": 5624.8,
+      "promo_revenue_usd": 16686.4
+    }
+  ],
+  "approval": {
+    "required_approver": "Finance VP",
+    "slack_preview": "FIN-1.0 is ready for review: a new policy that adds a 3.5% co-op rebate to Net Margin $ for Finance. Approve or reject."
+  },
+  "publish_result": {
+    "active_rulebooks": [
+      "HB-2.2",
+      "FIN-1.0"
+    ],
+    "immutable": true
+  }
+}

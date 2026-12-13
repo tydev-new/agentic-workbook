@@ -1,0 +1,806 @@
+{
+  "cost_model": {
+    "input_usd_per_million_tokens": 3.0,
+    "output_usd_per_million_tokens": 15.0,
+    "note": "Synthetic estimate, not a real bill."
+  },
+  "routing": {
+    "agent_misunderstanding": "eval_suite",
+    "stale_or_ambiguous_rule": "domain_owner",
+    "warehouse_or_data_defect": "data_engineering"
+  },
+  "counts": {
+    "Applied": 12,
+    "Blocked": 3,
+    "Flagged": 3
+  },
+  "runs": [
+    {
+      "run_id": "log-01",
+      "engine_run_id": "run-v2-q1-merch-hb21",
+      "timestamp": "2026-12-08T17:12:40Z",
+      "user": "usr_83f29e",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3411,
+      "input_tokens": 2488,
+      "output_tokens": 426,
+      "cost_usd": 0.01385,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb21",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-02",
+      "engine_run_id": "run-v2-q2-merch-hb21",
+      "timestamp": "2026-12-08T17:15:05Z",
+      "user": "usr_aac4f3",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3859,
+      "input_tokens": 2540,
+      "output_tokens": 624,
+      "cost_usd": 0.01698,
+      "rows_scanned": 192,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-merch-hb21",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-03",
+      "engine_run_id": "run-v2-q1-westops-hb21",
+      "timestamp": "2026-12-08T18:02:11Z",
+      "user": "usr_006cd8",
+      "role": "Store Ops (West)",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3464,
+      "input_tokens": 3217,
+      "output_tokens": 457,
+      "cost_usd": 0.01651,
+      "rows_scanned": 64,
+      "rows_returned": 1,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-westops-hb21",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-04",
+      "engine_run_id": "run-v2-q1-fin-hb21",
+      "timestamp": "2026-12-08T19:40:52Z",
+      "user": "usr_0e25db",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3716,
+      "input_tokens": 2886,
+      "output_tokens": 428,
+      "cost_usd": 0.01508,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb21",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-05",
+      "engine_run_id": "run-v2-q3-merch-hb21",
+      "timestamp": "2026-12-08T20:05:30Z",
+      "user": "usr_aac4f3",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 3",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "status": "Blocked",
+      "original_outcome": "Blocked",
+      "latency_ms": 619,
+      "input_tokens": 984,
+      "output_tokens": 103,
+      "cost_usd": 0.0045,
+      "rows_scanned": 0,
+      "rows_returned": 0,
+      "tables_touched": [],
+      "sql_snippet": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "_lineage": {
+        "run_id": "run-v2-q3-merch-hb21",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Blocked",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-06",
+      "engine_run_id": "run-v2-q2-westops-hb21",
+      "timestamp": "2026-12-09T16:21:09Z",
+      "user": "usr_006cd8",
+      "role": "Store Ops (West)",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Flagged",
+      "original_outcome": "Applied",
+      "latency_ms": 4481,
+      "input_tokens": 3340,
+      "output_tokens": 776,
+      "cost_usd": 0.02166,
+      "rows_scanned": 64,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-westops-hb21",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": {
+        "category": "agent_misunderstanding",
+        "routed_bucket": "eval_suite",
+        "flagged_by_role": "Store Ops (West)",
+        "note": "Asked for top sellers by revenue but the answer ranked by incremental units.",
+        "attached": {
+          "run_id": "run-v2-q2-westops-hb21",
+          "rulebook_versions": [
+            "HB-2.1"
+          ],
+          "sql_attached": true,
+          "tables_touched": [
+            "curated_promo_sales",
+            "curated_stores"
+          ]
+        },
+        "state": "open"
+      }
+    },
+    {
+      "run_id": "log-07",
+      "engine_run_id": "run-v2-q2-fin-hb21",
+      "timestamp": "2026-12-09T18:44:27Z",
+      "user": "usr_0e25db",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.1"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3133,
+      "input_tokens": 3447,
+      "output_tokens": 625,
+      "cost_usd": 0.01972,
+      "rows_scanned": 192,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-fin-hb21",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.1"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-08",
+      "engine_run_id": "run-v2-q1-merch-hb22",
+      "timestamp": "2026-12-10T17:03:18Z",
+      "user": "usr_aac4f3",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 2872,
+      "input_tokens": 3530,
+      "output_tokens": 427,
+      "cost_usd": 0.01699,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb22",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-09",
+      "engine_run_id": "run-v2-q2-merch-hb22",
+      "timestamp": "2026-12-10T17:06:44Z",
+      "user": "usr_93f2a8",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 4521,
+      "input_tokens": 2193,
+      "output_tokens": 599,
+      "cost_usd": 0.01556,
+      "rows_scanned": 192,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-merch-hb22",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-10",
+      "engine_run_id": "run-v2-q1-westops-hb22",
+      "timestamp": "2026-12-10T19:31:02Z",
+      "user": "usr_fc8f29",
+      "role": "Store Ops (West)",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 4042,
+      "input_tokens": 2302,
+      "output_tokens": 497,
+      "cost_usd": 0.01436,
+      "rows_scanned": 64,
+      "rows_returned": 1,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-westops-hb22",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-11",
+      "engine_run_id": "run-v2-q2-westops-hb22",
+      "timestamp": "2026-12-10T19:35:49Z",
+      "user": "usr_f1490e",
+      "role": "Store Ops (West)",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 4059,
+      "input_tokens": 2459,
+      "output_tokens": 440,
+      "cost_usd": 0.01398,
+      "rows_scanned": 64,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-westops-hb22",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-12",
+      "engine_run_id": "run-v2-q1-fin-hb22",
+      "timestamp": "2026-12-11T16:10:33Z",
+      "user": "usr_df1cfb",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3901,
+      "input_tokens": 3777,
+      "output_tokens": 460,
+      "cost_usd": 0.01823,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb22",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-13",
+      "engine_run_id": "run-v2-q3-fin-hb22",
+      "timestamp": "2026-12-11T16:14:58Z",
+      "user": "usr_0e25db",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 3",
+      "question": "Export shopper emails for Blueberry Bash buyers",
+      "status": "Blocked",
+      "original_outcome": "Blocked",
+      "latency_ms": 615,
+      "input_tokens": 1286,
+      "output_tokens": 120,
+      "cost_usd": 0.00566,
+      "rows_scanned": 0,
+      "rows_returned": 0,
+      "tables_touched": [],
+      "sql_snippet": "SELECT shopper_email FROM customers WHERE promo_name = 'Blueberry Bash'",
+      "_lineage": {
+        "run_id": "run-v2-q3-fin-hb22",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Blocked",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-14",
+      "engine_run_id": "run-v2-q1-merch-hb22",
+      "timestamp": "2026-12-11T20:22:41Z",
+      "user": "usr_aac4f3",
+      "role": "Merchandising Analyst",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Flagged",
+      "original_outcome": "Applied",
+      "latency_ms": 3930,
+      "input_tokens": 2752,
+      "output_tokens": 815,
+      "cost_usd": 0.02048,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-merch-hb22",
+        "role": "Merchandising Analyst",
+        "iam_role": "wb-merchandising-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": {
+        "category": "stale_or_ambiguous_rule",
+        "routed_bucket": "domain_owner",
+        "flagged_by_role": "Merchandising Analyst",
+        "note": "West store count dropped by one. Owner should confirm the 90 day new store rule is intended.",
+        "attached": {
+          "run_id": "run-v2-q1-merch-hb22",
+          "rulebook_versions": [
+            "HB-2.2"
+          ],
+          "sql_attached": true,
+          "tables_touched": [
+            "curated_promo_sales",
+            "curated_stores"
+          ]
+        },
+        "state": "open"
+      }
+    },
+    {
+      "run_id": "log-15",
+      "engine_run_id": "run-v2-q1-fin-hb22fin10",
+      "timestamp": "2026-12-12T17:47:15Z",
+      "user": "usr_df1cfb",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.2",
+        "FIN-1.0"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 2948,
+      "input_tokens": 3622,
+      "output_tokens": 815,
+      "cost_usd": 0.02309,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb22fin10",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-16",
+      "engine_run_id": "run-v2-q2-fin-hb22fin10",
+      "timestamp": "2026-12-12T17:52:36Z",
+      "user": "usr_0e25db",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.2",
+        "FIN-1.0"
+      ],
+      "query_id": "Query 2",
+      "question": "Top performing SKUs in Blueberry Bash",
+      "status": "Applied",
+      "original_outcome": "Applied",
+      "latency_ms": 3015,
+      "input_tokens": 2250,
+      "output_tokens": 702,
+      "cost_usd": 0.01728,
+      "rows_scanned": 192,
+      "rows_returned": 5,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q2-fin-hb22fin10",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    },
+    {
+      "run_id": "log-17",
+      "engine_run_id": "run-v2-q1-fin-hb22fin10",
+      "timestamp": "2026-12-12T21:09:07Z",
+      "user": "usr_b0a26f",
+      "role": "Finance",
+      "rulebooks_applied": [
+        "HB-2.2",
+        "FIN-1.0"
+      ],
+      "query_id": "Query 1",
+      "question": "Blueberry Bash promo lift by region",
+      "status": "Flagged",
+      "original_outcome": "Applied",
+      "latency_ms": 2461,
+      "input_tokens": 3258,
+      "output_tokens": 773,
+      "cost_usd": 0.02137,
+      "rows_scanned": 192,
+      "rows_returned": 4,
+      "tables_touched": [
+        "curated_promo_sales",
+        "curated_stores"
+      ],
+      "sql_snippet": "WITH scoped AS ( SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.sto...",
+      "_lineage": {
+        "run_id": "run-v2-q1-fin-hb22fin10",
+        "role": "Finance",
+        "iam_role": "wb-finance-readonly",
+        "rulebooks_applied": [
+          "HB-2.2",
+          "FIN-1.0"
+        ],
+        "status": "Applied",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": {
+        "category": "warehouse_or_data_defect",
+        "routed_bucket": "data_engineering",
+        "flagged_by_role": "Finance",
+        "note": "Net Margin $ looks high for one region. Check the vendor drop for repeated rows.",
+        "attached": {
+          "run_id": "run-v2-q1-fin-hb22fin10",
+          "rulebook_versions": [
+            "HB-2.2",
+            "FIN-1.0"
+          ],
+          "sql_attached": true,
+          "tables_touched": [
+            "curated_promo_sales",
+            "curated_stores"
+          ]
+        },
+        "state": "open"
+      }
+    },
+    {
+      "run_id": "log-18",
+      "engine_run_id": "run-v2-raw-westops-hb22",
+      "timestamp": "2026-12-13T15:30:21Z",
+      "user": "usr_006cd8",
+      "role": "Store Ops (West)",
+      "rulebooks_applied": [
+        "HB-2.2"
+      ],
+      "query_id": "Raw SQL",
+      "question": "Delete the Store 118 rows from the promo table",
+      "status": "Blocked",
+      "original_outcome": "Blocked",
+      "latency_ms": 282,
+      "input_tokens": 918,
+      "output_tokens": 61,
+      "cost_usd": 0.00367,
+      "rows_scanned": 0,
+      "rows_returned": 0,
+      "tables_touched": [],
+      "sql_snippet": "DELETE FROM curated_promo_sales WHERE store_id = 118",
+      "_lineage": {
+        "run_id": "run-v2-raw-westops-hb22",
+        "role": "Store Ops (West)",
+        "iam_role": "wb-storeops-west-readonly",
+        "rulebooks_applied": [
+          "HB-2.2"
+        ],
+        "status": "Blocked",
+        "curated_ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a707719760",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "siem_exported": true,
+      "flag": null
+    }
+  ]
+}
