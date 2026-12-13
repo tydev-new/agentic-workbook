@@ -164,10 +164,10 @@ var LINKS = { blog: "", linkedin: "", x: "" };
       var p = S.presets[i];
       return "<button class=\"preset" + cls + "\" data-i=\"" + i + "\"><b>" + cat + ":</b> " + esc(p.label) + "</button>";
     }
-    var hero = S.presets[0] ? btn(0, " hero" + (S.current === S.presets[0] && !S.boundary ? " on" : ""), "Sample query") : "";
-    var gov = "<button class=\"preset boundary" + (S.boundary ? " on" : "") + "\" data-boundary=\"1\"><b>Access boundary:</b> " + esc(BOUNDARY.label) + "</button>";
+    var hero = S.presets[0] ? btn(0, " hero" + (S.current === S.presets[0] && !S.boundary ? " on" : ""), "Query 1") : "";
+    var gov = "<button class=\"preset boundary" + (S.boundary ? " on" : "") + "\" data-boundary=\"1\"><b>Query 2:</b> " + esc(BOUNDARY.label) + "</button>";
     var mi = S.presets.findIndex(function (p) { return p.id === "produce-revenue-trend"; });
-    var more = mi > 0 ? btn(mi, S.current === S.presets[mi] && !S.boundary ? " on" : "", "More queries") : "";
+    var more = mi > 0 ? btn(mi, S.current === S.presets[mi] && !S.boundary ? " on" : "", "Query 3") : "";
     $("presets").innerHTML = hero + gov + more;
   }
   $("presets").addEventListener("click", function (e) {

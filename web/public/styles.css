@@ -706,3 +706,16 @@ html body .arch-svg text{font-size:15px !important}
 
 /* v25 How It Works: arch-lead removed, clean gap above diagram */
 .architecture figure.arch{margin-top:36px}
+
+/* v26 architecture diagram: room on the left for the return arrow label */
+.architecture figure.arch{max-width:886px}
+.architecture figure.arch svg.arch-svg{width:860px}
+
+/* v27 taller demo on desktop so results and opened steps fit without inner scrolling */
+@media (min-width:761px){#demo .app-body{height:1280px}}
+
+/* v28 query cards: only the active card is highlighted; demo height matched to the longest collapsed sidebar */
+#demo .query-bar .preset.hero{border:1px solid var(--line);background:#fff;box-shadow:none;padding:8px 12px}
+#demo .query-bar .preset.boundary{border-style:solid}
+#demo .query-bar .preset.on,#demo .query-bar .preset.hero.on{border-color:var(--teal);background:#f0fdfa;box-shadow:inset 0 -3px 0 var(--teal)}
+@media (min-width:761px){#demo .app-body{height:690px}}
