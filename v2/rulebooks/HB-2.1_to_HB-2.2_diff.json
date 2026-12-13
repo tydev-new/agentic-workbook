@@ -1,0 +1,99 @@
+{
+  "from": "HB-2.1",
+  "to": "HB-2.2",
+  "change_type": "update",
+  "summary": "2 changes. Both visibly change Query 1.",
+  "changes": [
+    {
+      "id": "D1",
+      "rule_id": "R1",
+      "change_type": "changed",
+      "field": "new_store_exclusion_days",
+      "before": 60,
+      "after": 90,
+      "plain_english": "New stores now stay out of promo metrics for 90 days instead of 60. Store #118 in the West opened on 2026-10-02, 72 days before 2026-12-13, so it was counted under HB-2.1 and is left out under HB-2.2.",
+      "demo_effect": {
+        "store_id": 118,
+        "region": "West",
+        "opened_date": "2026-10-02",
+        "age_days": 72,
+        "hb21_status": "included",
+        "hb22_status": "excluded"
+      }
+    },
+    {
+      "id": "D2",
+      "rule_id": "R2",
+      "change_type": "changed",
+      "field": "promo_lift_mode",
+      "before": "gross_unit_lift",
+      "after": "net_margin_adjusted_lift",
+      "also_changed": {
+        "min_gross_margin_pct": {
+          "before": null,
+          "after": 0.1
+        }
+      },
+      "plain_english": "Promo lift now measures the gain in margin dollars instead of units. SKUs earning under 10% gross margin are left out, which removes 2 clearance SKUs (BB-1007 and BB-1008) from Blueberry Bash.",
+      "demo_effect": {
+        "excluded_skus": [
+          "BB-1007",
+          "BB-1008"
+        ]
+      }
+    }
+  ],
+  "unchanged_rules": [
+    "R3",
+    "R4"
+  ],
+  "query1_impact_merchandising_analyst": [
+    {
+      "region": "West",
+      "hb21_lift_pct": 72.91,
+      "hb21_rank": 1,
+      "hb21_stores": 8,
+      "hb22_lift_pct": 35.89,
+      "hb22_rank": 3,
+      "hb22_stores": 7
+    },
+    {
+      "region": "Midwest",
+      "hb21_lift_pct": 56.69,
+      "hb21_rank": 2,
+      "hb21_stores": 6,
+      "hb22_lift_pct": 47.91,
+      "hb22_rank": 1,
+      "hb22_stores": 6
+    },
+    {
+      "region": "Northeast",
+      "hb21_lift_pct": 50.28,
+      "hb21_rank": 3,
+      "hb21_stores": 5,
+      "hb22_lift_pct": 42.94,
+      "hb22_rank": 2,
+      "hb22_stores": 5
+    },
+    {
+      "region": "South",
+      "hb21_lift_pct": 38.17,
+      "hb21_rank": 4,
+      "hb21_stores": 5,
+      "hb22_lift_pct": 29.85,
+      "hb22_rank": 4,
+      "hb22_stores": 5
+    }
+  ],
+  "approval": {
+    "required_approver": "Merchandising Domain Owner",
+    "slack_preview": "HB-2.2 is ready for review: 2 changes, and the Blueberry Bash regional ranking shifts. Approve or reject."
+  },
+  "publish_result": {
+    "active_rulebook": "HB-2.2",
+    "archived": [
+      "HB-2.1"
+    ],
+    "immutable": true
+  }
+}

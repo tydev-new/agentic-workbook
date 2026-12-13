@@ -1,0 +1,52 @@
+{
+  "rulebook_id": "FIN-1.0",
+  "title": "Finance Margin & Vendor Rebate Policy",
+  "version": "1.0",
+  "owner": "Finance VP",
+  "status": "pending_approval",
+  "effective_date": "2026-12-11",
+  "supersedes": null,
+  "applies_to_roles": [
+    "Finance"
+  ],
+  "parameters": {
+    "coop_vendor_rebate_pct": 0.035,
+    "rebate_base": "promo_revenue_usd",
+    "applies_to_roles": [
+      "Finance"
+    ]
+  },
+  "rules": [
+    {
+      "rule_id": "F1",
+      "type": "metric_definition",
+      "name": "Net Margin $",
+      "formula": "net_margin_usd = gross_margin_usd + coop_vendor_rebate_pct * promo_revenue_usd",
+      "text": "Net Margin $ equals Gross Margin $ plus the co-op vendor rebate on promo revenue."
+    },
+    {
+      "rule_id": "F2",
+      "type": "parameter",
+      "name": "Co-op vendor rebate",
+      "parameter": "coop_vendor_rebate_pct",
+      "value": 0.035,
+      "text": "The co-op vendor rebate is 3.5% of promo revenue."
+    },
+    {
+      "rule_id": "F3",
+      "type": "access_scope",
+      "name": "Finance only",
+      "value": [
+        "Finance"
+      ],
+      "text": "Only the Finance role sees Gross Margin % and Net Margin $."
+    },
+    {
+      "rule_id": "F4",
+      "type": "approval_route",
+      "name": "Publication approval",
+      "value": "Finance VP",
+      "text": "Publishing this policy needs Finance VP approval."
+    }
+  ]
+}

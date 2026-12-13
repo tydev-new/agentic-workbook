@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgenticWorkbook: trusted AI answers inside Excel and Google Sheets</title>
+<meta name="description" content="AgenticWorkbook brings trusted AI answers into Microsoft Excel and Google Sheets with AWS Context, Amazon Bedrock AgentCore, and Strands Agents. Every number shows its source in the cell and is backed by a permanent audit trail.">
+<meta property="og:title" content="AgenticWorkbook: trusted AI answers inside Excel and Google Sheets">
+<meta property="og:description" content="Try the interactive demo: trusted answers, the source in every cell, and a permanent _lineage audit tab.">
+<meta property="og:image" content="/architecture.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><path d='M8 9h16v14H8z' fill='none' stroke='white' stroke-width='2'/><path d='M8 14h16M14 9v14' stroke='white' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="/styles.css?v=2">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top"><span class="logo"></span>AgenticWorkbook</a>
+    <nav>
+      <a href="#architecture">How It Works</a>
+      <a href="#demo">Demo</a>
+      <a href="#compare">Compare</a>
+      <a href="#production">Production</a>
+      <a href="#optimization">Optimization</a>
+      <a href="#series">Articles</a>
+      <a href="#connect">Contact</a>
+      <a class="nav-gh" href="https://github.com/tydev-new/agentic-workbook" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero beat1">
+  <div class="wrap hero-one">
+    <p class="hero-position">AgenticWorkbook is an open-source AI data platform that lets teams analyze and automate company data under strict rules, right inside Excel and Google Sheets.</p>
+    <p class="hero-sub">Business teams struggle to get reliable answers from company data scattered across many systems and spreadsheets. AgenticWorkbook connects your spreadsheets to governed AI agents and company data under your rules, with every number traced to its source.</p>
+    <p class="hero-example">For example, take a grocery store analyst measuring whether the Blueberry Bash promotion lifted sales:</p>
+    <div class="hero-ba">
+      <div class="hba hba-before">
+        <div class="hba-tag">Before</div>
+        <p>The analyst has to export data from 4 separate systems (daily register sales, warehouse shipments, store opening dates, and the promo calendar), stitch them together in a spreadsheet, remember to exclude newly opened stores under the company rule, and manually trace formulas whenever leadership questions a number.</p>
+        <p class="hba-metric">For this single promo review: 2 to 3 hours of manual exports, joins, and rule checks, with 0 cell-level traceability when a number is questioned.</p>
+      </div>
+      <div class="hba hba-after">
+        <div class="hba-tag">After, with AgenticWorkbook</div>
+        <p>The analyst asks one plain-English question inside Excel or Google Sheets. The agent queries all 4 sources on AWS under read-only limits, applies the company rule automatically, writes the table into the sheet, and stamps every cell with its exact SQL and rule audit trail.</p>
+        <p class="hba-metric">For the same promo review: under 30 seconds from one plain-English question to a finished table and chart, 100% of cells traced to the exact query and rule, and 0 unapproved exports or writes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="architecture" class="how architecture beat4">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="how-it-works">How It Works</h2>
+      <p>AgenticWorkbook connects to your existing data, enforces your company rulebooks, and delivers auditable answers straight into Excel and Google Sheets.</p>
+    </div>
+    <ol class="steps3">
+      <li><b>Works across your existing data architecture</b><p>Most companies keep data spread across operational databases, a warehouse or lakehouse, cloud files, and spreadsheets. AgenticWorkbook connects across your curated data layer with read-only access inside your own cloud, so you never have to rip and replace your stack or copy data into a vendor's SaaS database.</p></li>
+      <li><b>Uses your existing company rulebooks</b><p>Teams already have metric definitions, exclusions, and approval rules documented in handbooks, wikis, or SQL models (like excluding newly opened stores for 60 days). AgenticWorkbook turns those existing rulebooks into shared policies that the agent must follow on every run.</p></li>
+      <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with its exact source query and rule.</p></li>
+    </ol>
+      <figure class="arch">
+      <svg class="arch-svg" viewBox="-100 0 860 520" width="860" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
+        <title id="archTitle">AgenticWorkbook architecture</title>
+        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent reads the approved company rulebook from AWS Context. 3. The AI Agent runs read only SQL on company data in the AWS Data Lakehouse, Athena and Glue curated tables. 4. The table and audit trail return to the user in Excel and Google Sheets.</desc>
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+        </defs>
+        <g class="bx">
+          <rect x="125" y="14" width="220" height="92" rx="12"/>
+          <rect x="108" y="190" width="264" height="110" rx="12" class="accent"/>
+          <rect x="519" y="190" width="220" height="110" rx="12"/>
+          <rect x="125" y="390" width="240" height="110" rx="12"/>
+        </g>
+        <g class="bt" text-anchor="middle">
+          <text x="235" y="54" class="b">User</text>
+          <text x="235" y="78" class="s">Excel &amp; Google Sheets</text>
+          <text x="240" y="227" class="b">AI Agent</text>
+          <text x="240" y="251" class="s">Amazon Bedrock AgentCore</text>
+          <text x="240" y="273" class="s">Strands Agent, read-only IAM</text>
+          <text x="629" y="239" class="b">Company Rulebook</text>
+          <text x="629" y="263" class="s">AWS Context</text>
+          <text x="245" y="427" class="b">Company Data</text>
+          <text x="245" y="451" class="s">AWS Data Lakehouse</text>
+          <text x="245" y="473" class="s">Athena + Glue</text>
+        </g>
+        <g class="ar">
+          <line x1="290" y1="108" x2="290" y2="186" marker-end="url(#ah)"/>
+          <line x1="374" y1="245" x2="515" y2="245" marker-start="url(#ah)" marker-end="url(#ah)"/>
+          <line x1="245" y1="302" x2="245" y2="386" marker-end="url(#ah)"/>
+          <path d="M108 270 H30 V60 H121" marker-end="url(#ah)"/>
+        </g>
+        <g class="lb">
+          <text x="304" y="154">1. Question</text>
+          <text x="445" y="228" text-anchor="middle">2. Read rules</text>
+          <text x="259" y="352">3. Read-only SQL</text>
+          <text x="-92" y="162">4. Table &amp;</text>
+          <text x="-92" y="184">audit trail</text>
+        </g>
+      </svg>
+      </figure>
+      <div class="enforce enf-hero">
+        <div class="enf-title">How access and rules are enforced (not just prompts)</div>
+        <div class="enf-grid">
+          <div class="enf-item"><b>Access limits (AWS IAM + OIDC)</b><span>Enforced at the cloud permission layer: read only <code>SELECT</code> on approved curated tables, denying writes, deletes, and out of scope tables even under prompt injection.</span></div>
+          <div class="enf-item"><b>Business rules (AWS Context)</b><span>Stored in a versioned company rulebook read at runtime, rather than fragile ad hoc prompt instructions.</span></div>
+          <div class="enf-item"><b>Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced formula embeds its SQL and rule via <code>+N("...")</code>, and every run, including blocked attempts, is logged to the append only <code>_lineage</code> tab and CloudWatch.</span></div>
+        </div>
+      </div>
+
+    </div>
+</section>
+
+<section id="demo" class="demo-section">
+  <div class="wrap">
+    <div class="section-head demo-head">
+      <h2>Interactive demo</h2>
+      <p class="demo-line">Drop in messy files and company rulebooks, query them in a spreadsheet under each role's permissions, and monitor or flag every run in one closed loop.</p>
+    </div>
+
+    <div class="v2-tabs" id="v2Tabs" role="tablist" aria-label="Demo steps">
+      <button type="button" class="v2-tab on" data-tab="1" role="tab" aria-selected="true">1. Spreadsheet Analyst</button>
+      <button type="button" class="v2-tab" data-tab="2" role="tab" aria-selected="false">2. Messy File Ingestion</button>
+      <button type="button" class="v2-tab" data-tab="3" role="tab" aria-selected="false">3. Rulebooks &amp; Diff</button>
+      <button type="button" class="v2-tab" data-tab="4" role="tab" aria-selected="false">4. Run Monitor &amp; Evals</button>
+    </div>
+
+    <div class="v2-panel" id="tab1" role="tabpanel">
+      <div class="query-bar presets" id="presets" role="group" aria-label="Sample queries"></div>
+
+      <div class="app" id="app" data-mode="sheets">
+        <div class="app-top">
+          <div class="doc-title">
+            <span class="doc-icon"></span>
+            <div>
+              <div class="doc-name" id="docName">AgenticWorkbook Demo</div>
+              <div class="menu" id="menuBar"></div>
+            </div>
+          </div>
+          <div class="mode-switch" role="tablist" aria-label="Spreadsheet view">
+            <button class="mode on" data-mode="sheets" role="tab">Google Sheets view</button>
+            <button class="mode" data-mode="excel" role="tab">Excel view</button>
+          </div>
+        </div>
+
+        <div class="ctl-bar">
+          <label class="ctl"><span class="ctl-k">Role</span>
+            <select id="roleSel" aria-label="Role">
+              <option>Merchandising Analyst</option>
+              <option>Store Ops (West)</option>
+              <option>Finance</option>
+            </select>
+          </label>
+          <span class="scope-pill" id="scopePill"></span>
+          <button type="button" class="rb-pill2" id="rbPill" title="Open Rulebooks and Diff">Active rulebooks: <span id="rbPillVal">HB-2.1</span></button>
+        </div>
+
+        <div class="fx-bar">
+          <div class="name-box" id="nameBox">E2</div>
+          <div class="fx">fx</div>
+          <div class="fx-formula" id="fxFormula"></div>
+          <div class="fx-badge" id="fxBadge" title="N(&quot;text&quot;) evaluates to 0 in both Excel and Google Sheets, so the value is unchanged and the source travels with the cell.">Source tracking via <code>+N(...)</code></div>
+        </div>
+
+        <div class="app-body">
+          <div class="grid-pane">
+            <div class="iam-banner" id="iamBanner" hidden></div>
+            <div class="grid-scroll" id="gridScroll">
+              <table class="grid" id="grid"></table>
+            </div>
+            <div class="chart-wrap" id="chartWrap">
+              <div class="chart-title" id="chartTitle"></div>
+              <div class="chart-box"><canvas id="chart"></canvas></div>
+            </div>
+            <div class="tabs" id="tabs"></div>
+          </div>
+
+          <aside class="sidebar">
+            <div class="sb-head"><span class="logo sm"></span>AgenticWorkbook<span class="sb-sub" id="sbSub">Extensions</span></div>
+            <div class="sb-body">
+              <div class="prompt-box" id="promptBox"></div>
+              <ol class="trace" id="trace"></ol>
+              <div class="answer" id="answer"></div>
+              <details class="steps-toggle" id="stepsToggle" hidden>
+                <summary id="stepsSummary">Show SQL and lineage</summary>
+                <div class="steps-extra" id="stepsExtra"></div>
+              </details>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <div class="v2-panel v2-pane" id="tab2" role="tabpanel" hidden>
+      <div class="pane-head"><b>Path B: no data lake needed.</b> Pick a file drop to see how it is mapped, checked, and published.</div>
+      <div class="pane-cols">
+        <div class="pane-left" id="dropList"></div>
+        <div class="pane-right" id="ingestView"></div>
+      </div>
+    </div>
+
+    <div class="v2-panel v2-pane" id="tab3" role="tabpanel" hidden>
+      <div class="pane-head"><b>Company rulebooks, versioned in AWS Context.</b> Upload a change, review the diff, and approve it.</div>
+      <div class="pane-cols">
+        <div class="pane-left" id="rbList"></div>
+        <div class="pane-right" id="rbView"></div>
+      </div>
+    </div>
+
+    <div class="v2-panel v2-pane" id="tab4" role="tabpanel" hidden>
+      <div class="eval-bar" id="evalBar"></div>
+      <div class="run-filters" id="runFilters"></div>
+      <div class="run-scroll" id="runScroll"><table class="runs" id="runsTable"></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare" class="compare beat3">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>How AgenticWorkbook compares to other solutions</h2>
+      <p>AgenticWorkbook brings governed AI across all your company data directly into Excel and Google Sheets, without the single-sheet limits of built-in AI, the separate interfaces of BI portals, the lock-in of packaged SaaS, or the upkeep of custom scripts.</p>
+    </div>
+    <div class="cmp-table-wrap cmp-matrix-wrap">
+      <table class="cmp-table cmp-matrix cmp-checks">
+        <thead><tr><th scope="col">Feature</th><th scope="col" class="us">AgenticWorkbook</th><th scope="col">Built-in spreadsheet AI<span>Copilot, Gemini</span></th><th scope="col">Standalone BI &amp; AI portals<span>Power BI, Tableau, ThoughtSpot</span></th><th scope="col">Packaged FP&amp;A SaaS<span>Vena, Cube, Pigment</span></th><th scope="col">Custom scripts</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Works across all company data</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span><span class="mn">Sheet &amp; vendor files</span></td><td><span class="mk yes">✓</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Synced models</span></td><td><span class="mk yes">✓</span><span class="mn">Custom pipelines</span></td></tr>
+          <tr><th scope="row">Native inside both Excel &amp; Google Sheets</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk mk-part">Partial</span><span class="mn">One vendor each</span></td><td><span class="mk no">✕</span><span class="mn">Separate web app</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Excel or web</span></td><td><span class="mk no">✕</span></td></tr>
+          <tr><th scope="row">Enforces shared company rulebooks</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span><span class="mn">Per-user prompts</span></td><td><span class="mk mk-part">Partial</span><span class="mn">BI layer only</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Vendor model</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Hard-coded</span></td></tr>
+          <tr><th scope="row">Cell-level SQL &amp; rule audit trail in sheet</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span><span class="mn">Lost on export</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td></tr>
+          <tr><th scope="row">Data stays in your own cloud (read-only IAM)</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk mk-part">Partial</span></td><td><span class="mk no">✕</span><span class="mn">Vendor SaaS DB</span></td><td><span class="mk yes">✓</span></td></tr>
+          <tr><th scope="row">Extends to unstructured files &amp; workflows</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Custom code</span></td></tr>
+          <tr><th scope="row">Open-source with no vendor lock-in</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk yes">✓</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="production" class="production">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>From Open-Source Stack to Full Production</h2>
+      <p>The open-source stack answers questions over company data you already have. Production adds a second way to bring data in, team permissions, a run monitor, and tests that run on every change.</p>
+    </div>
+    <figure class="arch prod-arch">
+      <svg class="arch-svg" viewBox="0 0 960 476" width="960" height="476" role="img" aria-labelledby="prodTitle prodDesc" xmlns="http://www.w3.org/2000/svg">
+        <title id="prodTitle">Two entry paths into one governed company data layer</title>
+        <desc id="prodDesc">Path A reads an existing warehouse or lakehouse in place. Path B maps and checks messy files, then publishes curated tables. Both feed the same governed company data, which the AI agent reads under company rules and returns to the user in Excel and Google Sheets.</desc>
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+        </defs>
+        <g class="bx">
+          <rect x="20" y="20" width="250" height="100" rx="12"/>
+          <rect x="355" y="20" width="250" height="100" rx="12"/>
+          <rect x="690" y="20" width="250" height="100" rx="12"/>
+          <rect x="20" y="200" width="920" height="80" rx="12" class="accent"/>
+          <rect x="20" y="360" width="250" height="100" rx="12"/>
+          <rect x="355" y="360" width="250" height="100" rx="12"/>
+          <rect x="690" y="360" width="250" height="100" rx="12"/>
+        </g>
+        <g class="bt" text-anchor="middle">
+          <text x="145" y="52" class="b">Path A: Existing warehouse</text>
+          <text x="145" y="76" class="s">Athena, BigQuery, Databricks,</text>
+          <text x="145" y="98" class="s">Redshift, Postgres</text>
+          <text x="480" y="52" class="b">Path B: No data lake yet</text>
+          <text x="480" y="76" class="s">CSV, Excel, PDF, SFTP, Drive</text>
+          <text x="480" y="98" class="s">Presigned URL or watched folder</text>
+          <text x="815" y="58" class="b">AI map + Layer 1 checks</text>
+          <text x="815" y="84" class="s">Human sign-off on drift</text>
+          <text x="480" y="234" class="b">Company Data</text>
+          <text x="480" y="258" class="s">Governed curated tables, read only</text>
+          <text x="145" y="398" class="b">Company Rulebook</text>
+          <text x="145" y="424" class="s">AWS Context</text>
+          <text x="480" y="398" class="b">AI Agent</text>
+          <text x="480" y="424" class="s">Amazon Bedrock AgentCore</text>
+          <text x="815" y="398" class="b">User</text>
+          <text x="815" y="424" class="s">Excel &amp; Google Sheets</text>
+        </g>
+        <g class="ar">
+          <line x1="145" y1="122" x2="145" y2="196" marker-end="url(#ah2)"/>
+          <line x1="607" y1="70" x2="686" y2="70" marker-end="url(#ah2)"/>
+          <line x1="815" y1="122" x2="815" y2="196" marker-end="url(#ah2)"/>
+          <line x1="480" y1="282" x2="480" y2="356" marker-end="url(#ah2)"/>
+          <line x1="272" y1="410" x2="351" y2="410" marker-end="url(#ah2)"/>
+          <line x1="607" y1="410" x2="686" y2="410" marker-end="url(#ah2)"/>
+        </g>
+        <g class="lb">
+          <text x="157" y="165">a1. Read in place</text>
+          <text x="646" y="58" text-anchor="middle">b1. Map</text>
+          <text x="803" y="165" text-anchor="end">b2. Publish</text>
+          <text x="492" y="325">3. Read-only SQL</text>
+          <text x="311" y="398" text-anchor="middle">4. Rules</text>
+          <text x="646" y="398" text-anchor="middle">5. Answer</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="pillars">
+      <div class="pillar"><b>SSO to scoped IAM roles</b><p>People sign in with company SSO and get a short-lived, read-only AWS role for their team. Each role sees only its own tables, rows, and columns. No static IAM users or long-lived keys.</p></div>
+      <div class="pillar"><b>Messy file and rulebook ingestion</b><p>Teams drop files into a watched folder or upload them through S3 presigned URLs behind SSO, never a public bucket. Rulebook changes show a plain diff and go live only after the owner approves.</p></div>
+      <div class="pillar"><b>Run monitor and governed feedback</b><p>Every run is logged with its role, rulebook version, SQL, and cost. Anyone can flag a run, and the flag goes to the right owner: the eval suite, the rulebook owner, or data engineering.</p></div>
+      <div class="pillar"><b>Two-layer evals</b><p>Layer 1 checks every file for types, nulls, duplicates, dates, keys, and cross-file totals. Layer 2 tests the agent with golden SQL, rule edge cases, and refusal tests on every change.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="optimization" class="optimization">
+  <div class="wrap">
+    <div class="prod-card opt-card">
+      <span class="pill soon">Coming tomorrow</span>
+      <h2>Optimization, Cost &amp; Continuous Evals</h2>
+      <p>Tomorrow we will fill in this section with how the agent gets faster, cheaper, and more accurate over time: watching cost and latency per run, turning flagged runs into new eval cases, and improving the agent continuously.</p>
+    </div>
+  </div>
+</section>
+
+<section id="series" class="series">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Deep-Dive Articles</h2>
+      <p>Follow along as the articles go from trusted answers in your spreadsheet, to turning the stack into a production solution, to monitoring and improving the agent over time.</p>
+    </div>
+    <div class="series-grid">
+      <div class="part"><h3>Trusted Answers Inside Your Spreadsheet</h3><div class="part-link">Coming soon</div></div>
+      <div class="part"><h3>Turning the Stack into a Production Solution</h3><p class="part-sum">Expanding beyond messy file and image ingestion to what it takes to turn an open-source data agent stack into a full end-to-end production product (team permissions, error feedback loops, and real-world rollout).</p><div class="part-link">Coming soon</div></div>
+      <div class="part"><h3>Watching Every Agent Run and Improving It Automatically</h3><div class="part-link">Coming soon</div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<section id="connect" class="senior-cta">
+  <div class="wrap">
+    <div class="senior-card">
+      <div class="senior-copy">
+        <h2>Looking for trusted, auditable AI over your company data?</h2>
+        <p>I would love your feedback on this pattern, or bring me the trickiest spreadsheet or data problem your team is wrestling with. Always happy to compare notes, and I also partner with leaders on focused pilot builds and senior AI architecture roles.</p>
+      </div>
+      <div class="senior-actions">
+        <a class="btn primary" href="mailto:yongthebuilder@gmail.com?subject=AgenticWorkbook%20%2F%20Governed%20AI">Email Me</a>
+        <a class="btn" href="https://www.linkedin.com/in/ytian" target="_blank" rel="noopener">Connect on LinkedIn</a>
+        <a class="btn" href="https://github.com/tydev-new/agentic-workbook" target="_blank" rel="noopener">View on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span><span class="logo sm"></span> AgenticWorkbook</span>
+    <span>Built on AWS Context, Amazon Bedrock AgentCore, and Strands Agents. Synthetic demo data.</span>
+  </div>
+</footer>
+
+<script src="/vendor/chart.umd.min.js" defer></script>
+<script src="/app.js?v=2" defer></script>
+</body>
+</html>

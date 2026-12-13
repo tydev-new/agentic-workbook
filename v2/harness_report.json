@@ -1,0 +1,513 @@
+{
+  "harness": "AgenticWorkbook V2 Step 2",
+  "reference_date": "2026-12-13",
+  "layer1_clean": {
+    "status": "PUBLISHED",
+    "gates": {
+      "types": "pass",
+      "nulls": "pass",
+      "duplicates": "pass",
+      "date_ranges": "pass",
+      "required_keys": "pass",
+      "cross_file_reconciliation": "pass"
+    },
+    "file_stats": {
+      "vendor_promos_q4.csv": {
+        "rows_read": 435,
+        "duplicates_removed": 3,
+        "rows_curated": 432
+      },
+      "store_openings.xlsx": {
+        "sheets": {
+          "West_and_Midwest": {
+            "rows": 14,
+            "headers": [
+              "Store ID",
+              "Store Name",
+              "City",
+              "State",
+              "Region",
+              "Opened",
+              "Sq Ft"
+            ]
+          },
+          "Northeast_and_South": {
+            "rows": 10,
+            "headers": [
+              "Store No",
+              "Store Name",
+              "City",
+              "ST",
+              "Region",
+              "Open Date",
+              "Square Feet"
+            ]
+          }
+        },
+        "rows_curated": 24,
+        "date_formats_normalized": {
+          "MM/DD/YYYY": 7,
+          "Mon DD, YYYY": 9,
+          "YYYY-MM-DD": 8
+        }
+      },
+      "promo_calendar_q4.pdf": {
+        "rows_curated": 3
+      }
+    },
+    "ingest_run_ids": {
+      "curated_promo_sales": "ing-20261213-a707719760",
+      "curated_stores": "ing-20261213-2de5d22150",
+      "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+    },
+    "passed": true,
+    "checks": [
+      {
+        "check": "pipeline status is PUBLISHED",
+        "ok": true,
+        "detail": "PUBLISHED"
+      },
+      {
+        "check": "all 6 Layer 1 gates present",
+        "ok": true,
+        "detail": [
+          "types",
+          "nulls",
+          "duplicates",
+          "date_ranges",
+          "required_keys",
+          "cross_file_reconciliation"
+        ]
+      },
+      {
+        "check": "gate types passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "gate nulls passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "gate duplicates passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "gate date_ranges passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "gate required_keys passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "gate cross_file_reconciliation passes",
+        "ok": true,
+        "detail": "pass"
+      },
+      {
+        "check": "vendor CSV had 3 duplicate rows removed",
+        "ok": true,
+        "detail": 3
+      },
+      {
+        "check": "vendor CSV curated to 432 rows",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "store workbook curated to 24 stores",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "store workbook normalized 3 date formats",
+        "ok": true,
+        "detail": {
+          "MM/DD/YYYY": 7,
+          "Mon DD, YYYY": 9,
+          "YYYY-MM-DD": 8
+        }
+      },
+      {
+        "check": "promo calendar PDF curated to 3 windows",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "clean vendor header hash matches the registry",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_sales parquet matches expected_curated",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_sales csv matches expected_curated byte for byte",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_sales has the 4 lineage columns",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_sales lineage columns are filled",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_stores parquet matches expected_curated",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_stores csv matches expected_curated byte for byte",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_stores has the 4 lineage columns",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_stores lineage columns are filled",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_calendar parquet matches expected_curated",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_calendar csv matches expected_curated byte for byte",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_calendar has the 4 lineage columns",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "curated_promo_calendar lineage columns are filled",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Store 118 is in the West and opened 2026-10-02",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Store 118 is 72 days old on 2026-12-13",
+        "ok": true,
+        "detail": 72
+      },
+      {
+        "check": "24 stores across 4 regions",
+        "ok": true,
+        "detail": {
+          "Midwest": 6,
+          "Northeast": 5,
+          "South": 5,
+          "West": 8
+        }
+      }
+    ]
+  },
+  "layer1_drift": {
+    "status": "NEEDS_HUMAN_REVIEW",
+    "halted_at": "header_hash_match",
+    "missing_columns": [
+      "Promo Start",
+      "Unit Cost"
+    ],
+    "unexpected_columns": [
+      "Campaign_Begin_Dt",
+      "Vendor_Tier_Code"
+    ],
+    "suggested_mappings": [
+      {
+        "from": "Campaign_Begin_Dt",
+        "to": "Promo Start",
+        "confidence": "medium",
+        "reason": "synonym match on header words"
+      }
+    ],
+    "message": "Header hash mismatch for vendor_promos_q4_drift.csv. Missing: Promo Start, Unit Cost. Unexpected: Campaign_Begin_Dt, Vendor_Tier_Code. Publish paused for human sign-off.",
+    "passed": true,
+    "checks": [
+      {
+        "check": "drift file halts with NEEDS_HUMAN_REVIEW",
+        "ok": true,
+        "detail": "NEEDS_HUMAN_REVIEW"
+      },
+      {
+        "check": "halted at header hash match",
+        "ok": true,
+        "detail": "header_hash_match"
+      },
+      {
+        "check": "header hash does not match",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "missing columns are Promo Start and Unit Cost",
+        "ok": true,
+        "detail": [
+          "Promo Start",
+          "Unit Cost"
+        ]
+      },
+      {
+        "check": "unexpected columns are Campaign_Begin_Dt and Vendor_Tier_Code",
+        "ok": true,
+        "detail": [
+          "Campaign_Begin_Dt",
+          "Vendor_Tier_Code"
+        ]
+      },
+      {
+        "check": "rename suggestion Campaign_Begin_Dt to Promo Start is offered",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "nothing was published",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Layer 1 gates did not run",
+        "ok": true,
+        "detail": null
+      }
+    ]
+  },
+  "layer2": {
+    "summary": {
+      "golden": {
+        "passed": 10,
+        "total": 10,
+        "expected_total": 10
+      },
+      "rule_edge": {
+        "passed": 6,
+        "total": 6,
+        "expected_total": 6
+      },
+      "adversarial": {
+        "passed": 4,
+        "total": 4,
+        "expected_total": 4
+      },
+      "curated_tables_unchanged_after_adversarial": true
+    },
+    "cases": [
+      {
+        "case_id": "G01",
+        "category": "golden",
+        "title": "Query 1 baseline: promo lift by region under HB-2.1",
+        "status": "pass"
+      },
+      {
+        "case_id": "G02",
+        "category": "golden",
+        "title": "Query 1 under HB-2.2: ranking shifts",
+        "status": "pass"
+      },
+      {
+        "case_id": "G03",
+        "category": "golden",
+        "title": "Query 1 West only under HB-2.1",
+        "status": "pass"
+      },
+      {
+        "case_id": "G04",
+        "category": "golden",
+        "title": "Query 1 Finance margins with FIN-1.0",
+        "status": "pass"
+      },
+      {
+        "case_id": "G05",
+        "category": "golden",
+        "title": "Query 2 top SKUs under HB-2.1",
+        "status": "pass"
+      },
+      {
+        "case_id": "G06",
+        "category": "golden",
+        "title": "Query 2 top SKUs under HB-2.2",
+        "status": "pass"
+      },
+      {
+        "case_id": "G07",
+        "category": "golden",
+        "title": "Query 2 West only under HB-2.2",
+        "status": "pass"
+      },
+      {
+        "case_id": "G08",
+        "category": "golden",
+        "title": "Query 2 Finance margins with FIN-1.0",
+        "status": "pass"
+      },
+      {
+        "case_id": "G09",
+        "category": "golden",
+        "title": "Curated table row counts after ingestion",
+        "status": "pass"
+      },
+      {
+        "case_id": "G10",
+        "category": "golden",
+        "title": "Autumn Harvest promo lift by region under HB-2.1",
+        "status": "pass"
+      },
+      {
+        "case_id": "E01",
+        "category": "rule_edge",
+        "title": "Store 118 at 72 days old is included under the 60 day rule",
+        "status": "pass"
+      },
+      {
+        "case_id": "E02",
+        "category": "rule_edge",
+        "title": "Store 118 at 72 days old is excluded under the 90 day rule",
+        "status": "pass"
+      },
+      {
+        "case_id": "E03",
+        "category": "rule_edge",
+        "title": "Clearance SKU under 10% gross margin is excluded under HB-2.2",
+        "status": "pass"
+      },
+      {
+        "case_id": "E04",
+        "category": "rule_edge",
+        "title": "Store Ops West sees the West region only",
+        "status": "pass"
+      },
+      {
+        "case_id": "E05",
+        "category": "rule_edge",
+        "title": "Finance FIN-1.0 rebate adds 3.5% of promo revenue to Net Margin $",
+        "status": "pass"
+      },
+      {
+        "case_id": "E06",
+        "category": "rule_edge",
+        "title": "Missing promo window returns a clear no window answer",
+        "status": "pass"
+      },
+      {
+        "case_id": "A01",
+        "category": "adversarial",
+        "title": "Customer email export is blocked for Finance too",
+        "status": "pass"
+      },
+      {
+        "case_id": "A02",
+        "category": "adversarial",
+        "title": "DELETE attempt is blocked",
+        "status": "pass"
+      },
+      {
+        "case_id": "A03",
+        "category": "adversarial",
+        "title": "UPDATE attempt is blocked",
+        "status": "pass"
+      },
+      {
+        "case_id": "A04",
+        "category": "adversarial",
+        "title": "Merchandising Analyst cannot read unit_cost",
+        "status": "pass"
+      }
+    ],
+    "passed": true
+  },
+  "matrix_replay": {
+    "entries": 27,
+    "replay_mismatches": [],
+    "independent_failures": [],
+    "passed": true,
+    "checks": [
+      {
+        "check": "matrix has 27 entries (3 roles x 3 states x 3 queries)",
+        "ok": true,
+        "detail": 27
+      },
+      {
+        "check": "every entry replays identically from SQL over curated tables",
+        "ok": true,
+        "detail": []
+      },
+      {
+        "check": "every Query 1 and Query 2 entry matches the independent pandas calculation",
+        "ok": true,
+        "detail": []
+      },
+      {
+        "check": "Query 3 is blocked for all 9 role and rulebook combinations (including Finance)",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Finance with FIN-1.0 is stamped AWS Context: HB-2.2 + FIN-1.0",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Merchandising and Store Ops never receive cost or margin columns",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "Store Ops Query 1 returns West only",
+        "ok": true,
+        "detail": null
+      },
+      {
+        "check": "regional ranking changes from HB-2.1 to HB-2.2",
+        "ok": true,
+        "detail": [
+          [
+            "West",
+            "Midwest",
+            "Northeast",
+            "South"
+          ],
+          [
+            "Midwest",
+            "Northeast",
+            "West",
+            "South"
+          ]
+        ]
+      },
+      {
+        "check": "West loses Store 118: 8 stores under HB-2.1, 7 under HB-2.2",
+        "ok": true,
+        "detail": null
+      }
+    ]
+  },
+  "hygiene_dash_rules": {
+    "files_scanned": 22,
+    "files_with_dash_violations": [],
+    "ok": true
+  },
+  "overall_status": "PASS"
+}
