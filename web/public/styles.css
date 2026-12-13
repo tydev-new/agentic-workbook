@@ -703,3 +703,6 @@ html body .arch-svg text{font-size:15px !important}
 
 /* v24 How It Works cards without number badges */
 .steps3 b{margin-top:0}
+
+/* v25 How It Works: arch-lead removed, clean gap above diagram */
+.architecture figure.arch{margin-top:36px}

@@ -58,7 +58,6 @@
       <li><b>Uses your existing company rulebooks</b><p>Teams already have metric definitions, exclusions, and approval rules documented in handbooks, wikis, or SQL models (like excluding newly opened stores for 60 days). AgenticWorkbook turns those existing rulebooks into shared policies that the agent must follow on every run.</p></li>
       <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with its exact source query and rule.</p></li>
     </ol>
-      <p class="arch-lead">The spreadsheet stays the place where people work. AgentCore runs the agent, AWS Context holds your approved rules and data access, and the results come back as formulas you can audit.</p>
       <figure class="arch">
       <svg class="arch-svg" viewBox="0 0 760 520" width="760" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
         <title id="archTitle">AgenticWorkbook architecture</title>
@@ -104,9 +103,9 @@
       <div class="enforce enf-hero">
         <div class="enf-title">How access and rules are enforced (not just prompts)</div>
         <div class="enf-grid">
-          <div class="enf-item"><b>1. Access limits (AWS IAM + OIDC)</b><span>Read only <code>SELECT</code> on the approved <code>merchandising_curated</code> Glue tables. IAM denies writes, deletes, and any table outside that scope, even under prompt injection.</span></div>
-          <div class="enf-item"><b>2. Business rules (AWS Context)</b><span>Approved formulas and exclusions (<code>HB-2.1</code>) live in the versioned handbook in AWS Context, not in ad hoc prompts.</span></div>
-          <div class="enf-item"><b>3. Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced cell shows its source in the formula bar, and every run, including blocked requests, is recorded in the append only <code>_lineage</code> tab.</span></div>
+          <div class="enf-item"><b>Access limits (AWS IAM + OIDC)</b><span>Enforced at the cloud permission layer: read only <code>SELECT</code> on approved <code>merchandising_curated</code> Glue tables, denying writes, deletes, and out of scope tables even under prompt injection.</span></div>
+          <div class="enf-item"><b>Business rules (AWS Context)</b><span>Stored in a versioned handbook (<code>HB-2.1</code>) read at runtime, rather than fragile ad hoc prompt instructions.</span></div>
+          <div class="enf-item"><b>Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced formula embeds its SQL and rule via <code>+N("...")</code>, and every run, including blocked attempts, is logged to the append only <code>_lineage</code> tab and CloudWatch.</span></div>
         </div>
       </div>
 
