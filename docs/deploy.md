@@ -151,6 +151,10 @@ production/      Production add-on: intake, rulebooks, eval harness, infra
 | `context/ontology/merchandising.ttl` | Store, Product, Region, Promotion, DailySales, Shipment |
 | `context/memos/` | Pacific, Atlantic, and Central merchandising notes |
 
+## Production intake
+
+A vendor file whose headers do not match the registry is handled by `production/intake_agent.py`. The agent only proposes. Plain code publishes a confident fix (`AUTO_PUBLISHED`) and leaves a low confidence or failed file for a person (`NEEDS_HUMAN_REVIEW`). `INTAKE_REQUIRE_APPROVAL` restores a wait for `approve()` on every new layout. The recorded Bedrock run is still the older flow, where that confident file waited for a person. The Lambda can publish a confident fix with the curated write it already has, and it still cannot store the mapping for the next file. Details are in [production/README.md](../production/README.md) and [production/infra/README.md](../production/infra/README.md).
+
 ## Secrets and placeholders
 
 No account id, access key, runtime id, context id, or OIDC client id belongs in this tree. Use `<ACCOUNT_ID>`, `<DEMO_BUCKET>`, `<AGENT_CONTEXT_ID>`, `<CONNECTION_ID>`, and `<GOOGLE_OIDC_CLIENT_ID>`. The contact email in `README.md` and on the demo page is the only personal email.

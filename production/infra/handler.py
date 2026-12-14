@@ -1,4 +1,10 @@
-"""Thin S3 trigger. Schema checks and curated writes stay in v2_core."""
+"""Thin S3 trigger. Schema checks and curated writes stay in v2_core.
+
+A header mismatch is sent to the intake agent. Plain code here publishes a PROPOSED_FIX
+through the existing curated write when INTAKE_REQUIRE_APPROVAL is off. The agent runtime
+does not publish. This role cannot read a mapping back on the next file, so the mapping
+saved during publish does not carry forward. See production/infra/README.md.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +15,6 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
-import boto3
 import v2_core
 
 INCOMING_PREFIX = os.environ.get("INCOMING_PREFIX", "incoming/")
@@ -18,6 +23,7 @@ SOURCE_FILES = (v2_core.VENDOR_FILE, v2_core.STORES_FILE, v2_core.CALENDAR_FILE)
 
 
 def _s3():
+    import boto3
     return boto3.client("s3")
 
 
@@ -57,10 +63,21 @@ def process_object(bucket, key):
             }
             review = ask_intake_agent(bucket, key)
             if review is not None:
-                # The agent only proposes. The file stays in quarantine until an owner approves.
+                # The agent only proposes. Plain code publishes a confident fix, or quarantines.
                 report["intake_agent"] = review
                 if review.get("status") == "PROPOSED_FIX":
                     report["status"] = "PROPOSED_FIX"
+                    try:
+                        published = publish_proposed_fix(bucket, prefix, local, review, report)
+                    except Exception as exc:
+                        print("auto publish failed", type(exc).__name__)
+                        report["auto_publish_error"] = type(exc).__name__
+                        published = None
+                    if published:
+                        report["status"] = "AUTO_PUBLISHED"
+                        report["audit"] = published
+                        print(json.dumps({"status": "AUTO_PUBLISHED", "audit": published}, default=str))
+                        return
             quarantine(bucket, key, report)
             return
 
@@ -88,8 +105,47 @@ def process_object(bucket, key):
     print("published", status)
 
 
+def publish_proposed_fix(bucket, prefix, local_csv, review, report):
+    """Publish a confident fix with the curated write this role already has.
+
+    Returns an audit dict, or None when the file should stay in quarantine.
+    The mapping file written here is local to this invocation. The role cannot
+    read it back later, so the next file calls the agent again.
+    """
+    import intake_agent as ia
+    if ia.approval_required():
+        report["audit"] = {"action": "held_for_approval", "published": False,
+                           "reason": "INTAKE_REQUIRE_APPROVAL is on, so this new layout waits for a person"}
+        print("held for approval")
+        return None
+    names = list_basenames(bucket, prefix)
+    if not all(name in names for name in SOURCE_FILES):
+        report["audit"] = {"action": "not_published", "published": False,
+                           "reason": "the store file and the calendar file are not both in the landing prefix yet"}
+        print("waiting for full bundle")
+        return None
+    bundle = Path("/tmp/v2-intake-bundle")
+    if bundle.exists():
+        shutil.rmtree(bundle)
+    bundle.mkdir(parents=True)
+    for name in (v2_core.STORES_FILE, v2_core.CALENDAR_FILE):
+        _s3().download_file(bucket, names[name], str(bundle / name))
+    ready = dict(review)
+    ready["file_path"] = str(local_csv)
+    approved_by = ia.auto_approved_by()
+    done = ia.publish_review(ready, approved_by, bundle_dir=bundle,
+                             mappings_path=Path("/tmp/aw-intake-mappings.json"), include_curated=True)
+    if not done.get("published"):
+        print("auto publish did not pass the checks again")
+        return None
+    publish(done["curated"])
+    return {"action": "auto_publish", "approved_by": approved_by, "reason": ia.AUTO_REASON,
+            "rows": done["rows"], "mapping_saved_for_next_file": False}
+
+
 def ask_intake_agent(bucket, key):
     """Invoke the intake agent runtime on AgentCore when INTAKE_AGENT_RUNTIME_ARN is set."""
+    import boto3
     arn = os.environ.get("INTAKE_AGENT_RUNTIME_ARN", "")
     if not arn:
         return None

@@ -37,7 +37,7 @@
     tab: 1, role: "Merchandising Analyst", rb: "HB-2.1", q: "Query 1", entry: null, shown: null, sheetTab: "main",
     lineage: [], chart: null, mode: "sheets", running: false, flagged: {}, liveN: 0,
     M: null, HB: null, FIN: null, RUNS: null, IE: null, runs: [], filter: "All", openRun: null,
-    drop: null, approved: {}, upload: null, published: { "HB-2.2": false, "FIN-1.0": false }
+    drop: null, upload: null, published: { "HB-2.2": false, "FIN-1.0": false }
   };
 
   /* ---------- top level tabs ---------- */
@@ -336,7 +336,7 @@
     $("dropList").innerHTML = IA_FILES.map(function (f) {
       var run = S.IA ? iaRun(f.key) : null, rows = run ? run.result.transcript[1].output.rows : "";
       return "<button type=\"button\" class=\"drop" + (S.drop === f.key ? " on" : "") + "\" data-d=\"" + f.key + "\"><span class=\"dt\">" + esc(f.title) + "</span><span class=\"df\">" + esc(f.file) + "</span><span class=\"k-label\">" + esc(f.note) + (rows ? " " + rows + " rows." : "") + "</span></button>";
-    }).join("") + "<div class=\"left-note\">These are real recorded runs of the agent on synthetic data.</div>";
+    }).join("") + "<div class=\"left-note\">The agent steps are recorded runs on synthetic data. A confident fix loads on its own. A file that fails a check waits for a person.</div>";
   }
   $("dropList").addEventListener("click", function (e) { var b = e.target.closest(".drop"); if (b) { S.drop = b.dataset.d; renderDrops(); renderIngest(); } });
 
@@ -347,17 +347,20 @@
     return parts.join(" ");
   }
   function renderIngest() {
-    if (!S.drop) { $("ingestView").innerHTML = "<div class=\"empty-pane\">Pick a vendor file on the left. You will see what the agent did, the column mapping it proposed, the six checks, and what happens next.</div>"; return; }
-    var run = iaRun(S.drop), res = run.result, T = res.transcript, h = "";
-    var isFix = res.status === "PROPOSED_FIX", appr = isFix && S.approved[S.drop];
+    if (!S.drop) { $("ingestView").innerHTML = "<div class=\"empty-pane\">Pick a vendor file on the left. You will see what the agent did, the column mapping it proposed, the six checks, and whether the file loads or waits.</div>"; return; }
+    var run = iaRun(S.drop), res = run.result, view = run.display || {}, T = res.transcript, h = "";
+    var auto = view.status === "AUTO_PUBLISHED";
     var expected = T[0].output.expected_headers.length, nrows = T[1].output.rows;
     var gates = res.checks, passN = gates.filter(function (g) { return g.status === "pass"; }).length;
     var cols = res.proposal.columns, minConf = Math.min.apply(null, cols.map(function (c) { return c.confidence; }));
     var cmin = S.IA.confidence_min, allowed = T[2].output.accepted && !T[2].output.problems.length;
 
     /* status line */
-    var badge = appr ? "<span class=\"ia-ok\">Published</span>" : isFix ? "<span class=\"badge-y\">Fix proposed, waiting for owner approval</span>" : "<span class=\"badge-y\">Sent to human review</span>";
-    h += "<div class=\"panel\"><div class=\"panel-h\"><span class=\"mono\">" + esc(run.file) + "</span>" + badge + "</div><p class=\"panel-sub\" style=\"margin:0\">" + nrows + " rows. The agent only proposes. Plain code runs the checks and decides the status, and only a person can approve publishing.</p></div>";
+    var badge = auto ? "<span class=\"ia-ok\">Loaded automatically</span>" : "<span class=\"badge-y\">Waiting for a person</span>";
+    var lead = auto
+      ? "Loaded automatically because " + view.reason + ". Plain code decided. The agent only proposes and never publishes."
+      : "Waiting for a person. The agent only proposes. Plain code did not clear this file, so nothing is published.";
+    h += "<div class=\"panel\"><div class=\"panel-h\"><span class=\"mono\">" + esc(run.file) + "</span>" + badge + "</div><p class=\"panel-sub\" style=\"margin:0\">" + nrows + " rows. " + esc(lead) + "</p></div>";
 
     /* 1. steps */
     h += "<div class=\"panel\"><div class=\"panel-h\"><b>1. What the agent did</b><span class=\"badge-n\">" + res.tool_calls + " tool calls, limit " + S.IA.max_tool_calls + "</span></div><div class=\"ia-steps\">" +
@@ -388,29 +391,27 @@
       ["All six checks pass", passN + " of " + gates.length, passN === gates.length]
     ];
     function mappedText(a, b) { return a + " of " + b; }
-    h += "<div class=\"panel\"><div class=\"panel-h\"><b>4. Plain code gate</b>" + (isFix ? "<span class=\"ia-ok\">Fix proposed</span>" : "<span class=\"badge-y\">Sent to human review</span>") + "</div>" +
-      "<p class=\"panel-sub\">Ordinary code, not the agent, decides. Every rule must pass.</p><div class=\"mini-wrap\"><table class=\"mini\"><tbody>" +
+    h += "<div class=\"panel\"><div class=\"panel-h\"><b>4. Plain code gate</b>" + (auto ? "<span class=\"ia-ok\">Loaded automatically</span>" : "<span class=\"badge-y\">Waiting for a person</span>") + "</div>" +
+      "<p class=\"panel-sub\">Ordinary code, not the agent, decides. Every rule must pass before a file loads on its own.</p><div class=\"mini-wrap\"><table class=\"mini\"><tbody>" +
       rules.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + (r[2] ? "<span class=\"ia-ok\">Pass</span>" : "<span class=\"badge-y\">Fail</span>") + "</td></tr>"; }).join("") + "</tbody></table></div>" +
-      (isFix ? "" : "<p class=\"panel-sub\" style=\"margin:8px 0 0\">Why: " + esc(res.reasons.join("; ")) + ".</p>") + "</div>";
+      (auto ? "<p class=\"panel-sub\" style=\"margin:8px 0 0\">All five rules passed, so the file loads now.</p>" : "<p class=\"panel-sub\" style=\"margin:8px 0 0\">Why it waits: " + esc(res.reasons.join("; ")) + ".</p>") + "</div>";
 
-    /* 5. owner */
-    if (isFix && !appr) {
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Owner approval</b><span class=\"badge-y\">Waiting</span></div><div class=\"review\"><span>Nothing has been published. The owner reviews the mapping above and approves it, and the checks run again before anything is published.</span><button type=\"button\" class=\"btn-sm\" id=\"approveMap\">Approve and publish</button></div></div>";
-    } else if (isFix) {
-      var a = run.approval, s = run.second_upload;
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Owner approval</b><span class=\"ia-ok\">Published</span></div>" +
-        "<p class=\"panel-sub\">Approved by " + esc(a.approved_by) + ". The checks ran again, then the data was published:</p>" +
+    /* 5. what happens next */
+    if (auto) {
+      var a = run.approval;
+      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Loaded automatically</b><span class=\"ia-ok\">Loaded</span></div>" +
+        "<p class=\"panel-sub\">Plain code loaded this file because " + esc(view.reason) + ". Approved by <span class=\"mono\">" + esc(view.approved_by) + "</span>. The agent does not publish.</p>" +
         "<div class=\"mini-wrap\"><table class=\"mini\"><thead><tr><th>Table</th><th class=\"num\">Rows published</th></tr></thead><tbody>" +
         Object.keys(a.rows).map(function (k) { return "<tr><td class=\"mono\">" + esc(k) + "</td><td class=\"num\">" + a.rows[k] + "</td></tr>"; }).join("") + "</tbody></table></div>" +
-        "<p class=\"panel-sub\" style=\"margin:8px 0 0\">The mapping is saved. The next file with these same column names uses it with no agent call, and the six checks still run. In the recorded second upload of this file, the saved mapping was used with no agent call and the same rows were published.</p></div>";
+        "<p class=\"panel-sub\" style=\"margin:8px 0 0\">The mapping is saved, so the next file with these column names uses it and the six checks still run. The row counts are from the recorded publish of this mapping.</p></div>";
     } else {
       var un = res.proposal.unresolved[0];
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Human review</b><span class=\"badge-y\">Nothing published</span></div><div class=\"review\">" +
+      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Waiting for a person</b><span class=\"badge-y\">Nothing published</span></div><div class=\"review\">" +
+        "<span>" + esc(view.reason || "This file is waiting for a person.") + "</span>" +
         "<span>Promo Start was resolved, but " + esc(un.target) + " was not. The agent's note: " + esc(un.reason) + "</span>" +
-        "<span>There is nothing to approve yet. Before this file can pass, the vendor has to send a unit cost column, or the data owner has to decide whether Unit Cost is required for this feed.</span></div></div>";
+        "<span>There is nothing to approve yet. Before this file can pass, the vendor has to send a unit cost column, or a person has to decide whether Unit Cost is required for this feed.</span></div></div>";
     }
     $("ingestView").innerHTML = h;
-    var ap = $("approveMap"); if (ap) ap.addEventListener("click", function () { S.approved[S.drop] = true; renderIngest(); });
   }
 
   /* ---------- tab 3: rulebooks ---------- */

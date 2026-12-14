@@ -72,8 +72,10 @@ Parameters:
     Default: ""
     Description: >-
       Optional AgentCore runtime ARN of the intake agent. When set, a header
-      mismatch is sent to the agent for a proposed mapping. The file still goes
-      to quarantine until an owner approves.
+      mismatch is sent to the agent. A confident fix is published with the
+      existing curated write unless INTAKE_REQUIRE_APPROVAL is 1, true, yes,
+      or on. Anything else goes to quarantine. This role cannot store the
+      mapping for the next file.
     AllowedPattern: "^$|^arn:aws:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/.+$"
 
 Conditions:
@@ -268,6 +270,7 @@ Resources:
           INCOMING_PREFIX: incoming/
           QUARANTINE_PREFIX: quarantine/
           INTAKE_AGENT_RUNTIME_ARN: !Ref IntakeAgentRuntimeArn
+          INTAKE_REQUIRE_APPROVAL: ""
       Tags:
         - Key: Project
           Value: AgenticWorkbook

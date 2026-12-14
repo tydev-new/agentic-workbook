@@ -4,10 +4,16 @@
   "confidence_min": 0.8,
   "max_tool_calls": 12,
   "note": "Synthetic data. Real Bedrock run of the intake agent.",
+  "playback_note": "The runs array is a real Bedrock run from when a confident fix waited for a person. Each run's display field is what Demo 2 shows under the current rule. It does not replace the recorded result, approval, or second_upload fields.",
   "runs": [
     {
       "file": "vendor_promos_q4_drift.csv",
       "step": "agent_intake",
+      "display": {
+        "status": "NEEDS_HUMAN_REVIEW",
+        "headline": "Waiting for a person",
+        "reason": "Unit Cost has no source column, and two checks failed. Nothing is published until a person decides."
+      },
       "result": {
         "file": "vendor_promos_q4_drift.csv",
         "header_signature": "2101deddd2c1aed9",
@@ -483,6 +489,12 @@
     {
       "file": "vendor_promos_q4_renamed.csv",
       "step": "agent_intake",
+      "display": {
+        "status": "AUTO_PUBLISHED",
+        "headline": "Loaded automatically",
+        "approved_by": "system:intake_agent_auto",
+        "reason": "all columns >= 0.8 confidence, all six checks passed"
+      },
       "result": {
         "file": "vendor_promos_q4_renamed.csv",
         "header_signature": "2ba2266417bdd7a3",
