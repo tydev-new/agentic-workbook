@@ -53,6 +53,10 @@ Replace `ACCOUNT`, the provider ARN, the condition key, and the audience with th
 DatabaseName: !ImportValue agentic-workbook-GlueDatabaseName
 ```
 
+## Optional intake agent
+
+Deploy the intake agent runtime with `v2/infra/deploy_intake_agent.py` (build steps are in its docstring), then update this stack with `IntakeAgentRuntimeArn`. The Lambda then sends a header mismatch to the agent and writes the agent's review, `PROPOSED_FIX` or `NEEDS_HUMAN_REVIEW`, into the quarantine report. The agent role can only read `incoming/` in the raw bucket and call Bedrock models. Nothing is published until an owner approves.
+
 ## What each company setup changes
 
 * SSO provider and team roles. The sample role trusts one provider ARN that you pass in. For OIDC use `sts:AssumeRoleWithWebIdentity` and a condition key of `host:aud`. For IAM Identity Center use `sts:AssumeRoleWithSAML`, the SAML provider ARN, and `SAML:aud`. Add a role per team. Do not reuse this sample role as the only production identity.

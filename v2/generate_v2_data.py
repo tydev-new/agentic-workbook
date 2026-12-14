@@ -227,6 +227,26 @@ def write_calendar_pdf(path):
                Spacer(1, 12), Paragraph("Synthetic demonstration data only.", styles["Normal"])])
 
 
+RENAMED_FILE = "vendor_promos_q4_renamed.csv"
+RENAMED_HEADERS = {"Campaign": "Promo Name", "Item SKU": "SKU Code", "Store Number": "Store ID",
+                   "Start Date": "Promo Start", "End Date": "Promo End", "Promo Qty": "Promo Units",
+                   "Baseline Qty": "Base Units", "Retail Price": "Unit Price", "Cost Per Unit": "Unit Cost"}
+
+
+def write_renamed_csv(rows):
+    """Fully fixable drift: every header renamed and dates in MM/DD/YYYY, same rows as the good file."""
+    out = []
+    for r in rows:
+        d = {}
+        for new, old in RENAMED_HEADERS.items():
+            value = r[old]
+            if old in ("Promo Start", "Promo End"):
+                value = datetime.strptime(value, "%Y-%m-%d").strftime("%m/%d/%Y")
+            d[new] = value
+        out.append(d)
+    write_vendor_csv(ING / RENAMED_FILE, out, list(RENAMED_HEADERS), random.Random(SEED+3), dup_count=0)
+
+
 def generate_sources():
     ING.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
@@ -244,6 +264,7 @@ def generate_sources():
     drift_headers = ["Campaign_Begin_Dt", "Promo End", "SKU Code", "Store ID", "Promo Units", "Base Units",
                      "Unit Price", "Promo Name", "Vendor_Tier_Code"]
     write_vendor_csv(ING / core.DRIFT_FILE, drift_rows, drift_headers, random.Random(SEED+2), dup_count=0)
+    write_renamed_csv(rows)
     write_stores_xlsx(ING / core.STORES_FILE)
     write_calendar_pdf(ING / core.CALENDAR_FILE)
 

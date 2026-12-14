@@ -1,0 +1,1982 @@
+{
+  "generated_at": "2026-12-14T09:13:51Z",
+  "model_id": "us.anthropic.claude-haiku-5-5",
+  "confidence_min": 0.8,
+  "max_tool_calls": 12,
+  "note": "Synthetic data. Real Bedrock run of the intake agent.",
+  "runs": [
+    {
+      "file": "vendor_promos_q4_drift.csv",
+      "step": "agent_intake",
+      "result": {
+        "file": "vendor_promos_q4_drift.csv",
+        "header_signature": "2101deddd2c1aed9",
+        "status": "NEEDS_HUMAN_REVIEW",
+        "reasons": [
+          "no source column for Unit Cost",
+          "checks failed: types, nulls"
+        ],
+        "unresolved_columns": [
+          "Unit Cost"
+        ],
+        "low_confidence_columns": [],
+        "dropped_columns": [
+          "Vendor_Tier_Code"
+        ],
+        "conversion_errors": [],
+        "checks": [
+          {
+            "gate": "types",
+            "status": "fail",
+            "failed": [
+              {
+                "file": "vendor_promos_q4.csv",
+                "ok": false,
+                "type_errors": 0
+              }
+            ]
+          },
+          {
+            "gate": "nulls",
+            "status": "fail",
+            "failed": [
+              {
+                "file": "vendor_promos_q4.csv",
+                "ok": false,
+                "null_cells": 192
+              }
+            ]
+          },
+          {
+            "gate": "duplicates",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "date_ranges",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "required_keys",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "cross_file_reconciliation",
+            "status": "pass",
+            "failed": []
+          }
+        ],
+        "proposal": {
+          "columns": [
+            {
+              "source": "Campaign_Begin_Dt",
+              "target": "Promo Start",
+              "transform": {
+                "type": "date",
+                "format": "%Y-%m-%d"
+              },
+              "reason": "Campaign begin date is the start of the promotion. All values parse as %Y-%m-%d, matching the expected format.",
+              "confidence": 0.9
+            },
+            {
+              "source": "Promo End",
+              "target": "Promo End",
+              "transform": {
+                "type": "date",
+                "format": "%Y-%m-%d"
+              },
+              "reason": "Header matches exactly. All values parse as %Y-%m-%d.",
+              "confidence": 0.98
+            },
+            {
+              "source": "SKU Code",
+              "target": "SKU Code",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Values are SKU strings like BB-1004.",
+              "confidence": 0.98
+            },
+            {
+              "source": "Store ID",
+              "target": "Store ID",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Integer store numbers, range 101 to 405.",
+              "confidence": 0.98
+            },
+            {
+              "source": "Promo Units",
+              "target": "Promo Units",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Integer units sold during the promo.",
+              "confidence": 0.98
+            },
+            {
+              "source": "Base Units",
+              "target": "Base Units",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Integer baseline units.",
+              "confidence": 0.98
+            },
+            {
+              "source": "Unit Price",
+              "target": "Unit Price",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Decimal dollar values, range 1.29 to 5.99. No scaling needed.",
+              "confidence": 0.98
+            },
+            {
+              "source": "Promo Name",
+              "target": "Promo Name",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Header matches exactly. Promotion name string.",
+              "confidence": 0.98
+            }
+          ],
+          "unresolved": [
+            {
+              "target": "Unit Cost",
+              "reason": "No source column carries unit cost. Vendor_Tier_Code is a tier code, not a cost. Left unfilled, not derived from Unit Price."
+            }
+          ],
+          "dropped": [
+            {
+              "source": "Vendor_Tier_Code",
+              "reason": "Vendor tier code (T1, T3, etc.) matches no expected schema column. Its meaning is not a cost, price, or promo attribute."
+            }
+          ]
+        },
+        "agent_notes": "The mapping is well formed and the dry run converts cleanly, but the checks fail on the empty Unit Cost column, and I can't fix that from this file.\n\n**Mapped (8 of 9 expected columns):**\n- `Campaign_Begin_Dt` \u2192 `Promo Start` (date, `%Y-%m-%d`). This is the one non-exact match. The header meaning and the values agree, so I gave it 0.9 confidence.\n- `Promo End`, `SKU Code`, `Store ID`, `Promo Units`, `Base Units`, `Unit Price`, `Promo Name` \u2192 same names, no transform. Confidence 0.98 each.\n\n**Unresolved:**\n- `Unit Cost`: no source column carries unit cost. `Unit Price` is a price, not a cost, and I did not derive one from it. The dry run leaves this column empty for all rows.\n\n**Dropped:**\n- `Vendor_Tier_Code` (values T1, T3): a vendor tier code that matches nothing in the schema.\n\n**Checks:**\n- Pass: duplicates, date ranges, required keys, cross-file reconciliation, and conversion errors (0).\n- Fail: nulls, with 192 null cells. These are all the empty Unit Cost values.\n- Fail: types, with 0 type errors. The gate also reports a file named `vendor_promos_q4.csv`, which is not the file I was given. That may be a naming issue in the checker, but the data owner should confirm which file it checked.\n\nI did not revise the proposal further. Unit Cost is missing from the source, so no mapping change can fill it. Before this file can pass, the vendor needs to supply a unit cost column, or the data owner needs to decide whether the schema's Unit Cost requirement should be relaxed for this feed.",
+        "evaluated_at": "2026-12-14T09:13:42Z",
+        "tool_calls": 5,
+        "transcript": [
+          {
+            "step": 1,
+            "tool": "get_expected_schema",
+            "input": {},
+            "output": {
+              "expected_headers": [
+                "Promo Start",
+                "Promo End",
+                "SKU Code",
+                "Store ID",
+                "Promo Units",
+                "Base Units",
+                "Unit Price",
+                "Unit Cost",
+                "Promo Name"
+              ],
+              "columns": {
+                "Promo Start": {
+                  "curated_column": "promo_start",
+                  "type": "date",
+                  "format": "YYYY-MM-DD"
+                },
+                "Promo End": {
+                  "curated_column": "promo_end",
+                  "type": "date",
+                  "format": "YYYY-MM-DD"
+                },
+                "SKU Code": {
+                  "curated_column": "sku_code",
+                  "type": "string",
+                  "format": "like BB-1001"
+                },
+                "Store ID": {
+                  "curated_column": "store_id",
+                  "type": "integer",
+                  "format": "store number"
+                },
+                "Promo Units": {
+                  "curated_column": "promo_units",
+                  "type": "integer",
+                  "format": "units sold during the promo"
+                },
+                "Base Units": {
+                  "curated_column": "base_units",
+                  "type": "integer",
+                  "format": "baseline units before the promo"
+                },
+                "Unit Price": {
+                  "curated_column": "unit_price",
+                  "type": "decimal",
+                  "format": "US dollars"
+                },
+                "Unit Cost": {
+                  "curated_column": "unit_cost",
+                  "type": "decimal",
+                  "format": "US dollars"
+                },
+                "Promo Name": {
+                  "curated_column": "promo_name",
+                  "type": "string",
+                  "format": "promotion name"
+                }
+              },
+              "registry_header_signature": "17803bc573b4325e",
+              "allowed_date_formats": [
+                "%Y-%m-%d",
+                "%m/%d/%Y",
+                "%d/%m/%Y",
+                "%Y/%m/%d",
+                "%b %d, %Y",
+                "%d-%b-%Y",
+                "%m-%d-%Y"
+              ],
+              "confidence_min": 0.8
+            }
+          },
+          {
+            "step": 2,
+            "tool": "read_file_profile",
+            "input": {},
+            "output": {
+              "file": "vendor_promos_q4_drift.csv",
+              "rows": 192,
+              "headers": [
+                "Campaign_Begin_Dt",
+                "Promo End",
+                "SKU Code",
+                "Store ID",
+                "Promo Units",
+                "Base Units",
+                "Unit Price",
+                "Promo Name",
+                "Vendor_Tier_Code"
+              ],
+              "header_signature": "2101deddd2c1aed9",
+              "sample_rows": [
+                {
+                  "Campaign_Begin_Dt": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1004",
+                  "Store ID": "302",
+                  "Promo Units": "126",
+                  "Base Units": "88",
+                  "Unit Price": "4.29",
+                  "Promo Name": "Blueberry Bash",
+                  "Vendor_Tier_Code": "T3"
+                },
+                {
+                  "Campaign_Begin_Dt": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1003",
+                  "Store ID": "206",
+                  "Promo Units": "226",
+                  "Base Units": "168",
+                  "Unit Price": "1.29",
+                  "Promo Name": "Blueberry Bash",
+                  "Vendor_Tier_Code": "T3"
+                },
+                {
+                  "Campaign_Begin_Dt": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1007",
+                  "Store ID": "201",
+                  "Promo Units": "219",
+                  "Base Units": "117",
+                  "Unit Price": "2.99",
+                  "Promo Name": "Blueberry Bash",
+                  "Vendor_Tier_Code": "T1"
+                },
+                {
+                  "Campaign_Begin_Dt": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1005",
+                  "Store ID": "201",
+                  "Promo Units": "160",
+                  "Base Units": "104",
+                  "Unit Price": "5.99",
+                  "Promo Name": "Blueberry Bash",
+                  "Vendor_Tier_Code": "T1"
+                },
+                {
+                  "Campaign_Begin_Dt": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1004",
+                  "Store ID": "405",
+                  "Promo Units": "130",
+                  "Base Units": "100",
+                  "Unit Price": "4.29",
+                  "Promo Name": "Blueberry Bash",
+                  "Vendor_Tier_Code": "T1"
+                }
+              ],
+              "inferred_columns": {
+                "Campaign_Begin_Dt": {
+                  "type": "date",
+                  "formats_that_parse_every_value": [
+                    "%Y-%m-%d"
+                  ]
+                },
+                "Promo End": {
+                  "type": "date",
+                  "formats_that_parse_every_value": [
+                    "%Y-%m-%d"
+                  ]
+                },
+                "SKU Code": {
+                  "type": "string",
+                  "distinct_values": 8
+                },
+                "Store ID": {
+                  "type": "integer",
+                  "min": 101,
+                  "max": 405
+                },
+                "Promo Units": {
+                  "type": "integer",
+                  "min": 56,
+                  "max": 490
+                },
+                "Base Units": {
+                  "type": "integer",
+                  "min": 44,
+                  "max": 326
+                },
+                "Unit Price": {
+                  "type": "decimal",
+                  "min": 1.29,
+                  "max": 5.99
+                },
+                "Promo Name": {
+                  "type": "string",
+                  "distinct_values": 1
+                },
+                "Vendor_Tier_Code": {
+                  "type": "string",
+                  "distinct_values": 3
+                }
+              }
+            }
+          },
+          {
+            "step": 3,
+            "tool": "propose_mapping",
+            "input": {
+              "mapping": "{\"columns\": [{\"source\": \"Campaign_Begin_Dt\", \"target\": \"Promo Start\", \"transform\": {\"type\": \"date\", \"format\": \"%Y-%m-%d\"}, \"reason\": \"Campaign begin date is the start of the promotion. All values parse as %Y-%m-%d, matching the expected format.\", \"confidence\": 0.9}, {\"source\": \"Promo End\", \"target\": \"Promo End\", \"transform\": {\"type\": \"date\", \"format\": \"%Y-%m-%d\"}, \"reason\": \"Header matches exactly. All values parse as %Y-%m-%d.\", \"confidence\": 0.98}, {\"source\": \"SKU Code\", \"target\": \"SKU Code\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Values are SKU strings like BB-1004.\", \"confidence\": 0.98}, {\"source\": \"Store ID\", \"target\": \"Store ID\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Integer store numbers, range 101 to 405.\", \"confidence\": 0.98}, {\"source\": \"Promo Units\", \"target\": \"Promo Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Integer units sold during the promo.\", \"confidence\": 0.98}, {\"source\": \"Base Units\", \"target\": \"Base Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Integer baseline units.\", \"confidence\": 0.98}, {\"source\": \"Unit Price\", \"target\": \"Unit Price\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Decimal dollar values, range 1.29 to 5.99. No scaling needed.\", \"confidence\": 0.98}, {\"source\": \"Promo Name\", \"target\": \"Promo Name\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches exactly. Promotion name string.\", \"confidence\": 0.98}], \"unresolved\": [{\"target\": \"Unit Cost\", \"reason\": \"No source column carries unit cost. Vendor_Tier_Code is a tier code, not a cost. Left unfilled, not derived from Unit Price.\"}], \"dropped\": [{\"source\": \"Vendor_Tier_Code\", \"reason\": \"Vendor tier code (T1, T3, etc.) matches no expected schema column. Its meaning is not a cost, price, or promo attribute.\"}]}"
+            },
+            "output": {
+              "accepted": true,
+              "problems": []
+            }
+          },
+          {
+            "step": 4,
+            "tool": "dry_run_mapping",
+            "input": {},
+            "output": {
+              "rows_tried": 20,
+              "first_rows": [
+                {
+                  "Promo Start": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1004",
+                  "Store ID": "302",
+                  "Promo Units": "126",
+                  "Base Units": "88",
+                  "Unit Price": "4.29",
+                  "Unit Cost": "",
+                  "Promo Name": "Blueberry Bash"
+                },
+                {
+                  "Promo Start": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1003",
+                  "Store ID": "206",
+                  "Promo Units": "226",
+                  "Base Units": "168",
+                  "Unit Price": "1.29",
+                  "Unit Cost": "",
+                  "Promo Name": "Blueberry Bash"
+                },
+                {
+                  "Promo Start": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1007",
+                  "Store ID": "201",
+                  "Promo Units": "219",
+                  "Base Units": "117",
+                  "Unit Price": "2.99",
+                  "Unit Cost": "",
+                  "Promo Name": "Blueberry Bash"
+                }
+              ],
+              "conversion_errors": [],
+              "empty_targets": [
+                "Unit Cost"
+              ]
+            }
+          },
+          {
+            "step": 5,
+            "tool": "run_checks",
+            "input": {},
+            "output": {
+              "conversion_errors": 0,
+              "gates": [
+                {
+                  "gate": "types",
+                  "status": "fail",
+                  "failed": [
+                    {
+                      "file": "vendor_promos_q4.csv",
+                      "ok": false,
+                      "type_errors": 0
+                    }
+                  ]
+                },
+                {
+                  "gate": "nulls",
+                  "status": "fail",
+                  "failed": [
+                    {
+                      "file": "vendor_promos_q4.csv",
+                      "ok": false,
+                      "null_cells": 192
+                    }
+                  ]
+                },
+                {
+                  "gate": "duplicates",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "date_ranges",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "required_keys",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "cross_file_reconciliation",
+                  "status": "pass",
+                  "failed": []
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "inputTokens": 17676,
+          "outputTokens": 1977,
+          "totalTokens": 19653
+        }
+      }
+    },
+    {
+      "file": "vendor_promos_q4_renamed.csv",
+      "step": "agent_intake",
+      "result": {
+        "file": "vendor_promos_q4_renamed.csv",
+        "header_signature": "2ba2266417bdd7a3",
+        "status": "PROPOSED_FIX",
+        "reasons": [],
+        "unresolved_columns": [],
+        "low_confidence_columns": [],
+        "dropped_columns": [],
+        "conversion_errors": [],
+        "checks": [
+          {
+            "gate": "types",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "nulls",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "duplicates",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "date_ranges",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "required_keys",
+            "status": "pass",
+            "failed": []
+          },
+          {
+            "gate": "cross_file_reconciliation",
+            "status": "pass",
+            "failed": []
+          }
+        ],
+        "proposal": {
+          "columns": [
+            {
+              "source": "Start Date",
+              "target": "Promo Start",
+              "transform": {
+                "type": "date",
+                "format": "%m/%d/%Y"
+              },
+              "reason": "Start date; profile shows every value parses as %m/%d/%Y, converted to YYYY-MM-DD",
+              "confidence": 0.95
+            },
+            {
+              "source": "End Date",
+              "target": "Promo End",
+              "transform": {
+                "type": "date",
+                "format": "%m/%d/%Y"
+              },
+              "reason": "End date; profile shows every value parses as %m/%d/%Y, converted to YYYY-MM-DD",
+              "confidence": 0.95
+            },
+            {
+              "source": "Item SKU",
+              "target": "SKU Code",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "SKU values like AH-2005, BB-1006 match the SKU Code format",
+              "confidence": 0.95
+            },
+            {
+              "source": "Store Number",
+              "target": "Store ID",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Integer store numbers (101-405), same meaning as store ID",
+              "confidence": 0.93
+            },
+            {
+              "source": "Promo Qty",
+              "target": "Promo Units",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Units sold during promo, integer values",
+              "confidence": 0.93
+            },
+            {
+              "source": "Baseline Qty",
+              "target": "Base Units",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Baseline units before promo, integer values",
+              "confidence": 0.93
+            },
+            {
+              "source": "Retail Price",
+              "target": "Unit Price",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Per-item selling price in dollars (1.29-7.99); close match to unit price but 'retail' may mean shelf price, so moderate confidence",
+              "confidence": 0.85
+            },
+            {
+              "source": "Cost Per Unit",
+              "target": "Unit Cost",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Per-unit cost in dollars (1.15-5.60), matches unit cost",
+              "confidence": 0.93
+            },
+            {
+              "source": "Campaign",
+              "target": "Promo Name",
+              "transform": {
+                "type": "none"
+              },
+              "reason": "Campaign names such as Autumn Harvest, Blueberry Bash are promotion names (3 distinct values)",
+              "confidence": 0.9
+            }
+          ],
+          "unresolved": [],
+          "dropped": []
+        },
+        "agent_notes": "I mapped all 9 columns in `vendor_promos_q4_renamed.csv` to the registry headers. The dry run had no conversion errors or empty targets, and all six Layer 1 checks passed on the full file (432 rows). The proposal was accepted on the first try, so no revision was needed.\n\n**Mapping:**\n- Start Date \u2192 Promo Start (date, `%m/%d/%Y` \u2192 `YYYY-MM-DD`)\n- End Date \u2192 Promo End (date, `%m/%d/%Y` \u2192 `YYYY-MM-DD`)\n- Item SKU \u2192 SKU Code\n- Store Number \u2192 Store ID\n- Promo Qty \u2192 Promo Units\n- Baseline Qty \u2192 Base Units\n- Retail Price \u2192 Unit Price\n- Cost Per Unit \u2192 Unit Cost\n- Campaign \u2192 Promo Name\n\n**Unresolved:** None. Every expected column has a source column.\n\n**Dropped:** None. Every source column is used.\n\n**One item for the data owner to confirm:** Retail Price \u2192 Unit Price is confidence 0.85, below the 0.9 bar. Both are per-item dollar amounts with matching ranges, but \"retail\" could mean shelf price rather than the price the unit is sold at. If the owner confirms the meaning, the mapping can stand as is.",
+        "evaluated_at": "2026-12-14T09:13:51Z",
+        "tool_calls": 5,
+        "transcript": [
+          {
+            "step": 1,
+            "tool": "get_expected_schema",
+            "input": {},
+            "output": {
+              "expected_headers": [
+                "Promo Start",
+                "Promo End",
+                "SKU Code",
+                "Store ID",
+                "Promo Units",
+                "Base Units",
+                "Unit Price",
+                "Unit Cost",
+                "Promo Name"
+              ],
+              "columns": {
+                "Promo Start": {
+                  "curated_column": "promo_start",
+                  "type": "date",
+                  "format": "YYYY-MM-DD"
+                },
+                "Promo End": {
+                  "curated_column": "promo_end",
+                  "type": "date",
+                  "format": "YYYY-MM-DD"
+                },
+                "SKU Code": {
+                  "curated_column": "sku_code",
+                  "type": "string",
+                  "format": "like BB-1001"
+                },
+                "Store ID": {
+                  "curated_column": "store_id",
+                  "type": "integer",
+                  "format": "store number"
+                },
+                "Promo Units": {
+                  "curated_column": "promo_units",
+                  "type": "integer",
+                  "format": "units sold during the promo"
+                },
+                "Base Units": {
+                  "curated_column": "base_units",
+                  "type": "integer",
+                  "format": "baseline units before the promo"
+                },
+                "Unit Price": {
+                  "curated_column": "unit_price",
+                  "type": "decimal",
+                  "format": "US dollars"
+                },
+                "Unit Cost": {
+                  "curated_column": "unit_cost",
+                  "type": "decimal",
+                  "format": "US dollars"
+                },
+                "Promo Name": {
+                  "curated_column": "promo_name",
+                  "type": "string",
+                  "format": "promotion name"
+                }
+              },
+              "registry_header_signature": "17803bc573b4325e",
+              "allowed_date_formats": [
+                "%Y-%m-%d",
+                "%m/%d/%Y",
+                "%d/%m/%Y",
+                "%Y/%m/%d",
+                "%b %d, %Y",
+                "%d-%b-%Y",
+                "%m-%d-%Y"
+              ],
+              "confidence_min": 0.8
+            }
+          },
+          {
+            "step": 2,
+            "tool": "read_file_profile",
+            "input": {},
+            "output": {
+              "file": "vendor_promos_q4_renamed.csv",
+              "rows": 432,
+              "headers": [
+                "Campaign",
+                "Item SKU",
+                "Store Number",
+                "Start Date",
+                "End Date",
+                "Promo Qty",
+                "Baseline Qty",
+                "Retail Price",
+                "Cost Per Unit"
+              ],
+              "header_signature": "2ba2266417bdd7a3",
+              "sample_rows": [
+                {
+                  "Campaign": "Autumn Harvest",
+                  "Item SKU": "AH-2005",
+                  "Store Number": "301",
+                  "Start Date": "10/26/2026",
+                  "End Date": "11/08/2026",
+                  "Promo Qty": "76",
+                  "Baseline Qty": "63",
+                  "Retail Price": "4.49",
+                  "Cost Per Unit": "2.80"
+                },
+                {
+                  "Campaign": "Autumn Harvest",
+                  "Item SKU": "AH-2002",
+                  "Store Number": "301",
+                  "Start Date": "10/26/2026",
+                  "End Date": "11/08/2026",
+                  "Promo Qty": "58",
+                  "Baseline Qty": "47",
+                  "Retail Price": "6.49",
+                  "Cost Per Unit": "4.00"
+                },
+                {
+                  "Campaign": "Blueberry Bash",
+                  "Item SKU": "BB-1006",
+                  "Store Number": "106",
+                  "Start Date": "10/05/2026",
+                  "End Date": "10/18/2026",
+                  "Promo Qty": "96",
+                  "Baseline Qty": "74",
+                  "Retail Price": "4.79",
+                  "Cost Per Unit": "3.00"
+                },
+                {
+                  "Campaign": "Autumn Harvest",
+                  "Item SKU": "AH-2002",
+                  "Store Number": "107",
+                  "Start Date": "10/26/2026",
+                  "End Date": "11/08/2026",
+                  "Promo Qty": "89",
+                  "Baseline Qty": "71",
+                  "Retail Price": "6.49",
+                  "Cost Per Unit": "4.00"
+                },
+                {
+                  "Campaign": "Blueberry Bash",
+                  "Item SKU": "BB-1006",
+                  "Store Number": "202",
+                  "Start Date": "10/05/2026",
+                  "End Date": "10/18/2026",
+                  "Promo Qty": "73",
+                  "Baseline Qty": "51",
+                  "Retail Price": "4.79",
+                  "Cost Per Unit": "3.00"
+                }
+              ],
+              "inferred_columns": {
+                "Campaign": {
+                  "type": "string",
+                  "distinct_values": 3
+                },
+                "Item SKU": {
+                  "type": "string",
+                  "distinct_values": 18
+                },
+                "Store Number": {
+                  "type": "integer",
+                  "min": 101,
+                  "max": 405
+                },
+                "Start Date": {
+                  "type": "date",
+                  "formats_that_parse_every_value": [
+                    "%m/%d/%Y"
+                  ]
+                },
+                "End Date": {
+                  "type": "date",
+                  "formats_that_parse_every_value": [
+                    "%m/%d/%Y"
+                  ]
+                },
+                "Promo Qty": {
+                  "type": "integer",
+                  "min": 43,
+                  "max": 490
+                },
+                "Baseline Qty": {
+                  "type": "integer",
+                  "min": 35,
+                  "max": 326
+                },
+                "Retail Price": {
+                  "type": "decimal",
+                  "min": 1.29,
+                  "max": 7.99
+                },
+                "Cost Per Unit": {
+                  "type": "decimal",
+                  "min": 1.15,
+                  "max": 5.6
+                }
+              }
+            }
+          },
+          {
+            "step": 3,
+            "tool": "propose_mapping",
+            "input": {
+              "mapping": "{\"columns\": [{\"source\": \"Start Date\", \"target\": \"Promo Start\", \"transform\": {\"type\": \"date\", \"format\": \"%m/%d/%Y\"}, \"reason\": \"Start date; profile shows every value parses as %m/%d/%Y, converted to YYYY-MM-DD\", \"confidence\": 0.95}, {\"source\": \"End Date\", \"target\": \"Promo End\", \"transform\": {\"type\": \"date\", \"format\": \"%m/%d/%Y\"}, \"reason\": \"End date; profile shows every value parses as %m/%d/%Y, converted to YYYY-MM-DD\", \"confidence\": 0.95}, {\"source\": \"Item SKU\", \"target\": \"SKU Code\", \"transform\": {\"type\": \"none\"}, \"reason\": \"SKU values like AH-2005, BB-1006 match the SKU Code format\", \"confidence\": 0.95}, {\"source\": \"Store Number\", \"target\": \"Store ID\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Integer store numbers (101-405), same meaning as store ID\", \"confidence\": 0.93}, {\"source\": \"Promo Qty\", \"target\": \"Promo Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Units sold during promo, integer values\", \"confidence\": 0.93}, {\"source\": \"Baseline Qty\", \"target\": \"Base Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Baseline units before promo, integer values\", \"confidence\": 0.93}, {\"source\": \"Retail Price\", \"target\": \"Unit Price\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Per-item selling price in dollars (1.29-7.99); close match to unit price but 'retail' may mean shelf price, so moderate confidence\", \"confidence\": 0.85}, {\"source\": \"Cost Per Unit\", \"target\": \"Unit Cost\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Per-unit cost in dollars (1.15-5.60), matches unit cost\", \"confidence\": 0.93}, {\"source\": \"Campaign\", \"target\": \"Promo Name\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Campaign names such as Autumn Harvest, Blueberry Bash are promotion names (3 distinct values)\", \"confidence\": 0.9}], \"unresolved\": [], \"dropped\": []}"
+            },
+            "output": {
+              "accepted": true,
+              "problems": []
+            }
+          },
+          {
+            "step": 4,
+            "tool": "dry_run_mapping",
+            "input": {},
+            "output": {
+              "rows_tried": 20,
+              "first_rows": [
+                {
+                  "Promo Start": "2026-10-26",
+                  "Promo End": "2026-11-08",
+                  "SKU Code": "AH-2005",
+                  "Store ID": "301",
+                  "Promo Units": "76",
+                  "Base Units": "63",
+                  "Unit Price": "4.49",
+                  "Unit Cost": "2.80",
+                  "Promo Name": "Autumn Harvest"
+                },
+                {
+                  "Promo Start": "2026-10-26",
+                  "Promo End": "2026-11-08",
+                  "SKU Code": "AH-2002",
+                  "Store ID": "301",
+                  "Promo Units": "58",
+                  "Base Units": "47",
+                  "Unit Price": "6.49",
+                  "Unit Cost": "4.00",
+                  "Promo Name": "Autumn Harvest"
+                },
+                {
+                  "Promo Start": "2026-10-05",
+                  "Promo End": "2026-10-18",
+                  "SKU Code": "BB-1006",
+                  "Store ID": "106",
+                  "Promo Units": "96",
+                  "Base Units": "74",
+                  "Unit Price": "4.79",
+                  "Unit Cost": "3.00",
+                  "Promo Name": "Blueberry Bash"
+                }
+              ],
+              "conversion_errors": [],
+              "empty_targets": []
+            }
+          },
+          {
+            "step": 5,
+            "tool": "run_checks",
+            "input": {},
+            "output": {
+              "conversion_errors": 0,
+              "gates": [
+                {
+                  "gate": "types",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "nulls",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "duplicates",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "date_ranges",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "required_keys",
+                  "status": "pass",
+                  "failed": []
+                },
+                {
+                  "gate": "cross_file_reconciliation",
+                  "status": "pass",
+                  "failed": []
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "inputTokens": 17644,
+          "outputTokens": 1774,
+          "totalTokens": 19418
+        }
+      },
+      "approval": {
+        "status": "PUBLISHED",
+        "published": true,
+        "approved_by": "demo-owner",
+        "rows": {
+          "curated_promo_sales": 432,
+          "curated_stores": 24,
+          "curated_promo_calendar": 3
+        },
+        "ingest_run_ids": {
+          "curated_promo_sales": "ing-20261213-a96db187d7",
+          "curated_stores": "ing-20261213-2de5d22150",
+          "curated_promo_calendar": "ing-20261213-c40a2dfc9d"
+        }
+      },
+      "second_upload": {
+        "status": "PUBLISHED",
+        "approved_by": "saved_mapping:2ba2266417bdd7a3 approved by demo-owner",
+        "agent_notes": "saved mapping, no agent call",
+        "rows": {
+          "curated_promo_sales": 432,
+          "curated_stores": 24,
+          "curated_promo_calendar": 3
+        }
+      }
+    }
+  ],
+  "aws_runs": {
+    "note": "Real S3 upload test. The ingestion Lambda saw a header mismatch, invoked the intake agent on Amazon Bedrock AgentCore Runtime, and wrote this report to quarantine. Nothing was published.",
+    "runs": [
+      {
+        "uploaded_file": "vendor_promos_q4_drift.csv",
+        "uploaded_as": "incoming/vendor_promos_q4.csv",
+        "quarantine_report": {
+          "status": "NEEDS_HUMAN_REVIEW",
+          "halted_at": "header_hash_match",
+          "header_check": {
+            "gate": "header_hash_match",
+            "expected_hash": "17803bc573b4325e",
+            "observed_hash": "2101deddd2c1aed9",
+            "match": false,
+            "missing_columns": [
+              "Promo Start",
+              "Unit Cost"
+            ],
+            "unexpected_columns": [
+              "Campaign_Begin_Dt",
+              "Vendor_Tier_Code"
+            ],
+            "suggested_mappings": [
+              {
+                "from": "Campaign_Begin_Dt",
+                "to": "Promo Start",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              }
+            ]
+          },
+          "intake_agent": {
+            "file": "vendor_promos_q4.csv",
+            "header_signature": "2101deddd2c1aed9",
+            "status": "NEEDS_HUMAN_REVIEW",
+            "reasons": [
+              "no source column for Unit Cost",
+              "checks failed: types, nulls"
+            ],
+            "unresolved_columns": [
+              "Unit Cost"
+            ],
+            "low_confidence_columns": [],
+            "dropped_columns": [
+              "Vendor_Tier_Code"
+            ],
+            "conversion_errors": [],
+            "checks": [
+              {
+                "gate": "types",
+                "status": "fail",
+                "failed": [
+                  {
+                    "file": "vendor_promos_q4.csv",
+                    "ok": false,
+                    "type_errors": 0
+                  }
+                ]
+              },
+              {
+                "gate": "nulls",
+                "status": "fail",
+                "failed": [
+                  {
+                    "file": "vendor_promos_q4.csv",
+                    "ok": false,
+                    "null_cells": 192
+                  }
+                ]
+              },
+              {
+                "gate": "duplicates",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "date_ranges",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "required_keys",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "cross_file_reconciliation",
+                "status": "pass",
+                "failed": []
+              }
+            ],
+            "proposal": {
+              "columns": [
+                {
+                  "source": "Campaign_Begin_Dt",
+                  "target": "Promo Start",
+                  "transform": {
+                    "type": "date",
+                    "format": "%Y-%m-%d"
+                  },
+                  "reason": "Campaign begin date, same meaning as Promo Start; all sample values parse as YYYY-MM-DD.",
+                  "confidence": 0.92
+                },
+                {
+                  "source": "Promo End",
+                  "target": "Promo End",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header already matches; values are YYYY-MM-DD dates.",
+                  "confidence": 0.98
+                },
+                {
+                  "source": "SKU Code",
+                  "target": "SKU Code",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; values like BB-1004 match the expected format.",
+                  "confidence": 0.97
+                },
+                {
+                  "source": "Store ID",
+                  "target": "Store ID",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; integer store numbers 101 to 405.",
+                  "confidence": 0.97
+                },
+                {
+                  "source": "Promo Units",
+                  "target": "Promo Units",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; integer units sold during the promo.",
+                  "confidence": 0.97
+                },
+                {
+                  "source": "Base Units",
+                  "target": "Base Units",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; integer baseline units.",
+                  "confidence": 0.97
+                },
+                {
+                  "source": "Unit Price",
+                  "target": "Unit Price",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; decimal values 1.29 to 5.99 consistent with US dollars.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Promo Name",
+                  "target": "Promo Name",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Header matches; promotion name string (Blueberry Bash).",
+                  "confidence": 0.97
+                }
+              ],
+              "unresolved": [
+                {
+                  "target": "Unit Cost",
+                  "reason": "No source column carries unit cost. Vendor_Tier_Code is a tier label (T1/T3), not a cost. Left unfilled; data owner must supply the cost source."
+                }
+              ],
+              "dropped": [
+                {
+                  "source": "Vendor_Tier_Code",
+                  "reason": "Vendor tier label (T1, T2, T3) with no matching expected column; not a cost or price, so not mapped."
+                }
+              ]
+            },
+            "agent_notes": "The mapping is in place for 8 of the 9 expected columns, but the file does not pass the checks yet. The gap is Unit Cost, and I can't fill it from this file.\n\n**Mapped:**\n- Campaign_Begin_Dt \u2192 Promo Start (date, `%Y-%m-%d`). Confidence 0.92.\n- Promo End, SKU Code, Store ID, Promo Units, Base Units, Unit Price, Promo Name map directly with no transform. Confidence 0.95 to 0.98.\n\n**Not resolved:**\n- **Unit Cost** has no source column. Nothing in the file carries cost. I left it unfilled, as the rules require.\n\n**Dropped:**\n- **Vendor_Tier_Code** (T1/T2/T3) is a tier label, not a price or cost, so it matches nothing in the schema.\n\n**Dry run:** 20 rows converted with no conversion errors. Unit Cost is empty in every row.\n\n**Checks:**\n- Duplicates, date ranges, required keys, and cross-file reconciliation pass.\n- Nulls fail on 192 cells. This is the empty Unit Cost column.\n- Types fail, though the report shows 0 type errors. I didn't dig into this further.\n\nI did not revise the proposal. Changing the mapping can't fix the failures, because the only remedy is a real cost source. The vendor or data owner needs to supply unit cost, either as a column in this file or in a separate file. Once that's available, I can remap it and rerun the checks. The type-gate failure should also be looked at before publishing.",
+            "evaluated_at": "2026-12-14T09:23:22Z",
+            "tool_calls": 5,
+            "transcript": [
+              {
+                "step": 1,
+                "tool": "get_expected_schema",
+                "input": {},
+                "output": {
+                  "expected_headers": [
+                    "Promo Start",
+                    "Promo End",
+                    "SKU Code",
+                    "Store ID",
+                    "Promo Units",
+                    "Base Units",
+                    "Unit Price",
+                    "Unit Cost",
+                    "Promo Name"
+                  ],
+                  "columns": {
+                    "Promo Start": {
+                      "curated_column": "promo_start",
+                      "type": "date",
+                      "format": "YYYY-MM-DD"
+                    },
+                    "Promo End": {
+                      "curated_column": "promo_end",
+                      "type": "date",
+                      "format": "YYYY-MM-DD"
+                    },
+                    "SKU Code": {
+                      "curated_column": "sku_code",
+                      "type": "string",
+                      "format": "like BB-1001"
+                    },
+                    "Store ID": {
+                      "curated_column": "store_id",
+                      "type": "integer",
+                      "format": "store number"
+                    },
+                    "Promo Units": {
+                      "curated_column": "promo_units",
+                      "type": "integer",
+                      "format": "units sold during the promo"
+                    },
+                    "Base Units": {
+                      "curated_column": "base_units",
+                      "type": "integer",
+                      "format": "baseline units before the promo"
+                    },
+                    "Unit Price": {
+                      "curated_column": "unit_price",
+                      "type": "decimal",
+                      "format": "US dollars"
+                    },
+                    "Unit Cost": {
+                      "curated_column": "unit_cost",
+                      "type": "decimal",
+                      "format": "US dollars"
+                    },
+                    "Promo Name": {
+                      "curated_column": "promo_name",
+                      "type": "string",
+                      "format": "promotion name"
+                    }
+                  },
+                  "registry_header_signature": "17803bc573b4325e",
+                  "allowed_date_formats": [
+                    "%Y-%m-%d",
+                    "%m/%d/%Y",
+                    "%d/%m/%Y",
+                    "%Y/%m/%d",
+                    "%b %d, %Y",
+                    "%d-%b-%Y",
+                    "%m-%d-%Y"
+                  ],
+                  "confidence_min": 0.8
+                }
+              },
+              {
+                "step": 2,
+                "tool": "read_file_profile",
+                "input": {},
+                "output": {
+                  "file": "vendor_promos_q4.csv",
+                  "rows": 192,
+                  "headers": [
+                    "Campaign_Begin_Dt",
+                    "Promo End",
+                    "SKU Code",
+                    "Store ID",
+                    "Promo Units",
+                    "Base Units",
+                    "Unit Price",
+                    "Promo Name",
+                    "Vendor_Tier_Code"
+                  ],
+                  "header_signature": "2101deddd2c1aed9",
+                  "sample_rows": [
+                    {
+                      "Campaign_Begin_Dt": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1004",
+                      "Store ID": "302",
+                      "Promo Units": "126",
+                      "Base Units": "88",
+                      "Unit Price": "4.29",
+                      "Promo Name": "Blueberry Bash",
+                      "Vendor_Tier_Code": "T3"
+                    },
+                    {
+                      "Campaign_Begin_Dt": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1003",
+                      "Store ID": "206",
+                      "Promo Units": "226",
+                      "Base Units": "168",
+                      "Unit Price": "1.29",
+                      "Promo Name": "Blueberry Bash",
+                      "Vendor_Tier_Code": "T3"
+                    },
+                    {
+                      "Campaign_Begin_Dt": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1007",
+                      "Store ID": "201",
+                      "Promo Units": "219",
+                      "Base Units": "117",
+                      "Unit Price": "2.99",
+                      "Promo Name": "Blueberry Bash",
+                      "Vendor_Tier_Code": "T1"
+                    },
+                    {
+                      "Campaign_Begin_Dt": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1005",
+                      "Store ID": "201",
+                      "Promo Units": "160",
+                      "Base Units": "104",
+                      "Unit Price": "5.99",
+                      "Promo Name": "Blueberry Bash",
+                      "Vendor_Tier_Code": "T1"
+                    },
+                    {
+                      "Campaign_Begin_Dt": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1004",
+                      "Store ID": "405",
+                      "Promo Units": "130",
+                      "Base Units": "100",
+                      "Unit Price": "4.29",
+                      "Promo Name": "Blueberry Bash",
+                      "Vendor_Tier_Code": "T1"
+                    }
+                  ],
+                  "inferred_columns": {
+                    "Campaign_Begin_Dt": {
+                      "type": "date",
+                      "formats_that_parse_every_value": [
+                        "%Y-%m-%d"
+                      ]
+                    },
+                    "Promo End": {
+                      "type": "date",
+                      "formats_that_parse_every_value": [
+                        "%Y-%m-%d"
+                      ]
+                    },
+                    "SKU Code": {
+                      "type": "string",
+                      "distinct_values": 8
+                    },
+                    "Store ID": {
+                      "type": "integer",
+                      "min": 101,
+                      "max": 405
+                    },
+                    "Promo Units": {
+                      "type": "integer",
+                      "min": 56,
+                      "max": 490
+                    },
+                    "Base Units": {
+                      "type": "integer",
+                      "min": 44,
+                      "max": 326
+                    },
+                    "Unit Price": {
+                      "type": "decimal",
+                      "min": 1.29,
+                      "max": 5.99
+                    },
+                    "Promo Name": {
+                      "type": "string",
+                      "distinct_values": 1
+                    },
+                    "Vendor_Tier_Code": {
+                      "type": "string",
+                      "distinct_values": 3
+                    }
+                  }
+                }
+              },
+              {
+                "step": 3,
+                "tool": "propose_mapping",
+                "input": {
+                  "mapping": "{\"columns\": [{\"source\": \"Campaign_Begin_Dt\", \"target\": \"Promo Start\", \"transform\": {\"type\": \"date\", \"format\": \"%Y-%m-%d\"}, \"reason\": \"Campaign begin date, same meaning as Promo Start; all sample values parse as YYYY-MM-DD.\", \"confidence\": 0.92}, {\"source\": \"Promo End\", \"target\": \"Promo End\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header already matches; values are YYYY-MM-DD dates.\", \"confidence\": 0.98}, {\"source\": \"SKU Code\", \"target\": \"SKU Code\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; values like BB-1004 match the expected format.\", \"confidence\": 0.97}, {\"source\": \"Store ID\", \"target\": \"Store ID\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; integer store numbers 101 to 405.\", \"confidence\": 0.97}, {\"source\": \"Promo Units\", \"target\": \"Promo Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; integer units sold during the promo.\", \"confidence\": 0.97}, {\"source\": \"Base Units\", \"target\": \"Base Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; integer baseline units.\", \"confidence\": 0.97}, {\"source\": \"Unit Price\", \"target\": \"Unit Price\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; decimal values 1.29 to 5.99 consistent with US dollars.\", \"confidence\": 0.95}, {\"source\": \"Promo Name\", \"target\": \"Promo Name\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Header matches; promotion name string (Blueberry Bash).\", \"confidence\": 0.97}], \"unresolved\": [{\"target\": \"Unit Cost\", \"reason\": \"No source column carries unit cost. Vendor_Tier_Code is a tier label (T1/T3), not a cost. Left unfilled; data owner must supply the cost source.\"}], \"dropped\": [{\"source\": \"Vendor_Tier_Code\", \"reason\": \"Vendor tier label (T1, T2, T3) with no matching expected column; not a cost or price, so not mapped.\"}]}"
+                },
+                "output": {
+                  "accepted": true,
+                  "problems": []
+                }
+              },
+              {
+                "step": 4,
+                "tool": "dry_run_mapping",
+                "input": {},
+                "output": {
+                  "rows_tried": 20,
+                  "first_rows": [
+                    {
+                      "Promo Start": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1004",
+                      "Store ID": "302",
+                      "Promo Units": "126",
+                      "Base Units": "88",
+                      "Unit Price": "4.29",
+                      "Unit Cost": "",
+                      "Promo Name": "Blueberry Bash"
+                    },
+                    {
+                      "Promo Start": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1003",
+                      "Store ID": "206",
+                      "Promo Units": "226",
+                      "Base Units": "168",
+                      "Unit Price": "1.29",
+                      "Unit Cost": "",
+                      "Promo Name": "Blueberry Bash"
+                    },
+                    {
+                      "Promo Start": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1007",
+                      "Store ID": "201",
+                      "Promo Units": "219",
+                      "Base Units": "117",
+                      "Unit Price": "2.99",
+                      "Unit Cost": "",
+                      "Promo Name": "Blueberry Bash"
+                    }
+                  ],
+                  "conversion_errors": [],
+                  "empty_targets": [
+                    "Unit Cost"
+                  ]
+                }
+              },
+              {
+                "step": 5,
+                "tool": "run_checks",
+                "input": {},
+                "output": {
+                  "conversion_errors": 0,
+                  "gates": [
+                    {
+                      "gate": "types",
+                      "status": "fail",
+                      "failed": [
+                        {
+                          "file": "vendor_promos_q4.csv",
+                          "ok": false,
+                          "type_errors": 0
+                        }
+                      ]
+                    },
+                    {
+                      "gate": "nulls",
+                      "status": "fail",
+                      "failed": [
+                        {
+                          "file": "vendor_promos_q4.csv",
+                          "ok": false,
+                          "null_cells": 192
+                        }
+                      ]
+                    },
+                    {
+                      "gate": "duplicates",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "date_ranges",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "required_keys",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "cross_file_reconciliation",
+                      "status": "pass",
+                      "failed": []
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 17673,
+              "outputTokens": 1902,
+              "totalTokens": 19575
+            },
+            "source_key": "incoming/vendor_promos_q4.csv"
+          }
+        }
+      },
+      {
+        "uploaded_file": "vendor_promos_q4_renamed.csv",
+        "uploaded_as": "incoming/vendor_promos_q4.csv",
+        "quarantine_report": {
+          "status": "PROPOSED_FIX",
+          "halted_at": "header_hash_match",
+          "header_check": {
+            "gate": "header_hash_match",
+            "expected_hash": "17803bc573b4325e",
+            "observed_hash": "2ba2266417bdd7a3",
+            "match": false,
+            "missing_columns": [
+              "Base Units",
+              "Promo End",
+              "Promo Name",
+              "Promo Start",
+              "Promo Units",
+              "SKU Code",
+              "Store ID",
+              "Unit Cost",
+              "Unit Price"
+            ],
+            "unexpected_columns": [
+              "Baseline Qty",
+              "Campaign",
+              "Cost Per Unit",
+              "End Date",
+              "Item SKU",
+              "Promo Qty",
+              "Retail Price",
+              "Start Date",
+              "Store Number"
+            ],
+            "suggested_mappings": [
+              {
+                "from": "Baseline Qty",
+                "to": "Base Units",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Baseline Qty",
+                "to": "Promo Units",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Cost Per Unit",
+                "to": "Unit Cost",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "End Date",
+                "to": "Promo End",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Promo Qty",
+                "to": "Base Units",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Promo Qty",
+                "to": "Promo Units",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Retail Price",
+                "to": "Unit Price",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              },
+              {
+                "from": "Start Date",
+                "to": "Promo Start",
+                "confidence": "medium",
+                "reason": "synonym match on header words"
+              }
+            ]
+          },
+          "intake_agent": {
+            "file": "vendor_promos_q4.csv",
+            "header_signature": "2ba2266417bdd7a3",
+            "status": "PROPOSED_FIX",
+            "reasons": [],
+            "unresolved_columns": [],
+            "low_confidence_columns": [],
+            "dropped_columns": [],
+            "conversion_errors": [],
+            "checks": [
+              {
+                "gate": "types",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "nulls",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "duplicates",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "date_ranges",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "required_keys",
+                "status": "pass",
+                "failed": []
+              },
+              {
+                "gate": "cross_file_reconciliation",
+                "status": "pass",
+                "failed": []
+              }
+            ],
+            "proposal": {
+              "columns": [
+                {
+                  "source": "Campaign",
+                  "target": "Promo Name",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Campaign holds the promotion name (e.g. Autumn Harvest, Blueberry Bash); 3 distinct values.",
+                  "confidence": 0.9
+                },
+                {
+                  "source": "Item SKU",
+                  "target": "SKU Code",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Values like AH-2005, BB-1006 match the SKU Code format BB-1001.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Store Number",
+                  "target": "Store ID",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Integer store numbers (101-405) match the store number format.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Start Date",
+                  "target": "Promo Start",
+                  "transform": {
+                    "type": "date",
+                    "format": "%m/%d/%Y"
+                  },
+                  "reason": "Start of promo; all values parse as %m/%d/%Y, converted to YYYY-MM-DD.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "End Date",
+                  "target": "Promo End",
+                  "transform": {
+                    "type": "date",
+                    "format": "%m/%d/%Y"
+                  },
+                  "reason": "End of promo; all values parse as %m/%d/%Y, converted to YYYY-MM-DD.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Promo Qty",
+                  "target": "Promo Units",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Units sold during the promo, integer 43-490.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Baseline Qty",
+                  "target": "Base Units",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Baseline units before the promo, integer 35-326.",
+                  "confidence": 0.95
+                },
+                {
+                  "source": "Retail Price",
+                  "target": "Unit Price",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Retail price in dollars (1.29-7.99); already in dollars, so no scaling.",
+                  "confidence": 0.93
+                },
+                {
+                  "source": "Cost Per Unit",
+                  "target": "Unit Cost",
+                  "transform": {
+                    "type": "none"
+                  },
+                  "reason": "Cost per unit in dollars (1.15-5.60); already in dollars, so no scaling.",
+                  "confidence": 0.93
+                }
+              ],
+              "unresolved": [],
+              "dropped": []
+            },
+            "agent_notes": "The mapping for vendor_promos_q4.csv is proposed and passes validation. Nothing is written or published; the data owner decides next.\n\n**Mapped (all 9 expected columns, 9 source columns, none dropped):**\n- Campaign \u2192 Promo Name\n- Item SKU \u2192 SKU Code\n- Store Number \u2192 Store ID\n- Start Date \u2192 Promo Start (date, `%m/%d/%Y` to YYYY-MM-DD)\n- End Date \u2192 Promo End (date, `%m/%d/%Y` to YYYY-MM-DD)\n- Promo Qty \u2192 Promo Units\n- Baseline Qty \u2192 Base Units\n- Retail Price \u2192 Unit Price (already in dollars, no scaling)\n- Cost Per Unit \u2192 Unit Cost (already in dollars, no scaling)\n\nConfidence is 0.90 to 0.95 on every column. The dates parse cleanly with one format, and the sample values match the registry formats.\n\n**Unresolved:** none.\n\n**Checks:** The proposal was accepted on the first try, with no revisions needed. The dry run converted the first rows with no conversion errors or empty targets. All six Layer 1 gates passed on the full file: types, nulls, duplicates, date ranges, required keys, and cross-file reconciliation. The dry run reported 20 rows tried but showed only 3 in its output.",
+            "evaluated_at": "2026-12-14T09:23:37Z",
+            "tool_calls": 5,
+            "transcript": [
+              {
+                "step": 1,
+                "tool": "get_expected_schema",
+                "input": {},
+                "output": {
+                  "expected_headers": [
+                    "Promo Start",
+                    "Promo End",
+                    "SKU Code",
+                    "Store ID",
+                    "Promo Units",
+                    "Base Units",
+                    "Unit Price",
+                    "Unit Cost",
+                    "Promo Name"
+                  ],
+                  "columns": {
+                    "Promo Start": {
+                      "curated_column": "promo_start",
+                      "type": "date",
+                      "format": "YYYY-MM-DD"
+                    },
+                    "Promo End": {
+                      "curated_column": "promo_end",
+                      "type": "date",
+                      "format": "YYYY-MM-DD"
+                    },
+                    "SKU Code": {
+                      "curated_column": "sku_code",
+                      "type": "string",
+                      "format": "like BB-1001"
+                    },
+                    "Store ID": {
+                      "curated_column": "store_id",
+                      "type": "integer",
+                      "format": "store number"
+                    },
+                    "Promo Units": {
+                      "curated_column": "promo_units",
+                      "type": "integer",
+                      "format": "units sold during the promo"
+                    },
+                    "Base Units": {
+                      "curated_column": "base_units",
+                      "type": "integer",
+                      "format": "baseline units before the promo"
+                    },
+                    "Unit Price": {
+                      "curated_column": "unit_price",
+                      "type": "decimal",
+                      "format": "US dollars"
+                    },
+                    "Unit Cost": {
+                      "curated_column": "unit_cost",
+                      "type": "decimal",
+                      "format": "US dollars"
+                    },
+                    "Promo Name": {
+                      "curated_column": "promo_name",
+                      "type": "string",
+                      "format": "promotion name"
+                    }
+                  },
+                  "registry_header_signature": "17803bc573b4325e",
+                  "allowed_date_formats": [
+                    "%Y-%m-%d",
+                    "%m/%d/%Y",
+                    "%d/%m/%Y",
+                    "%Y/%m/%d",
+                    "%b %d, %Y",
+                    "%d-%b-%Y",
+                    "%m-%d-%Y"
+                  ],
+                  "confidence_min": 0.8
+                }
+              },
+              {
+                "step": 2,
+                "tool": "read_file_profile",
+                "input": {},
+                "output": {
+                  "file": "vendor_promos_q4.csv",
+                  "rows": 432,
+                  "headers": [
+                    "Campaign",
+                    "Item SKU",
+                    "Store Number",
+                    "Start Date",
+                    "End Date",
+                    "Promo Qty",
+                    "Baseline Qty",
+                    "Retail Price",
+                    "Cost Per Unit"
+                  ],
+                  "header_signature": "2ba2266417bdd7a3",
+                  "sample_rows": [
+                    {
+                      "Campaign": "Autumn Harvest",
+                      "Item SKU": "AH-2005",
+                      "Store Number": "301",
+                      "Start Date": "10/26/2026",
+                      "End Date": "11/08/2026",
+                      "Promo Qty": "76",
+                      "Baseline Qty": "63",
+                      "Retail Price": "4.49",
+                      "Cost Per Unit": "2.80"
+                    },
+                    {
+                      "Campaign": "Autumn Harvest",
+                      "Item SKU": "AH-2002",
+                      "Store Number": "301",
+                      "Start Date": "10/26/2026",
+                      "End Date": "11/08/2026",
+                      "Promo Qty": "58",
+                      "Baseline Qty": "47",
+                      "Retail Price": "6.49",
+                      "Cost Per Unit": "4.00"
+                    },
+                    {
+                      "Campaign": "Blueberry Bash",
+                      "Item SKU": "BB-1006",
+                      "Store Number": "106",
+                      "Start Date": "10/05/2026",
+                      "End Date": "10/18/2026",
+                      "Promo Qty": "96",
+                      "Baseline Qty": "74",
+                      "Retail Price": "4.79",
+                      "Cost Per Unit": "3.00"
+                    },
+                    {
+                      "Campaign": "Autumn Harvest",
+                      "Item SKU": "AH-2002",
+                      "Store Number": "107",
+                      "Start Date": "10/26/2026",
+                      "End Date": "11/08/2026",
+                      "Promo Qty": "89",
+                      "Baseline Qty": "71",
+                      "Retail Price": "6.49",
+                      "Cost Per Unit": "4.00"
+                    },
+                    {
+                      "Campaign": "Blueberry Bash",
+                      "Item SKU": "BB-1006",
+                      "Store Number": "202",
+                      "Start Date": "10/05/2026",
+                      "End Date": "10/18/2026",
+                      "Promo Qty": "73",
+                      "Baseline Qty": "51",
+                      "Retail Price": "4.79",
+                      "Cost Per Unit": "3.00"
+                    }
+                  ],
+                  "inferred_columns": {
+                    "Campaign": {
+                      "type": "string",
+                      "distinct_values": 3
+                    },
+                    "Item SKU": {
+                      "type": "string",
+                      "distinct_values": 18
+                    },
+                    "Store Number": {
+                      "type": "integer",
+                      "min": 101,
+                      "max": 405
+                    },
+                    "Start Date": {
+                      "type": "date",
+                      "formats_that_parse_every_value": [
+                        "%m/%d/%Y"
+                      ]
+                    },
+                    "End Date": {
+                      "type": "date",
+                      "formats_that_parse_every_value": [
+                        "%m/%d/%Y"
+                      ]
+                    },
+                    "Promo Qty": {
+                      "type": "integer",
+                      "min": 43,
+                      "max": 490
+                    },
+                    "Baseline Qty": {
+                      "type": "integer",
+                      "min": 35,
+                      "max": 326
+                    },
+                    "Retail Price": {
+                      "type": "decimal",
+                      "min": 1.29,
+                      "max": 7.99
+                    },
+                    "Cost Per Unit": {
+                      "type": "decimal",
+                      "min": 1.15,
+                      "max": 5.6
+                    }
+                  }
+                }
+              },
+              {
+                "step": 3,
+                "tool": "propose_mapping",
+                "input": {
+                  "mapping": "{\"columns\": [\n{\"source\": \"Campaign\", \"target\": \"Promo Name\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Campaign holds the promotion name (e.g. Autumn Harvest, Blueberry Bash); 3 distinct values.\", \"confidence\": 0.9},\n{\"source\": \"Item SKU\", \"target\": \"SKU Code\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Values like AH-2005, BB-1006 match the SKU Code format BB-1001.\", \"confidence\": 0.95},\n{\"source\": \"Store Number\", \"target\": \"Store ID\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Integer store numbers (101-405) match the store number format.\", \"confidence\": 0.95},\n{\"source\": \"Start Date\", \"target\": \"Promo Start\", \"transform\": {\"type\": \"date\", \"format\": \"%m/%d/%Y\"}, \"reason\": \"Start of promo; all values parse as %m/%d/%Y, converted to YYYY-MM-DD.\", \"confidence\": 0.95},\n{\"source\": \"End Date\", \"target\": \"Promo End\", \"transform\": {\"type\": \"date\", \"format\": \"%m/%d/%Y\"}, \"reason\": \"End of promo; all values parse as %m/%d/%Y, converted to YYYY-MM-DD.\", \"confidence\": 0.95},\n{\"source\": \"Promo Qty\", \"target\": \"Promo Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Units sold during the promo, integer 43-490.\", \"confidence\": 0.95},\n{\"source\": \"Baseline Qty\", \"target\": \"Base Units\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Baseline units before the promo, integer 35-326.\", \"confidence\": 0.95},\n{\"source\": \"Retail Price\", \"target\": \"Unit Price\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Retail price in dollars (1.29-7.99); already in dollars, so no scaling.\", \"confidence\": 0.93},\n{\"source\": \"Cost Per Unit\", \"target\": \"Unit Cost\", \"transform\": {\"type\": \"none\"}, \"reason\": \"Cost per unit in dollars (1.15-5.60); already in dollars, so no scaling.\", \"confidence\": 0.93}\n],\n\"unresolved\": [],\n\"dropped\": []}"
+                },
+                "output": {
+                  "accepted": true,
+                  "problems": []
+                }
+              },
+              {
+                "step": 4,
+                "tool": "dry_run_mapping",
+                "input": {},
+                "output": {
+                  "rows_tried": 20,
+                  "first_rows": [
+                    {
+                      "Promo Start": "2026-10-26",
+                      "Promo End": "2026-11-08",
+                      "SKU Code": "AH-2005",
+                      "Store ID": "301",
+                      "Promo Units": "76",
+                      "Base Units": "63",
+                      "Unit Price": "4.49",
+                      "Unit Cost": "2.80",
+                      "Promo Name": "Autumn Harvest"
+                    },
+                    {
+                      "Promo Start": "2026-10-26",
+                      "Promo End": "2026-11-08",
+                      "SKU Code": "AH-2002",
+                      "Store ID": "301",
+                      "Promo Units": "58",
+                      "Base Units": "47",
+                      "Unit Price": "6.49",
+                      "Unit Cost": "4.00",
+                      "Promo Name": "Autumn Harvest"
+                    },
+                    {
+                      "Promo Start": "2026-10-05",
+                      "Promo End": "2026-10-18",
+                      "SKU Code": "BB-1006",
+                      "Store ID": "106",
+                      "Promo Units": "96",
+                      "Base Units": "74",
+                      "Unit Price": "4.79",
+                      "Unit Cost": "3.00",
+                      "Promo Name": "Blueberry Bash"
+                    }
+                  ],
+                  "conversion_errors": [],
+                  "empty_targets": []
+                }
+              },
+              {
+                "step": 5,
+                "tool": "run_checks",
+                "input": {},
+                "output": {
+                  "conversion_errors": 0,
+                  "gates": [
+                    {
+                      "gate": "types",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "nulls",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "duplicates",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "date_ranges",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "required_keys",
+                      "status": "pass",
+                      "failed": []
+                    },
+                    {
+                      "gate": "cross_file_reconciliation",
+                      "status": "pass",
+                      "failed": []
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "inputTokens": 12732,
+              "outputTokens": 1573,
+              "totalTokens": 14305
+            },
+            "source_key": "incoming/vendor_promos_q4.csv"
+          }
+        }
+      }
+    ]
+  }
+}

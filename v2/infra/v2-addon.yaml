@@ -67,8 +67,18 @@ Parameters:
       read. No spaces. Empty means only this stack's curated bucket.
     AllowedPattern: "^$|^arn:[A-Za-z0-9:/_,.+*=@-]+$"
 
+  IntakeAgentRuntimeArn:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional AgentCore runtime ARN of the intake agent. When set, a header
+      mismatch is sent to the agent for a proposed mapping. The file still goes
+      to quarantine until an owner approves.
+    AllowedPattern: "^$|^arn:aws:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/.+$"
+
 Conditions:
   HasExtraSources: !Not [!Equals [!Ref AllowedDataSourceArns, ""]]
+  HasIntakeAgent: !Not [!Equals [!Ref IntakeAgentRuntimeArn, ""]]
 
 Resources:
   RawBucket:
@@ -215,6 +225,15 @@ Resources:
                 Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub "arn:aws:s3:::agentic-workbook-v2-curated-${AWS::AccountId}-${AWS::Region}/*"
+              - !If
+                - HasIntakeAgent
+                - Sid: InvokeIntakeAgent
+                  Effect: Allow
+                  Action: bedrock-agentcore:InvokeAgentRuntime
+                  Resource:
+                    - !Ref IntakeAgentRuntimeArn
+                    - !Sub "${IntakeAgentRuntimeArn}/*"
+                - !Ref AWS::NoValue
               - Sid: WriteFunctionLogs
                 Effect: Allow
                 Action:
@@ -238,7 +257,7 @@ Resources:
       Runtime: python3.12
       Handler: handler.handler
       Role: !GetAtt IngestionRole.Arn
-      Timeout: 120
+      Timeout: 300
       MemorySize: 2048
       Code:
         S3Bucket: !Ref V1DemoBucketName
@@ -248,6 +267,7 @@ Resources:
           CURATED_BUCKET: !Ref CuratedBucket
           INCOMING_PREFIX: incoming/
           QUARANTINE_PREFIX: quarantine/
+          INTAKE_AGENT_RUNTIME_ARN: !Ref IntakeAgentRuntimeArn
       Tags:
         - Key: Project
           Value: AgenticWorkbook
