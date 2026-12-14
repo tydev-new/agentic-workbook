@@ -12,6 +12,7 @@ Synthetic messy source files, plus the curated tables the pipeline is expected t
 * `store_openings.xlsx`: multi-sheet Excel workbook of store openings, with mixed date formats.
 * `promo_calendar_q4.pdf`: promo calendar extracted from a PDF.
 * `vendor_promos_q4_drift.csv`: planted schema-drift CSV. The header hash fails because Promo Start and Unit Cost are missing, so ingestion halts for human review.
+* `vendor_promos_q4_renamed.csv`: fully fixable drift. Every header is renamed and dates use MM/DD/YYYY, with the same rows as the good vendor file.
 * `schema_registry.json`: expected vendor header hash.
 * `expected_curated/`: Parquet and CSV for `curated_promo_sales`, `curated_stores`, and `curated_promo_calendar`. Each table has 4 lineage columns: `source_file`, `ingest_run_id`, `approved_by`, and `ingested_at`.
 
@@ -22,6 +23,27 @@ Synthetic messy source files, plus the curated tables the pipeline is expected t
 * `FIN-1.0`: brand-new Finance policy with no prior version. It adds a 3.5% co-op vendor rebate and keeps margin columns on the Finance role only. The structured diff is `FIN-1.0_new_diff.json`.
 
 Each rulebook is stored as both Markdown and JSON.
+
+## Intake agent
+
+`intake_agent.py` handles a vendor file whose headers do not match the schema registry. Before it, a mismatch always went straight to quarantine. Now a Strands agent on Amazon Bedrock (same model setup as the V1 agent) tries to resolve it, inside hard limits.
+
+The agent has five tools: `read_file_profile` (headers, sample rows, inferred types and date formats), `get_expected_schema`, `propose_mapping` (renames plus date or cents conversions, each with a reason and a confidence), `dry_run_mapping` (a sample in memory), and `run_checks` (the six existing Layer 1 gates on the whole transformed file in memory). It is capped at 12 tool calls.
+
+Hard limits:
+
+* The agent cannot publish or write curated data. It only proposes.
+* Plain code decides the status, not the agent. `PROPOSED_FIX` needs every expected column mapped with confidence of at least 0.8, only allowed transforms, no conversion errors, and all six gates passing. Anything else is `NEEDS_HUMAN_REVIEW`, with the agent's notes attached. That catch all also covers the step cap and agent errors.
+* Only `approve()` publishes. It needs `approved_by`, re-runs the checks, publishes through the existing `ingest_bundle` path, and saves the mapping. The next file with the same header signature uses the saved mapping without calling the agent, and the checks still run.
+
+Real results (synthetic data, `python3 v2/run_intake_agent.py`, outputs in `web/public/data/v2/intake_agent_runs.json`):
+
+* `vendor_promos_q4_drift.csv`: the agent mapped Campaign_Begin_Dt to Promo Start, dropped Vendor_Tier_Code, and left Unit Cost unresolved because no column carries it. Status `NEEDS_HUMAN_REVIEW`.
+* `vendor_promos_q4_renamed.csv`: the agent mapped all 9 columns and converted the dates. All six gates passed, so the status was `PROPOSED_FIX`. After a demo approval it published 432, 24 and 3 rows, and a second upload was applied from the saved mapping.
+
+The agent also runs as an Amazon Bedrock AgentCore Runtime (`intake_runtime.py`, deployed with `infra/deploy_intake_agent.py`). When the add-on stack gets `IntakeAgentRuntimeArn`, the ingestion Lambda calls the agent on a header mismatch and puts its review in the quarantine report. The file stays in quarantine either way. In a test upload to S3, the drift file came back `NEEDS_HUMAN_REVIEW` and the renamed file came back `PROPOSED_FIX`, and nothing was published. Approval is still a local command (`python3 v2/intake_agent.py approve`). An approval screen and saved mappings in S3 are not built yet.
+
+Unit tests in `tests/test_intake_agent.py` cover the gate and the approve path with a mocked agent, so CI never calls Bedrock.
 
 ## demo_matrix.json
 

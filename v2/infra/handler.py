@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import urllib.parse
+import uuid
 from pathlib import Path
 
 import boto3
@@ -49,11 +50,18 @@ def process_object(bucket, key):
         headers, _rows = v2_core.read_vendor_csv(local)
         check = v2_core.check_vendor_headers(headers)
         if not check["match"]:
-            quarantine(bucket, key, {
+            report = {
                 "status": "NEEDS_HUMAN_REVIEW",
                 "halted_at": "header_hash_match",
                 "header_check": check,
-            })
+            }
+            review = ask_intake_agent(bucket, key)
+            if review is not None:
+                # The agent only proposes. The file stays in quarantine until an owner approves.
+                report["intake_agent"] = review
+                if review.get("status") == "PROPOSED_FIX":
+                    report["status"] = "PROPOSED_FIX"
+            quarantine(bucket, key, report)
             return
 
     names = list_basenames(bucket, prefix)
@@ -78,6 +86,26 @@ def process_object(bucket, key):
 
     publish(result["curated"])
     print("published", status)
+
+
+def ask_intake_agent(bucket, key):
+    """Invoke the intake agent runtime on AgentCore when INTAKE_AGENT_RUNTIME_ARN is set."""
+    arn = os.environ.get("INTAKE_AGENT_RUNTIME_ARN", "")
+    if not arn:
+        return None
+    try:
+        client = boto3.client("bedrock-agentcore")
+        resp = client.invoke_agent_runtime(
+            agentRuntimeArn=arn,
+            runtimeSessionId="aw-intake-" + uuid.uuid4().hex,
+            payload=json.dumps({"bucket": bucket, "key": key}).encode("utf-8"),
+            contentType="application/json",
+            accept="application/json",
+        )
+        return json.loads(resp["response"].read().decode("utf-8"))
+    except Exception as exc:
+        print("intake agent failed", type(exc).__name__)
+        return {"status": "NEEDS_HUMAN_REVIEW", "reasons": ["intake agent call failed: " + str(exc)[:300]]}
 
 
 def list_basenames(bucket, prefix):
