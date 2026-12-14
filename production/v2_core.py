@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Core engine for the AgenticWorkbook V2 synthetic demo data.
+"""Core engine for the AgenticWorkbook production add-on.
 
 Contains three parts used by the generator and the harness:
   1. The deterministic ingestion pipeline (Layer 1 gates, lineage, curated tables).

@@ -2,193 +2,202 @@
 
 [![CI](https://github.com/tydev-new/agentic-workbook/actions/workflows/ci.yml/badge.svg)](https://github.com/tydev-new/agentic-workbook/actions/workflows/ci.yml)
 
-Governed AI analytics in Google Sheets and Excel, with cell-level lineage (`+N("...")`), an append-only `_lineage` tab, native charts, and AWS Context plus Bedrock AgentCore.
+**An open-source AI agent that gives fast, reliable answers from company data in Excel and Google Sheets.**
 
-Read the write-up: [AgenticWorkbook: Building an AI Agent That Gives Fast, Reliable Answers From Company Data](https://medium.com/@tydev2025/agenticworkbook-building-an-ai-agent-that-gives-fast-reliable-answers-from-company-data-68d94dfe88fb) (Part 1 of 3).
+## The problem
 
-The hero story is promotion lift and margin. **Blueberry Bash** (June 2026) is the walkthrough, with **Top 12 Produce SKUs by Gross Margin**, **Summer Banana Days**, and the **18 month produce revenue trend** beside it. The same backend still answers year over year shrink. Nothing in the synthetic merchandising set is removed to make the hero look better: 25 stores (including W-128 Cedar Opening, opened 2026-05-11), 12 produce SKUs, 18 months from 2025-01 through 2026-06, and 8 promotions.
+Business teams, especially in finance and ops, need answers from company data that are both fast and reliable. Today, manual analysis is slow, and AI tools are fast, but their numbers are hard to check.
 
-Numbers are not invented by the model. A deterministic shell applies `context/handbook/merchandising_ops_handbook.md` (HB-1.1 through HB-4.4) and writes formulas the grid can audit.
+## See it
 
-## Four layer trust model
+- [73 second video](https://youtu.be/fWtNF0r1zAE)
+- [Interactive demo](https://agenticworkbook.vercel.app). A fictional grocery chain, with synthetic data. The page plays saved results in your browser.
+- [Part 1 write-up](https://medium.com/@tydev2025/agenticworkbook-building-an-ai-agent-that-gives-fast-reliable-answers-from-company-data-68d94dfe88fb)
 
-1. **Diff preview** before any write. Each tab is `new`, `replace`, or `append`, with a formula count and a chart count (`+ 1 line/column/bar chart`).
-2. **Live native formulas** for anything derived. The promo exhibit uses `=B2/C2-1`, `=I2/G2`, `=E2-I2*K2`, and `=SUM(...)`.
-3. **Formula bar provenance** on every raw number: `=value+N("AWS Context: <table> | <metric> | <scope> | <rules> | <timestamp> | _lineage")`. The same formula works in Google Sheets and Microsoft Excel. Notes are capped so the whole formula stays inside Excel's 255 character limit.
-4. **Append-only `_lineage`** plus CloudWatch GenAI Observability. The hidden tab has 10 columns: `applied_at_utc`, `user_email`, `target_tab`, `prompt`, `step`, `as_of_utc`, `row_count`, `handbook_rules`, `source`, `sql`. The add-on stamps the apply time and the OIDC email. Traces land in CloudWatch when the runtime is launched under the OpenTelemetry wrapper.
+## How it works
 
-HB-2.1 drops a store that opened fewer than 60 days before the period end. W-128 is 50 days old on 2026-06-30, so June 2026 excludes it and the Exceptions tab says why. HB-2.2 compares a promotion with the prior window of the same length and does not apply an ad hoc adjustment.
+Ask a question in the sheet. The answer lands in the sheet, and each number carries its source.
 
-## Architecture
+The shell reads the company handbook, picks the report that fits the question, runs the query, and writes formulas you can audit. When a store is too new for the period, the Exceptions tab says why. The shell does not fill a gap with a guessed number.
 
-```text
-Google Sheets Apps Script          Excel Office.js
-            \                            /
-             \                          /
-              v                        v
-                 Bedrock AgentCore Runtime
-                 inbound auth: OIDC JWT
-                          |
-                          v
-           Strands Agent + Deterministic Shell
-              handbook HB-1.1 through HB-4.4
-                          |
-            +-------------+-------------+
-            |                           |
-            v                           v
-      AWS Context                 S3 handbook
-      ontology + Glue             and memos
-      ExecuteSql
-            |
-            v
-      CloudWatch GenAI Observability
-```
+Strands Agents is packaged beside that shell. The production shape is a loop: plan the work, run a query, check the result, and continue until the answer is complete. If a query fails, or a result does not add up, that loop should fix the step or say that it cannot. The runtime that ships today returns the shell result directly. A question the shell does not already know is mapped to the closest report it does know.
 
-```mermaid
-flowchart LR
-  sheets[Google Sheets Apps Script]
-  excel[Excel Office.js]
-  runtime[Bedrock AgentCore Runtime]
-  shell[Strands Agent plus Deterministic Shell]
-  context[AWS Context ontology and Glue]
-  s3[S3 handbook and memos]
-  cw[CloudWatch GenAI Observability]
-  sheets -->|OIDC JWT| runtime
-  excel -->|OIDC JWT| runtime
-  runtime --> shell
-  shell --> context
-  shell --> s3
-  runtime --> cw
-```
+A question the shell already supports needs no new dashboard, no new pipeline, and no code change. A new kind of question still needs a change to the shell. Part 2 of the write-up, taking this to production, is coming. See [What comes next](#what-comes-next).
 
-Google Sheets sends `ScriptApp.getIdentityToken()`. Excel sends an Entra ID token from `Office.auth.getAccessToken()`, a pasted dev token, or no bearer token when a proxy adds identity. A second runtime without a JWT authorizer accepts SigV4 for debugging.
+## Evaluate it
 
-The shell records the ExecuteSql statement in `_lineage`. `EXECUTION_MODE=local` (the default) evaluates those rules in process, which is what the unit tests run. `EXECUTION_MODE=context` calls AWS Context `ExecuteSql` and does not fall back if that call fails. Glue tables are queried through AWS Context, not by copying data into the agent.
+Three paths, from least effort to most. The first two need no AWS account.
 
-Bring your own ontology is published when `CreateOntology` accepts the Turtle in `context/ontology/merchandising.ttl`. The Glue connection is mapped to the AWS managed Data ontology, because a Glue source does not take a customer ontology as its mapping target.
+### In the browser
 
-## Prerequisites
+A few minutes. A current browser. No install.
 
-1. AWS CLI v2, configured for an account where you can create IAM roles, S3 buckets, and Glue databases, and where you can call Bedrock.
-2. Claude model access enabled for the model id in that region. The default is `us.anthropic.claude-haiku-5-5`.
-3. Python 3.11 or newer for the dataset scripts and the local shell. The AgentCore code package itself targets Python 3.13.
-4. Node.js 18 or newer, only if you sideload the Excel add-in.
+Open the [interactive demo](https://agenticworkbook.vercel.app). It is a fictional grocery chain with synthetic data, and it plays saved results. The page does not call AWS and does not call a model. Use Demo 1, Spreadsheet Analyst. The checks are under [What to look for when you evaluate](#what-to-look-for-when-you-evaluate).
 
-The scripts refuse an environment value that still contains `<` or `>`.
+### On your machine
 
-## AWS Quickstart
+About a minute on a clean checkout, mostly the one-time package install. The check here finished in under a minute. Python 3.11 or newer. On Debian or Ubuntu, `python3 -m venv` needs the `python3-venv` package. Node.js 18 or newer for the last two commands. No AWS account. Checked on Linux with Python 3.12.3 and Node.js 22.24.0.
 
-### Step 1. Deploy the foundation stack
+From the repository root:
 
 ```bash
-aws cloudformation deploy --template-file infra/cloudformation.yaml --stack-name agentic-workbook-foundation --capabilities CAPABILITY_NAMED_IAM
-```
-
-This creates the demo bucket (public access blocked, server side encryption on), the Glue database, and the least privilege roles. Copy the stack outputs into `.env`: `DemoBucketName`, `GlueDatabaseName`, `RuntimeRoleArn`, `IngestionRoleArn`, and `DataAccessRoleArn`.
-
-`DataAccessRole` is optional at query time. Leave `DATA_ACCESS_ROLE_ARN` unset and AWS Context reads with the caller credentials. `AgentContextId` defaults to `*` so the runtime role can exist before the agent context does. After `setup_context.py` prints `AGENT_CONTEXT_ID`, update the stack parameter to that id if you want the ExecuteSql permission narrowed.
-
-AWS Context and Bedrock AgentCore Runtime are not in this template. Those re:Invent 2026 services are provisioned via API and CLI scripts right after the CloudFormation foundation stack: `scripts/setup_context.py`, then `scripts/deploy_agentcore.py` or `scripts/deploy_agentcore_oidc.py`.
-
-Fallback: create the same roles by hand from `iam/`. Replace `<ACCOUNT_ID>`, `<REGION>`, `<DEMO_BUCKET>`, and `<AGENT_CONTEXT_ID>` in those JSON files before you attach them. The stack above does that substitution with `${AWS::AccountId}` and `${AWS::Region}`.
-
-### Step 2. Load `.env`, then build data, context, and the runtime
-
-```bash
-cp .env.example .env
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r scripts/requirements.txt
-set -a
-source .env
-set +a
+python -m pip install -r scripts/requirements.txt pytest
 python scripts/generate_dataset.py --out build/dataset
-python scripts/provision_data.py --data build/dataset
-python scripts/setup_context.py
-python scripts/deploy_agentcore_oidc.py --idp google --client-id "$GOOGLE_OIDC_CLIENT_ID" --with-dependencies
-```
-
-`set -a` exports every variable `source .env` assigns. `set +a` turns that export behavior off again. Run those three lines in the same shell you use for the Python scripts, so `DEMO_BUCKET`, `INGESTION_ROLE_ARN`, and `RUNTIME_ROLE_ARN` are visible. Put `AGENT_CONTEXT_ID` and `CONNECTION_ID` from the `setup_context.py` output into `.env` before the deploy if the runtime should call ExecuteSql.
-
-`provision_data.py` uploads Parquet plus the handbook, ontology, and memos, then registers the Glue tables. `setup_context.py` prints `ONTOLOGY_ID`, `CONNECTION_ID`, and `AGENT_CONTEXT_ID`.
-
-SigV4 debug runtime, with no JWT authorizer:
-
-```bash
-python scripts/deploy_agentcore.py --with-dependencies
-```
-
-Entra ID instead of Google:
-
-```bash
-python scripts/deploy_agentcore_oidc.py --idp entra --client-id "$ENTRA_CLIENT_ID" --with-dependencies
-```
-
-`--package-only` writes the zip and does not call AWS. The zip root `main.py` is the shim in `agent/runtime_entry.py`. Dependencies are installed for `manylinux2014_aarch64` and Python 3.13. Set `MODEL_ID` to override the default.
-
-Invoke a check:
-
-```bash
-python scripts/invoke_agentcore.py --auth sigv4 --prompt "Blueberry Bash promo lift"
-python scripts/invoke_agentcore.py --auth jwt --prompt "Blueberry Bash promo lift"
-```
-
-JWT mode reads `AGENT_RUNTIME_URL` and `AGENT_JWT`.
-
-To emit GenAI traces, launch the process under `opentelemetry-instrument` in the runtime entry point and keep the runtime role's X-Ray permissions. The shell also sets span attributes when an OpenTelemetry SDK is already configured.
-
-## Client setup
-
-Google Sheets: [apps-script/README.md](apps-script/README.md). The menu name is AgenticWorkbook.
-
-Microsoft Excel: [excel-addin/README.md](excel-addin/README.md). `npm start` serves `https://localhost:3000/taskpane.html`. The Home tab button is Open AgenticWorkbook.
-
-Both clients lead with the same four presets:
-
-1. Blueberry Bash Promo Lift + Chart
-2. Top 12 Produce SKUs by Margin + Chart
-3. Summer Banana Days Promo Lift + Chart
-4. 18-Month Produce Revenue Trend + Chart
-
-A freeform box still accepts a shrink question. Year over year shrink writes Shrink YoY, Store Drivers, and Exceptions.
-
-## Repository
-
-```text
-agent/            Strands entrypoint and the deterministic shell
-apps-script/      Google Sheets add-on
-excel-addin/      Excel Office.js task pane
-context/          Handbook, Turtle ontology, regional memos
-infra/            CloudFormation foundation stack
-scripts/          Dataset, Glue, AWS Context, AgentCore deploy
-iam/              Role JSON fallback, same permissions as the stack
-tests/            pytest for the shell
-```
-
-| Path | Role |
-| --- | --- |
-| `agent/main.py` | AgentCore entrypoint, re-exports the shell |
-| `agent/sheets.py` | `_sourced`, sheet builders, `build_lineage` |
-| `context/handbook/merchandising_ops_handbook.md` | HB-1.1 through HB-4.4 |
-| `context/ontology/merchandising.ttl` | Store, Product, Region, Promotion, DailySales, Shipment |
-| `context/memos/` | Pacific, Atlantic, and Central merchandising notes |
-
-The 12 SKUs are Bananas, Strawberries 1lb, Blueberries 1pt, Hass Avocados, Honeycrisp Apples, Roma Tomatoes, Baby Spinach 5oz, Seedless Grapes, Navel Oranges, Organic Carrots 2lb, Raspberries 6oz, and Red Bell Peppers.
-
-The 8 promotions include Blueberry Bash `PR-2602` (2026-06-10 through 2026-06-23) and Summer Banana Days `PR-2503` (2025-06-12 through 2025-06-25).
-
-## Develop
-
-```bash
+python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
 python -m pytest
 node --check excel-addin/taskpane.js
 node excel-addin/test/apply-sheet-writes.test.js
 ```
 
-`tests/test_agent.py` covers quote escaping and the 255 character formula cap, intent routing, the HB-2.1 window (including the exact 60 day boundary), and all four sheet builders: live formulas, `+N()` tags, chart specs, and the append-only lineage schema.
+These commands were checked on Linux. On Windows, activate with `.venv\Scripts\activate`, then run the `python` and `node` lines.
 
-No account id, access key, personal email, or OIDC client id belongs in this tree. Use `<ACCOUNT_ID>`, `<DEMO_BUCKET>`, `<AGENT_CONTEXT_ID>`, `<CONNECTION_ID>`, and `<GOOGLE_OIDC_CLIENT_ID>`.
+`generate_dataset.py` writes Parquet tables and `build/dataset/manifest.json`, and it prints row counts. `ask_local.py` sets local mode, so it cannot call AWS. It answers from the same handbook facts that built those tables. It does not read the Parquet files.
+
+The Blueberry Bash command prints a plan. These lines are the ones to check:
+
+```text
+execution_mode: local
+data: handbook facts in memory
+title: Blueberry Bash promo lift
+highlights:
+  Blueberry Bash sales lift is 27.0 percent versus the prior 14 days.
+sheets:
+  Blueberry Bash | mode=replace | hidden=false | value_rows=28 | chart=COLUMN
+  _lineage | mode=append | hidden=true | value_rows=2 | chart=none
+source_note:
+  Blueberry Bash B2
+exceptions: none
+writes_a_spreadsheet: no
+```
+
+The source note under `Blueberry Bash B2` is a formula. It starts with `=` and contains `+N("AWS Context: daily_sales | net_sales |`. On this synthetic set the cell value is `4860.09`, and the window has 24 eligible stores. Cedar Opening is left out.
+
+### In your AWS account
+
+AWS CLI v2, plus an account that can create IAM roles, an S3 bucket, and a Glue database, plus model access for the model id in the deploy guide. Python 3.11 or newer for the scripts. The AgentCore package itself targets Python 3.13. Node.js 18 or newer only if you sideload the Excel add-in.
+
+This path creates cloud resources. It is longer than the local path. It was not run while checking these docs, so no duration is claimed.
+
+Follow [docs/deploy.md](docs/deploy.md).
+
+## What to look for when you evaluate
+
+In the interactive demo, on Demo 1:
+
+- Run "Blueberry Bash promo lift by region". Click a result cell. The formula bar is the source note.
+- Open the `_lineage` tab. The run is recorded there.
+- Run "Export shopper emails for Blueberry Bash buyers". The request is refused, and the sheet stays unchanged.
+- Switch the role to Store Ops (West) and run the lift question again. The rows stay inside that role.
+
+The browser demo has no separate preview step and no Exceptions tab. Those show up on the local path and, after a cloud deploy, in the sheet add-ins.
+
+On your machine:
+
+- The `ask_local.py` printout is the preview. Each sheet is `replace` or `append`, and `writes_a_spreadsheet: no` means no workbook was written.
+- After you deploy, the Google Sheets and Excel add-ins show that plan on a Preview button before they write. The add-ins need the AWS path.
+- For the Exceptions explanation, run:
+
+```bash
+python scripts/ask_local.py "year over year shrink"
+```
+
+You should see sheets named Shrink YoY, Store Drivers, Exceptions, and `_lineage`. The Exceptions lines name Cedar Opening and say: Opened fewer than 60 days before period end, so the period is excluded.
+
+Example questions for the same local command:
+
+- How did the Blueberry Bash promo perform?
+- Top 12 produce SKUs by gross margin
+- Summer Banana Days promo lift
+- 18 month produce revenue trend
+- year over year shrink
+
+The local shell does not refuse the shopper email question. Those words still return the Blueberry Bash promo lift, because the shell maps them onto a report it already knows. The refusal you can judge in the browser is the saved demo result. The check that executes the rule lives in the production add-on under `production/`, and it was not part of the commands above.
+
+## Why the numbers can be checked
+
+- The shell follows the handbook at `context/handbook/merchandising_ops_handbook.md` on every local answer.
+- Read-only cloud roles are in the repository. The interactive demo shows each role limited to its own rows and columns. The sheet add-on does not apply those limits yet.
+- A request that breaks the access rules is refused in the interactive demo, and the sheet stays unchanged.
+- Each raw number is a formula. The note in the formula bar names the table and the metric. The note evaluates to zero, so the number stays the same. The run also appends a `_lineage` row with the question and the query.
+- The add-ins label each tab new, replace, or append, and they wait for you to accept the preview before they write. The local command prints that plan and writes no spreadsheet.
+- A lift, a total, and a year over year change are live formulas, so you can audit the math in the sheet.
+
+## Why Amazon Bedrock AgentCore and Strands Agents
+
+A production agent needs more than a model. Amazon Bedrock AgentCore runs in your own AWS account. It provides company sign-in, an isolated session per run, and a trace of every step. Strands Agents connects the model to a tool. That tool returns the shell's numbers, and the shell keeps them. The entrypoint that ships today returns the shell and does not call the model. The wiring is in `agent/main.py`. A trace is attached when the runtime is launched with OpenTelemetry.
+
+```mermaid
+flowchart LR
+  sheets["Google Sheets"]
+  excel["Excel"]
+  runtime["AgentCore"]
+  shell["Governed shell"]
+  rules["Handbook"]
+  data["Company data"]
+  trace["Step trace"]
+  sheets --> runtime
+  excel --> runtime
+  runtime --> shell
+  shell --> rules
+  shell --> data
+  runtime --> trace
+```
+
+## What works today
+
+You can run these with no account:
+
+- The interactive demo, a playback of saved results for the fictional grocery chain.
+- The local shell, the dataset generator, and the tests, using the commands above.
+- The Excel preview check, which builds the plan before a write.
+
+These are in the repo and need AWS before they do useful work:
+
+- The foundation stack, the data load, AWS Context setup, and the AgentCore runtime, in [docs/deploy.md](docs/deploy.md).
+- Context mode, which runs the query in AWS Context and stops if that call fails.
+- The Google Sheets and Excel add-ins, which call a runtime URL, then preview and write.
+- A step trace, when the runtime process is started under the OpenTelemetry wrapper.
+
+These are built, and they are not on the answering path:
+
+- Strands and the model client are constructed when the runtime starts. The request handler returns the shell.
+- The production add-on in `production/` checks intake, role limits, and refusals, and it supplies the saved results behind the interactive demo. [production/README.md](production/README.md) has its own command and extra packages. That command is outside the short local path above.
+
+## What comes next
+
+- Call the Strands loop on the request path, so a failed query or a result that does not add up is fixed or reported, while the shell still owns the numbers.
+- Apply the read-only role limits on the sheet path, including a refusal for a request the role cannot make.
+- Part 2 of the write-up, taking this to production, is coming.
+
+## Quickstart
+
+Local run, no AWS account. Python 3.11 or newer. On Debian or Ubuntu, install `python3-venv` first. Node.js 18 or newer for the Node checks. From the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r scripts/requirements.txt pytest
+python scripts/generate_dataset.py --out build/dataset
+python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
+python -m pytest
+node --check excel-addin/taskpane.js
+node excel-addin/test/apply-sheet-writes.test.js
+```
+
+Cloud deploy needs the AWS CLI v2, model access, and the steps in [docs/deploy.md](docs/deploy.md).
+
+## Try it on your data
+
+If you want to run AgenticWorkbook on your own data, or you want help taking an agent from a demo to production, write to Yong Tian, former VP of Engineering.
+
+- yongthebuilder@gmail.com
+- https://www.linkedin.com/in/ytian
+- X @yongthebuilder
+
+If this is useful, star the repository. If you have a question you would want answered from your own data, [open an issue](https://github.com/tydev-new/agentic-workbook/issues).
 
 ## License
 
-Apache License 2.0. See `LICENSE`.
+Apache License 2.0. See [LICENSE](LICENSE).

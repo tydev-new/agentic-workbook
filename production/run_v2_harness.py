@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AgenticWorkbook V2 harness: Layer 1 ingestion checks, Layer 2 agent evals, matrix replay.
+"""AgenticWorkbook production add-on harness: Layer 1 ingestion checks, Layer 2 agent evals, matrix replay.
 
-Run: python3 run_v2_harness.py
+Run from the repository root: python3 production/run_v2_harness.py
 Writes harness_report.json next to this file. Exit code 0 only when everything passes.
 """
 from __future__ import annotations
@@ -27,8 +27,8 @@ try:
     import pyarrow  # noqa: F401
 except ImportError:
     venv_python = HERE.parent / "venv" / "bin" / "python"
-    if venv_python.exists() and os.environ.get("V2_HARNESS_REEXEC") != "1":
-        env = dict(os.environ, V2_HARNESS_REEXEC="1")
+    if venv_python.exists() and os.environ.get("HARNESS_REEXEC") != "1":
+        env = dict(os.environ, HARNESS_REEXEC="1")
         sys.exit(subprocess.call([str(venv_python), str(Path(__file__).resolve())]+sys.argv[1:], env=env))
     print("Missing python packages: pandas, pyarrow, duckdb, openpyxl, reportlab. Install them in a virtualenv.")
     sys.exit(2)
@@ -352,7 +352,7 @@ def hygiene():
 
 
 def main():
-    report = {"harness": "AgenticWorkbook V2 Step 2", "reference_date": core.REFERENCE_DATE_STR}
+    report = {"harness": "AgenticWorkbook production add-on", "reference_date": core.REFERENCE_DATE_STR}
     ok_all = True
 
     ck, info = layer1_clean()

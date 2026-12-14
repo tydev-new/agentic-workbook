@@ -1,32 +1,32 @@
-# V2 add-on for the foundation stack in infra/cloudformation.yaml.
+# Production add-on for the foundation stack in infra/cloudformation.yaml.
 # That template has Outputs and no Export names, so values arrive as Parameters.
-# See v2/infra/README.md for the ImportValue option after exports are added.
+# See production/infra/README.md for the ImportValue option after exports are added.
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  AgenticWorkbook V2 add-on. Raw and curated buckets, an ingestion Lambda,
-  Glue tables in the V1 database, and one read only team role.
+  AgenticWorkbook production add-on. Raw and curated buckets, an ingestion Lambda,
+  Glue tables in the foundation database, and one read only team role.
 
 Parameters:
   GlueDatabaseName:
     Type: String
     Default: merchandising
-    Description: Glue database from the V1 foundation stack.
+    Description: Glue database from the foundation stack.
     AllowedPattern: "^[a-z0-9_]{1,255}$"
   V1StackName:
     Type: String
     Default: foundation
-    Description: Name of the deployed V1 foundation stack. Stored as a tag.
+    Description: Name of the deployed foundation stack. Stored as a tag.
     AllowedPattern: "^[A-Za-z][A-Za-z0-9-]{0,127}$"
   V1DemoBucketName:
     Type: String
     Description: >-
-      V1 demo bucket, or any private bucket that already holds the ingestion zip.
+      Foundation demo bucket, or any private bucket that already holds the ingestion zip.
       No default.
     AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
     ConstraintDescription: DNS compliant bucket name.
   LambdaCodeKey:
     Type: String
-    Default: v2/ingestion.zip
+    Default: production/ingestion.zip
     Description: S3 key of the zip built from handler.py and v2_core.py.
     AllowedPattern: "^[A-Za-z0-9!_.*'()/=+-]{1,1024}$"
   RawRetentionDays:
@@ -290,7 +290,7 @@ Resources:
       DatabaseName: !Ref GlueDatabaseName
       TableInput:
         Name: curated_promo_sales
-        Description: Curated promo sales written by the V2 ingestion Lambda.
+        Description: Curated promo sales written by the production ingestion Lambda.
         TableType: EXTERNAL_TABLE
         Parameters:
           classification: parquet
@@ -335,7 +335,7 @@ Resources:
       DatabaseName: !Ref GlueDatabaseName
       TableInput:
         Name: curated_stores
-        Description: Curated stores written by the V2 ingestion Lambda.
+        Description: Curated stores written by the production ingestion Lambda.
         TableType: EXTERNAL_TABLE
         Parameters:
           classification: parquet
@@ -378,7 +378,7 @@ Resources:
       DatabaseName: !Ref GlueDatabaseName
       TableInput:
         Name: curated_promo_calendar
-        Description: Curated promo calendar written by the V2 ingestion Lambda.
+        Description: Curated promo calendar written by the production ingestion Lambda.
         TableType: EXTERNAL_TABLE
         Parameters:
           classification: parquet

@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-V2 = Path(__file__).resolve().parents[1] / "v2"
+V2 = Path(__file__).resolve().parents[1] / "production"
 sys.path.insert(0, str(V2))
 
 import intake_agent as ia  # noqa: E402

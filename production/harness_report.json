@@ -1,5 +1,5 @@
 {
-  "harness": "AgenticWorkbook V2 Step 2",
+  "harness": "AgenticWorkbook production add-on",
   "reference_date": "2026-12-13",
   "layer1_clean": {
     "status": "PUBLISHED",
@@ -505,7 +505,7 @@
     ]
   },
   "hygiene_dash_rules": {
-    "files_scanned": 22,
+    "files_scanned": 30,
     "files_with_dash_violations": [],
     "ok": true
   },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate every AgenticWorkbook V2 synthetic artifact under this directory.
+"""Generate the AgenticWorkbook production add-on synthetic artifacts under this directory.
 
 Run: python3 generate_v2_data.py
 The output is fully deterministic (fixed seed, fixed timestamps).
