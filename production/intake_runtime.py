@@ -2,7 +2,9 @@
 
 Payload: {"bucket": "...", "key": "incoming/vendor_promos_q4.csv"}. The runtime reads the file and the
 store and calendar files next to it, runs the intake agent and the plain code gate, and returns the
-review. It has read only access to the raw bucket and cannot publish.
+review. It has read only access to the raw bucket and cannot publish. auto_publish is off here so a
+confident fix stays PROPOSED_FIX in this response. The ingestion Lambda publishes that fix with the
+curated write it already has, unless INTAKE_REQUIRE_APPROVAL is set on the Lambda.
 """
 from __future__ import annotations
 
@@ -34,7 +36,8 @@ def invoke(payload, context=None):
     bundle.mkdir()
     for other in (core.STORES_FILE, core.CALENDAR_FILE):
         s3.download_file(bucket, prefix + other, str(bundle / other))
-    review = ia.run_intake(local, bundle_dir=bundle, mappings_path=work / "approved_mappings.json")
+    review = ia.run_intake(local, bundle_dir=bundle, mappings_path=work / "approved_mappings.json",
+                           auto_publish=False)
     review.pop("file_path", None)
     review["source_key"] = key
     return review

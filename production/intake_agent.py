@@ -4,13 +4,15 @@
 The agent can only read and propose. Plain code in this module decides the status:
 
 * PROPOSED_FIX: every expected column is mapped with enough confidence and all six
-  Layer 1 gates pass on the transformed file. It waits for an owner to approve.
+  Layer 1 gates pass on the transformed file. Plain code then publishes it, unless
+  INTAKE_REQUIRE_APPROVAL is on (or require_approval is passed). The published status
+  is AUTO_PUBLISHED.
 * NEEDS_HUMAN_REVIEW: anything else. This is the catch all, including an agent that
-  hits its step cap, leaves a column unresolved, or fails a check.
+  hits its step cap, leaves a column unresolved, or fails a check. It waits for a person.
 
-approve() is the only path that publishes. It re-runs the checks, calls the existing
-v2_core.ingest_bundle path with approved_by set, and saves the mapping so the same
-vendor header signature is applied automatically next time (checks still re-run).
+approve() is the only manual publish path. Auto publish uses that same path: re-run the
+checks, call v2_core.ingest_bundle with approved_by set, and save the mapping so the
+same vendor header signature is applied next time (checks still re-run).
 """
 from __future__ import annotations
 
@@ -34,6 +36,9 @@ CONFIDENCE_MIN = 0.8
 MAX_TOOL_CALLS = 12
 SAMPLE_ROWS = 5
 DRY_RUN_ROWS = 20
+AUTO_APPROVER = "system:intake_agent_auto"
+AUTO_REASON = "all columns >= " + str(CONFIDENCE_MIN) + " confidence, all six checks passed"
+_APPROVAL_ON = {"1", "true", "yes", "on"}
 
 EXPECTED_HEADERS = list(core.SALES_HEADER_MAP.keys())
 CANDIDATE_DATE_FORMATS = ["%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%Y/%m/%d", "%b %d, %Y", "%d-%b-%Y", "%m-%d-%Y"]
@@ -56,6 +61,23 @@ EXPECTED_SCHEMA = {
 
 def now_utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def approval_required(explicit=None):
+    """True when a new layout must wait for a person. Default is off.
+
+    An explicit True or False wins. Otherwise INTAKE_REQUIRE_APPROVAL is read.
+    The values 1, true, yes, and on turn the wait on. A saved mapping still loads.
+    """
+    if isinstance(explicit, bool):
+        return explicit
+    if explicit is not None:
+        return str(explicit).strip().lower() in _APPROVAL_ON
+    return str(os.environ.get("INTAKE_REQUIRE_APPROVAL", "")).strip().lower() in _APPROVAL_ON
+
+
+def auto_approved_by():
+    return AUTO_APPROVER + " (" + AUTO_REASON + ")"
 
 
 # ---------------------------------------------------------------------------
@@ -272,12 +294,14 @@ def _publish(proposal, file_path, approved_by, bundle_dir, curated_out):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def approve(review, approved_by, bundle_dir=ING, curated_out=None, mappings_path=MAPPINGS_PATH):
-    """Owner approval. Re-runs the gate, publishes through ingest_bundle, saves the mapping."""
+def publish_review(review, approved_by, bundle_dir=ING, curated_out=None, mappings_path=MAPPINGS_PATH,
+                   include_curated=False):
+    """Re-run the gate, publish through ingest_bundle, and save the mapping.
+
+    approve() and the automatic path both use this. The agent never calls it.
+    """
     if not str(approved_by or "").strip():
         raise ValueError("approved_by is required")
-    if review.get("status") != "PROPOSED_FIX":
-        raise ValueError("only a PROPOSED_FIX can be approved; got " + str(review.get("status")))
     file_path = review["file_path"]
     recheck = evaluate_proposal(review["proposal"], file_path, bundle_dir)
     if recheck["status"] != "PROPOSED_FIX":
@@ -287,9 +311,45 @@ def approve(review, approved_by, bundle_dir=ING, curated_out=None, mappings_path
         return {"status": "NEEDS_HUMAN_REVIEW", "reasons": ["ingest_bundle returned " + result["status"]],
                 "published": False}
     save_mapping(recheck["header_signature"], review["proposal"], approved_by, mappings_path)
-    return {"status": "PUBLISHED", "published": True, "approved_by": approved_by,
-            "rows": {k: int(len(v)) for k, v in result["curated"].items()},
-            "ingest_run_ids": result["report"]["ingest_run_ids"]}
+    out = {"status": "PUBLISHED", "published": True, "approved_by": approved_by,
+           "rows": {k: int(len(v)) for k, v in result["curated"].items()},
+           "ingest_run_ids": result["report"]["ingest_run_ids"]}
+    if include_curated:
+        out["curated"] = result["curated"]
+    return out
+
+
+def approve(review, approved_by, bundle_dir=ING, curated_out=None, mappings_path=MAPPINGS_PATH):
+    """Owner approval. The only manual publish path. Re-runs the checks, then publish_review."""
+    if not str(approved_by or "").strip():
+        raise ValueError("approved_by is required")
+    if review.get("status") != "PROPOSED_FIX":
+        raise ValueError("only a PROPOSED_FIX can be approved; got " + str(review.get("status")))
+    return publish_review(review, approved_by, bundle_dir, curated_out, mappings_path)
+
+
+def _audit(action, published, approved_by="", reason=""):
+    return {"at": now_utc(), "action": action, "approved_by": approved_by, "reason": reason,
+            "published": published}
+
+
+def _auto_publish(review, bundle_dir, curated_out, mappings_path):
+    """Publish a PROPOSED_FIX without a person. Records the decision on the review."""
+    approved_by = auto_approved_by()
+    done = publish_review(review, approved_by, bundle_dir=bundle_dir, curated_out=curated_out,
+                          mappings_path=mappings_path)
+    review["audit"] = _audit("auto_publish", bool(done.get("published")), approved_by, AUTO_REASON)
+    if done.get("published"):
+        review["status"] = "AUTO_PUBLISHED"
+        review["approved_by"] = approved_by
+        review["published"] = True
+        review["rows"] = done["rows"]
+        review["ingest_run_ids"] = done["ingest_run_ids"]
+    else:
+        review["status"] = done.get("status", "NEEDS_HUMAN_REVIEW")
+        review["published"] = False
+        review["reasons"] = list(review.get("reasons") or []) + list(done.get("reasons") or [])
+    return review
 
 
 def auto_apply(file_path, bundle_dir=ING, curated_out=None, mappings_path=MAPPINGS_PATH):
@@ -323,7 +383,7 @@ Work in this order: read_file_profile, get_expected_schema, propose_mapping, dry
 If the dry run or checks show a problem you can fix, revise the proposal once and check again.
 
 Hard limits:
-* You cannot publish or write data. You only propose. Plain code and the data owner decide.
+* You cannot publish or write data. You only propose. Plain code decides, and plain code publishes a confident fix.
 * Never fill a missing column with a constant, a guess, or a value derived from other columns.
   If no source column carries the meaning of an expected column, list it under unresolved with a reason.
 * Allowed transforms: none; date with a format from the profile; scale by 0.01 or 100 for price or cost in cents.
@@ -442,8 +502,13 @@ def build_agent(session, model_id=None):
                  tools=[read_file_profile, get_expected_schema, propose_mapping, dry_run_mapping, run_checks])
 
 
-def run_intake(file_path, bundle_dir=ING, agent_factory=build_agent, mappings_path=MAPPINGS_PATH):
-    """Header mismatch entry point. Saved mapping first, then the agent, then the plain code gate."""
+def run_intake(file_path, bundle_dir=ING, agent_factory=build_agent, mappings_path=MAPPINGS_PATH,
+               curated_out=None, require_approval=None, auto_publish=True):
+    """Header mismatch entry point. Saved mapping first, then the agent, then the plain code gate.
+
+    A PROPOSED_FIX is published immediately unless require_approval is set, the env var
+    INTAKE_REQUIRE_APPROVAL is on, or auto_publish is False. The agent never publishes.
+    """
     headers, _rows = core.read_vendor_csv(file_path)
     if core.check_vendor_headers(headers)["match"]:
         return {"file": Path(file_path).name, "status": "HEADERS_MATCH", "reasons": []}
@@ -463,7 +528,16 @@ def run_intake(file_path, bundle_dir=ING, agent_factory=build_agent, mappings_pa
                                step_cap_hit=session.cap_hit)
     review.update({"file_path": str(file_path), "tool_calls": session.calls, "transcript": session.transcript,
                    "usage": usage})
-    return review
+    if review["status"] != "PROPOSED_FIX":
+        return review
+    if not auto_publish:
+        review["audit"] = _audit("not_published", False, reason="caller does not publish")
+        return review
+    if approval_required(require_approval):
+        review["audit"] = _audit("held_for_approval", False,
+                                 reason="INTAKE_REQUIRE_APPROVAL is on, so this new layout waits for approve()")
+        return review
+    return _auto_publish(review, bundle_dir, curated_out, mappings_path)
 
 
 def _main(argv=None):
@@ -473,15 +547,22 @@ def _main(argv=None):
     p_in = sub.add_parser("intake", help="run saved mapping or the agent, then the plain code gate")
     p_in.add_argument("file")
     p_in.add_argument("--out", required=True, help="where to write the review JSON")
+    p_in.add_argument("--curated-out", help="where to write curated tables when a confident fix loads")
+    p_in.add_argument("--require-approval", action="store_true",
+                      help="wait for approve() on a new layout (or set INTAKE_REQUIRE_APPROVAL)")
     p_ap = sub.add_parser("approve", help="owner approval of a PROPOSED_FIX review")
     p_ap.add_argument("review")
     p_ap.add_argument("--approved-by", required=True)
     p_ap.add_argument("--curated-out", required=True)
     args = parser.parse_args(argv)
     if args.cmd == "intake":
-        review = run_intake(args.file)
+        flag = True if args.require_approval else None
+        review = run_intake(args.file, curated_out=args.curated_out, require_approval=flag)
         Path(args.out).write_text(json.dumps(review, indent=2, default=str) + "\n", encoding="utf-8")
-        print(review["status"], "; ".join(review.get("reasons", [])))
+        print(review["status"], "; ".join(review.get("reasons") or []))
+        audit = review.get("audit") or {}
+        if audit:
+            print("audit", audit.get("action"), audit.get("approved_by") or audit.get("reason"))
     else:
         review = json.loads(Path(args.review).read_text(encoding="utf-8"))
         print(json.dumps(approve(review, args.approved_by, curated_out=args.curated_out), indent=2))

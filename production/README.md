@@ -26,7 +26,7 @@ Each rulebook is stored as both Markdown and JSON.
 
 ## Intake agent
 
-`intake_agent.py` handles a vendor file whose headers do not match the schema registry. Before it, a mismatch always went straight to quarantine. Now a Strands agent on Amazon Bedrock (same model setup as the V1 agent) tries to resolve it, inside hard limits.
+`intake_agent.py` handles a vendor file whose headers do not match the schema registry. A Strands agent on Amazon Bedrock (same model setup as the V1 agent) proposes a mapping, inside hard limits. Plain code decides what happens next.
 
 The agent has five tools: `read_file_profile` (headers, sample rows, inferred types and date formats), `get_expected_schema`, `propose_mapping` (renames plus date or cents conversions, each with a reason and a confidence), `dry_run_mapping` (a sample in memory), and `run_checks` (the six existing Layer 1 gates on the whole transformed file in memory). It is capped at 12 tool calls.
 
@@ -34,16 +34,21 @@ Hard limits:
 
 * The agent cannot publish or write curated data. It only proposes.
 * Plain code decides the status, not the agent. `PROPOSED_FIX` needs every expected column mapped with confidence of at least 0.8, only allowed transforms, no conversion errors, and all six gates passing. Anything else is `NEEDS_HUMAN_REVIEW`, with the agent's notes attached. That catch all also covers the step cap and agent errors.
-* Only `approve()` publishes. It needs `approved_by`, re-runs the checks, publishes through the existing `ingest_bundle` path, and saves the mapping. The next file with the same header signature uses the saved mapping without calling the agent, and the checks still run.
+* When the status is `PROPOSED_FIX`, plain code publishes immediately through the same path as `approve()`: it re-runs the checks, calls `ingest_bundle`, and saves the mapping. `approved_by` is `system:intake_agent_auto` plus the reason (all columns are at least 0.8 confidence, and all six checks passed). The review JSON includes an `audit` object, and the command prints that audit line. The status on that run is `AUTO_PUBLISHED`.
+* `NEEDS_HUMAN_REVIEW` waits for a person. `approve()` is the only manual publish path. It still needs `approved_by`, re-runs the checks, publishes through `ingest_bundle`, and saves the mapping.
+* Set `INTAKE_REQUIRE_APPROVAL` to `1`, `true`, `yes`, or `on`, or pass `--require-approval`, to wait for `approve()` on every new layout. The default is off. A layout that was already saved still loads from that mapping, and the checks still run.
+* The next file with the same header signature uses the saved mapping without calling the agent, and the checks still run.
 
-Real results (synthetic data, `python3 production/run_intake_agent.py`, outputs in `web/public/data/v2/intake_agent_runs.json`):
+Recorded results (synthetic data, a real Bedrock run under the old rule that waited for a person, `python3 production/run_intake_agent.py`). The checked in file is `web/public/data/v2/intake_agent_runs.json`. This change does not replace that run. A `display` field was added so the demo can show the current rule. The recorded `result`, `approval`, and `second_upload` fields are unchanged.
 
 * `vendor_promos_q4_drift.csv`: the agent mapped Campaign_Begin_Dt to Promo Start, dropped Vendor_Tier_Code, and left Unit Cost unresolved because no column carries it. Status `NEEDS_HUMAN_REVIEW`.
 * `vendor_promos_q4_renamed.csv`: the agent mapped all 9 columns and converted the dates. All six gates passed, so the status was `PROPOSED_FIX`. After a demo approval it published 432, 24 and 3 rows, and a second upload was applied from the saved mapping.
 
-The agent also runs as an Amazon Bedrock AgentCore Runtime (`intake_runtime.py`, deployed with `infra/deploy_intake_agent.py`). When the add-on stack gets `IntakeAgentRuntimeArn`, the ingestion Lambda calls the agent on a header mismatch and puts its review in the quarantine report. The file stays in quarantine either way. In a test upload to S3, the drift file came back `NEEDS_HUMAN_REVIEW` and the renamed file came back `PROPOSED_FIX`, and nothing was published. Approval is still a local command (`python3 production/intake_agent.py approve`). An approval screen and saved mappings in S3 are not built yet.
+Under the current rule that renamed file would be `AUTO_PUBLISHED` with no extra Bedrock call. This repo does not include a new Bedrock run of that rule.
 
-Unit tests in `tests/test_intake_agent.py` cover the gate and the approve path with a mocked agent, so CI never calls Bedrock.
+The agent also runs as an Amazon Bedrock AgentCore Runtime (`intake_runtime.py`, deployed with `infra/deploy_intake_agent.py`). The runtime only returns the gate status. It cannot write the curated bucket. When the add-on stack gets `IntakeAgentRuntimeArn`, the ingestion Lambda calls the agent on a header mismatch. A `PROPOSED_FIX` is published with the curated write the Lambda already has, unless `INTAKE_REQUIRE_APPROVAL` is set on the function. The Lambda does not keep the mapping for the next file, because the role cannot read a mapping object back. What that would take is in [infra/README.md](infra/README.md). In a past test upload to S3, under the old rule, the drift file came back `NEEDS_HUMAN_REVIEW` and the renamed file came back `PROPOSED_FIX`, and nothing was published. That record is `aws_runs` in the same JSON file. Nothing was deployed for this change.
+
+Unit tests in `tests/test_intake_agent.py` cover the gate, auto publish, the require approval setting, and the approve path with a mocked agent, so CI never calls Bedrock.
 
 ## demo_matrix.json
 

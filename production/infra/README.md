@@ -6,7 +6,7 @@ Thin CloudFormation add-on for the foundation stack at `infra/cloudformation.yam
 
 * Raw landing bucket. Public access is blocked, encryption is on, and a lifecycle rule expires `incoming/` and `quarantine/`.
 * Curated bucket. Public access is blocked, encryption is on, and versioning is on.
-* Ingestion Lambda. An object created under `incoming/` runs `production/infra/handler.py`, which calls `v2_core.py` for the schema check and the curated write. A header mismatch or any result other than `PUBLISHED` (including `NEEDS_HUMAN_REVIEW`) is copied to `quarantine/` with a JSON report. The curated bucket receives Parquet for the three tables.
+* Ingestion Lambda. An object created under `incoming/` runs `production/infra/handler.py`, which calls `v2_core.py` for the schema check and the curated write. A header mismatch is sent to the intake agent when that runtime is set. A confident fix is published to the curated bucket unless `INTAKE_REQUIRE_APPROVAL` is on. `NEEDS_HUMAN_REVIEW`, a failed check, or a held fix is copied to `quarantine/` with a JSON report. The curated bucket receives Parquet for the three tables.
 * Three Glue tables in the foundation Glue database: `curated_promo_sales`, `curated_stores`, and `curated_promo_calendar`.
 * One sample role, Merchandising Analyst. It can be assumed through IAM Identity Center or an OIDC provider and can only read the curated bucket and those Glue tables.
 
@@ -20,7 +20,7 @@ Build the Lambda zip outside the repo. The handler is thin and imports `v2_core`
 
 ```bash
 python3 -m pip install -r production/requirements.txt -t /tmp/aw-production-build
-cp production/v2_core.py production/infra/handler.py /tmp/aw-production-build/
+cp production/v2_core.py production/intake_agent.py production/infra/handler.py /tmp/aw-production-build/
 ( cd /tmp/aw-production-build && zip -r /tmp/ingestion.zip . )
 aws s3 cp /tmp/ingestion.zip s3://DEMO_BUCKET/production/ingestion.zip
 ```
@@ -43,7 +43,7 @@ aws cloudformation deploy \
       AssumeRoleAction=sts:AssumeRoleWithWebIdentity
 ```
 
-Replace `ACCOUNT`, the provider ARN, the condition key, and the audience with the company identity provider. Drop CSV, Excel, and PDF files under `s3://RAW_BUCKET/incoming/` using the file names the pipeline expects (`vendor_promos_q4.csv`, `store_openings.xlsx`, `promo_calendar_q4.pdf`). A CSV whose headers do not match the schema registry is quarantined and is not published.
+Replace `ACCOUNT`, the provider ARN, the condition key, and the audience with the company identity provider. Drop CSV, Excel, and PDF files under `s3://RAW_BUCKET/incoming/` using the file names the pipeline expects (`vendor_promos_q4.csv`, `store_openings.xlsx`, `promo_calendar_q4.pdf`). A CSV whose headers match is checked and, when the six gates pass, published. A CSV whose headers do not match is handled by the intake agent when `IntakeAgentRuntimeArn` is set. See the next section. With no runtime ARN, that file is quarantined and is not published.
 
 ### ImportValue
 
@@ -55,7 +55,11 @@ DatabaseName: !ImportValue agentic-workbook-GlueDatabaseName
 
 ## Optional intake agent
 
-Deploy the intake agent runtime with `production/infra/deploy_intake_agent.py` (build steps are in its docstring), then update this stack with `IntakeAgentRuntimeArn`. The Lambda then sends a header mismatch to the agent and writes the agent's review, `PROPOSED_FIX` or `NEEDS_HUMAN_REVIEW`, into the quarantine report. The agent role can only read `incoming/` in the raw bucket and call Bedrock models. Nothing is published until an owner approves.
+Deploy the intake agent runtime with `production/infra/deploy_intake_agent.py` (build steps are in its docstring), then update this stack with `IntakeAgentRuntimeArn`. The Lambda sends a header mismatch to the agent. The agent only proposes. The runtime returns the gate status and does not publish, because its role can only read `incoming/` in the raw bucket and call Bedrock models.
+
+When the gate status is `PROPOSED_FIX` and `INTAKE_REQUIRE_APPROVAL` is empty, the Lambda re-runs the checks, calls `ingest_bundle`, and uploads the curated tables with the `s3:PutObject` it already has on the curated bucket. The log line is `AUTO_PUBLISHED` with `approved_by` set to `system:intake_agent_auto` and the reason. The store workbook and the calendar file must already be under the same `incoming/` prefix, which is the same bundle the matching header path uses. Set `INTAKE_REQUIRE_APPROVAL` to `1`, `true`, `yes`, or `on` to quarantine that file instead and wait for a person. `NEEDS_HUMAN_REVIEW` is always quarantined. `approve()` stays a local command (`python3 production/intake_agent.py approve`). An approval screen is not built.
+
+The Lambda writes the mapping only under `/tmp` for that invocation. It does not keep the mapping for the next file. The ingest role can list the raw bucket, get `incoming/*`, put `quarantine/*`, and put objects in the curated bucket. It cannot get objects back from quarantine or from the curated bucket, and it cannot put objects under `incoming/`. A durable mapping needs a prefix this role can both write and read, for example `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::agentic-workbook-v2-raw-${AWS::AccountId}-${AWS::Region}/mappings/*`. Do not add that permission until you mean to. Do not give the agent runtime role a curated write. The zip for the Lambda must include `intake_agent.py` next to `handler.py` and `v2_core.py`, or a confident fix is quarantined when the import fails. Nothing in this change was deployed.
 
 ## What each company setup changes
 
