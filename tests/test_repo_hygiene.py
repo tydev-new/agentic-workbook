@@ -18,15 +18,18 @@ OIDC_HOST = "google" + "usercontent.com"
 
 # Reserved example domains (RFC 2606), such as the demo lineage fixtures, are fine.
 EXAMPLE_DOMAIN = re.compile(r"@(?:[A-Za-z0-9.\-]+\.)?example$|@example\.com$")
-# The public contact link on the demo site is the only allowed personal email.
-CONTACT_FILE = Path("web/public/index.html")
+# The public contact address is allowed on the demo page and in README.md.
+CONTACT_FILES = {
+    Path("web/public/index.html"),
+    Path("README.md"),
+}
 CONTACT_EMAIL = "yongthebuilder" + "@gmail.com"
 
 
 def _allowed_email(match: str, rel: Path) -> bool:
     if EXAMPLE_DOMAIN.search(match):
         return True
-    return rel == CONTACT_FILE and match == CONTACT_EMAIL
+    return rel in CONTACT_FILES and match == CONTACT_EMAIL
 
 
 def _files():

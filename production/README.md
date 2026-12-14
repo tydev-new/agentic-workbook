@@ -1,8 +1,8 @@
-# AgenticWorkbook V2 reference implementation
+# AgenticWorkbook production add-on
 
-Deterministic synthetic grocery merchandising data, rulebooks, and a two-layer eval harness. The pipeline never calls a network or a cloud service, and this tree contains no credentials.
+Intake pipeline, versioned rulebooks, and an eval harness on deterministic synthetic grocery data. It layers onto the foundation stack (`infra/cloudformation.yaml`). The pipeline never calls a network or a cloud service, and this tree contains no credentials.
 
-The CloudFormation add-on that layers onto the V1 foundation stack (`infra/cloudformation.yaml`) is described in [v2/infra/README.md](infra/README.md).
+The CloudFormation add-on is described in [infra/README.md](infra/README.md).
 
 ## ingestion/
 
@@ -36,12 +36,12 @@ Hard limits:
 * Plain code decides the status, not the agent. `PROPOSED_FIX` needs every expected column mapped with confidence of at least 0.8, only allowed transforms, no conversion errors, and all six gates passing. Anything else is `NEEDS_HUMAN_REVIEW`, with the agent's notes attached. That catch all also covers the step cap and agent errors.
 * Only `approve()` publishes. It needs `approved_by`, re-runs the checks, publishes through the existing `ingest_bundle` path, and saves the mapping. The next file with the same header signature uses the saved mapping without calling the agent, and the checks still run.
 
-Real results (synthetic data, `python3 v2/run_intake_agent.py`, outputs in `web/public/data/v2/intake_agent_runs.json`):
+Real results (synthetic data, `python3 production/run_intake_agent.py`, outputs in `web/public/data/v2/intake_agent_runs.json`):
 
 * `vendor_promos_q4_drift.csv`: the agent mapped Campaign_Begin_Dt to Promo Start, dropped Vendor_Tier_Code, and left Unit Cost unresolved because no column carries it. Status `NEEDS_HUMAN_REVIEW`.
 * `vendor_promos_q4_renamed.csv`: the agent mapped all 9 columns and converted the dates. All six gates passed, so the status was `PROPOSED_FIX`. After a demo approval it published 432, 24 and 3 rows, and a second upload was applied from the saved mapping.
 
-The agent also runs as an Amazon Bedrock AgentCore Runtime (`intake_runtime.py`, deployed with `infra/deploy_intake_agent.py`). When the add-on stack gets `IntakeAgentRuntimeArn`, the ingestion Lambda calls the agent on a header mismatch and puts its review in the quarantine report. The file stays in quarantine either way. In a test upload to S3, the drift file came back `NEEDS_HUMAN_REVIEW` and the renamed file came back `PROPOSED_FIX`, and nothing was published. Approval is still a local command (`python3 v2/intake_agent.py approve`). An approval screen and saved mappings in S3 are not built yet.
+The agent also runs as an Amazon Bedrock AgentCore Runtime (`intake_runtime.py`, deployed with `infra/deploy_intake_agent.py`). When the add-on stack gets `IntakeAgentRuntimeArn`, the ingestion Lambda calls the agent on a header mismatch and puts its review in the quarantine report. The file stays in quarantine either way. In a test upload to S3, the drift file came back `NEEDS_HUMAN_REVIEW` and the renamed file came back `PROPOSED_FIX`, and nothing was published. Approval is still a local command (`python3 production/intake_agent.py approve`). An approval screen and saved mappings in S3 are not built yet.
 
 Unit tests in `tests/test_intake_agent.py` cover the gate and the approve path with a mocked agent, so CI never calls Bedrock.
 
@@ -59,9 +59,9 @@ Unit tests in `tests/test_intake_agent.py` cover the gate and the approve path w
 From the repository root, with Poppler `pdftotext` on PATH:
 
 ```bash
-pip install -r v2/requirements.txt && python3 v2/run_v2_harness.py
+pip install -r production/requirements.txt && python3 production/run_v2_harness.py
 ```
 
 The harness reads the promo calendar with `pdftotext -layout`. That keeps the calendar ingest run id equal to the checked-in tables. If `pdftotext` is missing, pypdf layout text can change that id and three Layer 1 checks fail.
 
-`v2_core.py` is the ingestion pipeline, role policy engine, and SQL query engine. `run_v2_harness.py` checks Layer 1 gates, the Layer 2 suite, and the demo matrix, then writes `v2/harness_report.json`. Exit code 0 means every check passed. `generate_v2_data.py` rebuilds this tree from the same engine.
+`v2_core.py` is the ingestion pipeline, role policy engine, and SQL query engine. `run_v2_harness.py` checks Layer 1 gates, the Layer 2 suite, and the demo matrix, then writes `production/harness_report.json`. Exit code 0 means every check passed. `generate_v2_data.py` rebuilds this tree from the same engine. Those three file names are unchanged.

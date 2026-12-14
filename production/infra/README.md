@@ -1,42 +1,42 @@
-# V2 infrastructure add-on
+# Production infrastructure add-on
 
-Thin CloudFormation add-on for the V1 foundation stack at `infra/cloudformation.yaml` on main. It shows a deployable V2 path. It is not a full production layout for every company. AWS Context and AgentCore stay with the foundation stack and its setup scripts.
+Thin CloudFormation add-on for the foundation stack at `infra/cloudformation.yaml`. It layers intake, curated tables, and one sample role onto that stack. It is not a full layout for every company. AWS Context and AgentCore stay with the foundation stack and its setup scripts.
 
 ## What it creates
 
 * Raw landing bucket. Public access is blocked, encryption is on, and a lifecycle rule expires `incoming/` and `quarantine/`.
 * Curated bucket. Public access is blocked, encryption is on, and versioning is on.
-* Ingestion Lambda. An object created under `incoming/` runs `v2/infra/handler.py`, which calls `v2_core.py` for the schema check and the curated write. A header mismatch or any result other than `PUBLISHED` (including `NEEDS_HUMAN_REVIEW`) is copied to `quarantine/` with a JSON report. The curated bucket receives Parquet for the three tables.
-* Three Glue tables in the V1 Glue database: `curated_promo_sales`, `curated_stores`, and `curated_promo_calendar`.
+* Ingestion Lambda. An object created under `incoming/` runs `production/infra/handler.py`, which calls `v2_core.py` for the schema check and the curated write. A header mismatch or any result other than `PUBLISHED` (including `NEEDS_HUMAN_REVIEW`) is copied to `quarantine/` with a JSON report. The curated bucket receives Parquet for the three tables.
+* Three Glue tables in the foundation Glue database: `curated_promo_sales`, `curated_stores`, and `curated_promo_calendar`.
 * One sample role, Merchandising Analyst. It can be assumed through IAM Identity Center or an OIDC provider and can only read the curated bucket and those Glue tables.
 
 There is no public write, no IAM user, and no account id in the template. Bucket names use `AWS::AccountId` and `AWS::Region`.
 
-## Deploy after V1
+## Deploy after the foundation stack
 
 Deploy `infra/cloudformation.yaml` first. Its outputs (`DemoBucketName`, `GlueDatabaseName`, `RuntimeRoleArn`, `IngestionRoleArn`, `DataAccessRoleArn`) have no Export names, so pass the values as parameters. They are not imported.
 
-Build the Lambda zip outside the repo. The handler is thin and imports `v2_core`, so the zip needs `handler.py`, `v2_core.py`, and the packages in `v2/requirements.txt` (`pandas`, `pyarrow`, `duckdb`, `openpyxl`, `pypdf`). `boto3` comes from the Lambda runtime. If the unzipped package is over the Lambda zip limit, use a container image with the same handler. Do not commit the zip.
+Build the Lambda zip outside the repo. The handler is thin and imports `v2_core`, so the zip needs `handler.py`, `v2_core.py`, and the packages in `production/requirements.txt` (`pandas`, `pyarrow`, `duckdb`, `openpyxl`, `pypdf`). `boto3` comes from the Lambda runtime. If the unzipped package is over the Lambda zip limit, use a container image with the same handler. Do not commit the zip.
 
 ```bash
-python3 -m pip install -r v2/requirements.txt -t /tmp/aw-v2-build
-cp v2/v2_core.py v2/infra/handler.py /tmp/aw-v2-build/
-( cd /tmp/aw-v2-build && zip -r /tmp/ingestion.zip . )
-aws s3 cp /tmp/ingestion.zip s3://DEMO_BUCKET/v2/ingestion.zip
+python3 -m pip install -r production/requirements.txt -t /tmp/aw-production-build
+cp production/v2_core.py production/infra/handler.py /tmp/aw-production-build/
+( cd /tmp/aw-production-build && zip -r /tmp/ingestion.zip . )
+aws s3 cp /tmp/ingestion.zip s3://DEMO_BUCKET/production/ingestion.zip
 ```
 
 `DEMO_BUCKET` is the `DemoBucketName` output from the foundation stack. Function and role names are fixed (`aw-v2-ingest` and `aw-v2-merchandising-analyst`), so deploy one add-on stack per account. Then:
 
 ```bash
 aws cloudformation deploy \
-  --template-file v2/infra/v2-addon.yaml \
-  --stack-name agentic-workbook-v2 \
+  --template-file production/infra/v2-addon.yaml \
+  --stack-name agentic-workbook-production \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides \
       GlueDatabaseName=merchandising \
       V1StackName=agentic-workbook \
       V1DemoBucketName=DEMO_BUCKET \
-      LambdaCodeKey=v2/ingestion.zip \
+      LambdaCodeKey=production/ingestion.zip \
       IdentityProviderArn=arn:aws:iam::ACCOUNT:oidc-provider/example \
       IdentityConditionKey=example.com:aud \
       IdentityConditionValue=your-audience \
@@ -55,7 +55,7 @@ DatabaseName: !ImportValue agentic-workbook-GlueDatabaseName
 
 ## Optional intake agent
 
-Deploy the intake agent runtime with `v2/infra/deploy_intake_agent.py` (build steps are in its docstring), then update this stack with `IntakeAgentRuntimeArn`. The Lambda then sends a header mismatch to the agent and writes the agent's review, `PROPOSED_FIX` or `NEEDS_HUMAN_REVIEW`, into the quarantine report. The agent role can only read `incoming/` in the raw bucket and call Bedrock models. Nothing is published until an owner approves.
+Deploy the intake agent runtime with `production/infra/deploy_intake_agent.py` (build steps are in its docstring), then update this stack with `IntakeAgentRuntimeArn`. The Lambda then sends a header mismatch to the agent and writes the agent's review, `PROPOSED_FIX` or `NEEDS_HUMAN_REVIEW`, into the quarantine report. The agent role can only read `incoming/` in the raw bucket and call Bedrock models. Nothing is published until an owner approves.
 
 ## What each company setup changes
 

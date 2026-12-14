@@ -7,7 +7,7 @@ Build the package first (Linux arm64 wheels for Python 3.13):
       --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 \
       --python-version 3.13 --implementation cp --only-binary=:all: \
       strands-agents bedrock-agentcore boto3 pandas pyarrow duckdb openpyxl pypdf
-    cp v2/v2_core.py v2/intake_agent.py v2/intake_runtime.py /tmp/aw-intake-build/
+    cp production/v2_core.py production/intake_agent.py production/intake_runtime.py /tmp/aw-intake-build/
 
 Then run this script with DEMO_BUCKET set. It zips the folder, uploads it, creates the role
 aw-v2-intake-agent (Bedrock model calls, read only on the raw bucket incoming/ prefix, logs),
