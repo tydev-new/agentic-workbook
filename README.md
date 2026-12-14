@@ -1,5 +1,7 @@
 # AgenticWorkbook
 
+[![CI](https://github.com/tydev-new/agentic-workbook/actions/workflows/ci.yml/badge.svg)](https://github.com/tydev-new/agentic-workbook/actions/workflows/ci.yml)
+
 Governed AI analytics in Google Sheets and Excel, with cell-level lineage (`+N("...")`), an append-only `_lineage` tab, native charts, and AWS Context plus Bedrock AgentCore.
 
 Read the write-up: [AgenticWorkbook: Building an AI Agent That Gives Fast, Reliable Answers From Company Data](https://medium.com/@tydev2025/agenticworkbook-building-an-ai-agent-that-gives-fast-reliable-answers-from-company-data-68d94dfe88fb) (Part 1 of 3).
