@@ -9,7 +9,7 @@
 <meta property="og:description" content="Try the interactive demo: trusted answers, the source in every cell, and a permanent _lineage audit tab.">
 <meta property="og:image" content="/architecture.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><path d='M8 9h16v14H8z' fill='none' stroke='white' stroke-width='2'/><path d='M8 14h16M14 9v14' stroke='white' stroke-width='2'/></svg>">
-<link rel="stylesheet" href="/styles.css?v=2">
+<link rel="stylesheet" href="/styles.css?v=4">
 </head>
 <body>
 <header class="nav">
@@ -32,18 +32,18 @@
 <section class="hero beat1">
   <div class="wrap hero-one">
     <p class="hero-position">AgenticWorkbook is an open-source AI data platform that lets teams analyze and automate company data under strict rules, right inside Excel and Google Sheets.</p>
-    <p class="hero-sub">Business teams struggle to get reliable answers from company data scattered across many systems and spreadsheets. AgenticWorkbook connects your spreadsheets to governed AI agents and company data under your rules, with every number traced to its source.</p>
+    <p class="hero-sub">Business teams, especially in finance and ops, need answers from company data that are both fast and reliable. Today, manual analysis is slow, and AI tools are fast, but their numbers are hard to check. AgenticWorkbook gives teams both: governed AI agents that follow your company rules, with every number traced to its source.</p>
     <p class="hero-example">For example, take a grocery store analyst measuring whether the Blueberry Bash promotion lifted sales:</p>
     <div class="hero-ba">
       <div class="hba hba-before">
         <div class="hba-tag">Before</div>
-        <p>The analyst has to export data from 4 separate systems (daily register sales, warehouse shipments, store opening dates, and the promo calendar), stitch them together in a spreadsheet, remember to exclude newly opened stores under the company rule, and manually trace formulas whenever leadership questions a number.</p>
-        <p class="hba-metric">For this single promo review: 2 to 3 hours of manual exports, joins, and rule checks, with 0 cell-level traceability when a number is questioned.</p>
+        <p>The answer depends on data from 4 separate systems: daily register sales, warehouse shipments, store opening dates, and the promo calendar.</p>
+        <p class="hba-metric">Slow: data pulled and stitched by hand, rules applied from memory, and formulas traced manually when a number is questioned.</p>
       </div>
       <div class="hba hba-after">
         <div class="hba-tag">After, with AgenticWorkbook</div>
-        <p>The analyst asks one plain-English question inside Excel or Google Sheets. The agent queries all 4 sources on AWS under read-only limits, applies the company rule automatically, writes the table into the sheet, and stamps every cell with its exact SQL and rule audit trail.</p>
-        <p class="hba-metric">For the same promo review: under 30 seconds from one plain-English question to a finished table and chart, 100% of cells traced to the exact query and rule, and 0 unapproved exports or writes.</p>
+        <p>Inside Excel or Google Sheets, the agent queries all 4 sources under read-only limits, applies the company rule automatically, writes the table into the sheet, and stamps every cell with its rulebook, rule, role, and run. The full SQL and lineage are one click away, in the Show SQL and lineage panel and the _lineage tab.</p>
+        <p class="hba-metric">Fast and reliable: one plain-English question returns a finished table and chart, every cell carries its source, and requests that break policy are refused and logged.</p>
       </div>
     </div>
   </div>
@@ -58,19 +58,19 @@
     <ol class="steps3">
       <li><b>Works across your existing data architecture</b><p>Most companies keep data spread across operational databases, a warehouse or lakehouse, cloud files, and spreadsheets. AgenticWorkbook connects across your curated data layer with read-only access inside your own cloud, so you never have to rip and replace your stack or copy data into a vendor's SaaS database.</p></li>
       <li><b>Uses your existing company rulebooks</b><p>Teams already have metric definitions, exclusions, and approval rules documented in handbooks, wikis, or SQL models (like excluding newly opened stores for 60 days). AgenticWorkbook turns those existing rulebooks into shared policies that the agent must follow on every run.</p></li>
-      <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with its exact source query and rule.</p></li>
+      <li><b>Delivers auditable work inside Excel and Google Sheets</b><p>Analysts ask questions in plain English inside the spreadsheets they already use. The agent queries approved sources under your rules, populates the table and chart, and stamps every cell with the rulebook, rule, role, and run that produced it. The full SQL and lineage are one click away.</p></li>
     </ol>
       <figure class="arch">
       <svg class="arch-svg" viewBox="-100 0 860 520" width="860" height="520" role="img" aria-labelledby="archTitle archDesc" xmlns="http://www.w3.org/2000/svg">
         <title id="archTitle">AgenticWorkbook architecture</title>
-        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent gets the approved rules from the company rulebook in AWS Context. 3. The AI Agent sends a read-only SQL query to company data in the AWS Data Lakehouse, Athena and Glue curated tables, and gets the results back. 4. The answer returns to the user in Excel and Google Sheets.</desc>
+        <desc id="archDesc">1. Question from the user in Excel and Google Sheets to the AI Agent on Amazon Bedrock AgentCore. 2. The AI Agent gets the approved rules from the company rulebook in AWS Context. 3. The AI Agent sends read-only SQL queries to company data in the AWS Data Lakehouse, Athena and Glue curated tables, checks the results, and repeats until the answer is complete. 4. The answer returns to the user in Excel and Google Sheets.</desc>
         <defs>
           <marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
         </defs>
         <g class="bx">
           <rect x="130" y="14" width="220" height="92" rx="12"/>
-          <rect x="108" y="190" width="264" height="110" rx="12" class="accent"/>
-          <rect x="519" y="190" width="220" height="110" rx="12"/>
+          <rect x="98" y="190" width="284" height="110" rx="12" class="accent"/>
+          <rect x="529" y="190" width="220" height="110" rx="12"/>
           <rect x="120" y="390" width="240" height="110" rx="12"/>
         </g>
         <g class="bt" text-anchor="middle">
@@ -78,33 +78,36 @@
           <text x="240" y="78" class="s">Excel &amp; Google Sheets</text>
           <text x="240" y="227" class="b">AI Agent</text>
           <text x="240" y="251" class="s">Amazon Bedrock AgentCore</text>
-          <text x="240" y="273" class="s">Strands Agent, read-only IAM</text>
-          <text x="629" y="239" class="b">Company Rulebook</text>
-          <text x="629" y="263" class="s">AWS Context</text>
+          <text x="240" y="273" class="s">Strands Agent, read-only permissions</text>
+          <text x="639" y="239" class="b">Company Rulebook</text>
+          <text x="639" y="263" class="s">AWS Context</text>
           <text x="240" y="427" class="b">Company Data</text>
           <text x="240" y="451" class="s">AWS Data Lakehouse</text>
           <text x="240" y="473" class="s">Athena + Glue</text>
         </g>
         <g class="ar">
           <line x1="240" y1="106" x2="240" y2="190" marker-end="url(#ah)"/>
-          <line x1="519" y1="245" x2="372" y2="245" marker-end="url(#ah)"/>
-          <line x1="240" y1="300" x2="240" y2="390" marker-start="url(#ah)" marker-end="url(#ah)"/>
-          <path d="M108 245 H30 V60 H130" marker-end="url(#ah)"/>
+          <line x1="529" y1="245" x2="382" y2="245" marker-end="url(#ah)"/>
+          <line x1="230" y1="300" x2="230" y2="390" marker-end="url(#ah)"/>
+          <line x1="250" y1="390" x2="250" y2="300" marker-end="url(#ah)"/>
+          <path d="M98 245 H30 V60 H130" marker-end="url(#ah)"/>
         </g>
         <g class="lb">
           <text x="254" y="154">1. Question</text>
-          <text x="445" y="228" text-anchor="middle">2. Approved rules</text>
-          <text x="254" y="352">3. SQL query and results</text>
+          <text x="456" y="228" text-anchor="middle">2. Approved rules</text>
+          <text x="254" y="343">3. Queries and results,</text>
+          <text x="254" y="363">repeated until complete</text>
           <text x="-92" y="172">4. Answer</text>
         </g>
       </svg>
       </figure>
+      <p class="arch-note">A real agent system, not a demo: it controls what the agent knows, sets hard limits on what it can do, and traces every run, built on AWS Context, Amazon Bedrock AgentCore, and Strands Agents.</p>
       <div class="enforce enf-hero">
         <div class="enf-title">How access and rules are enforced (not just prompts)</div>
         <div class="enf-grid">
           <div class="enf-item"><b>Access limits (AWS IAM + OIDC)</b><span>Enforced at the cloud permission layer: read only <code>SELECT</code> on approved curated tables, denying writes, deletes, and out of scope tables even under prompt injection.</span></div>
           <div class="enf-item"><b>Business rules (AWS Context)</b><span>Stored in a versioned company rulebook read at runtime, rather than fragile ad hoc prompt instructions.</span></div>
-          <div class="enf-item"><b>Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced formula embeds its SQL and rule via <code>+N("...")</code>, and every run, including blocked attempts, is logged to the append only <code>_lineage</code> tab and CloudWatch.</span></div>
+          <div class="enf-item"><b>Audit trail (<code>+N("...")</code> + <code>_lineage</code> + CloudWatch)</b><span>Every sourced formula carries its rulebook, rule, role, and run via <code>+N("...")</code>. Every run, including blocked attempts, is logged to the append only <code>_lineage</code> tab and CloudWatch, with the full SQL one click away in Show SQL and lineage.</span></div>
         </div>
       </div>
 
@@ -115,7 +118,8 @@
   <div class="wrap">
     <div class="section-head demo-head">
       <h2>Interactive demo</h2>
-      <p class="demo-line">Drop in messy files and company rulebooks, query them in a spreadsheet under each role's permissions, and monitor or flag every run in one closed loop.</p>
+      <p class="demo-line">Pick a sample file drop or rulebook change and watch what happens, then ask questions in a spreadsheet under each role's permissions and monitor or flag every run.</p>
+      <p class="demo-line demo-tested">Tested, not assumed: in this demo the agent passes 10 of 10 checks against known correct answers, 6 of 6 rule edge cases, and 4 of 4 questions it should refuse, and every run is logged. See Demo 4.</p>
     </div>
 
     <div class="v2-tabs" id="v2Tabs" role="tablist" aria-label="Demo steps">
@@ -193,7 +197,7 @@
     </div>
 
     <div class="v2-panel v2-pane" id="tab2" role="tabpanel" hidden>
-      <div class="pane-head"><b>Path B: no data lake needed.</b> Pick a file drop to see how it is mapped, checked, and published.</div>
+      <div class="pane-head">A vendor file arrived with changed columns. An AI agent proposes a fix, plain code runs the checks, and a person approves before anything is published.</div>
       <div class="pane-cols">
         <div class="pane-left" id="dropList"></div>
         <div class="pane-right" id="ingestView"></div>
@@ -229,8 +233,8 @@
           <tr><th scope="row">Works across all company data</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span><span class="mn">Sheet &amp; vendor files</span></td><td><span class="mk yes">✓</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Synced models</span></td><td><span class="mk yes">✓</span><span class="mn">Custom pipelines</span></td></tr>
           <tr><th scope="row">Native inside both Excel &amp; Google Sheets</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk mk-part">Partial</span><span class="mn">One vendor each</span></td><td><span class="mk no">✕</span><span class="mn">Separate web app</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Excel or web</span></td><td><span class="mk no">✕</span></td></tr>
           <tr><th scope="row">Enforces shared company rulebooks</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span><span class="mn">Per-user prompts</span></td><td><span class="mk mk-part">Partial</span><span class="mn">BI layer only</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Vendor model</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Hard-coded</span></td></tr>
-          <tr><th scope="row">Cell-level SQL &amp; rule audit trail in sheet</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span><span class="mn">Lost on export</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td></tr>
-          <tr><th scope="row">Data stays in your own cloud (read-only IAM)</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk mk-part">Partial</span></td><td><span class="mk no">✕</span><span class="mn">Vendor SaaS DB</span></td><td><span class="mk yes">✓</span></td></tr>
+          <tr><th scope="row">Cell-level rule and run audit trail in sheet</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span><span class="mn">Lost on export</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td></tr>
+          <tr><th scope="row">Data stays in your own cloud (read-only permissions)</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk mk-part">Partial</span></td><td><span class="mk no">✕</span><span class="mn">Vendor SaaS DB</span></td><td><span class="mk yes">✓</span></td></tr>
           <tr><th scope="row">Extends to unstructured files &amp; workflows</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk mk-part">Partial</span><span class="mn">Custom code</span></td></tr>
           <tr><th scope="row">Open-source with no vendor lock-in</th><td class="us"><span class="mk yes">✓</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk no">✕</span></td><td><span class="mk yes">✓</span></td></tr>
         </tbody>
@@ -239,11 +243,25 @@
   </div>
 </section>
 
+<section id="design" class="production design">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Design Choices</h2>
+      <p>Three choices shape how the agent behaves.</p>
+    </div>
+    <div class="pillars pillars-three">
+      <div class="pillar"><b>The agent works in a loop, within hard limits</b><p>Instead of one AI call, the agent plans, queries, checks the result, and takes the next step. That means:</p><ul class="pillar-list"><li>New questions and changed data don't need a new dashboard, pipeline, or code change, so teams build and iterate fast</li><li>It answers complex questions that take multiple queries behind the scenes, checking each result along the way</li><li>When a query fails or a result doesn't add up, it works out a fix, or says so instead of guessing</li><li>It gets better as AI models improve, without rebuilding the workflow</li></ul><p>It still follows the rulebook, reads only approved tables, and can't change company data.</p></div>
+      <div class="pillar"><b>Read-only access is enforced by cloud permissions, scoped per team, not by prompt instructions</b><p>Each team gets read-only access to only its own data, even if someone tries to talk the agent into more.</p></div>
+      <div class="pillar"><b>The design scales by adding to it, not by loosening the limits</b><p>The same design adds company sign-in, a way to bring in new data and rulebook changes, and monitoring and tests, as shown in the next section.</p></div>
+    </div>
+  </div>
+</section>
+
 <section id="production" class="production">
   <div class="wrap">
     <div class="section-head">
       <h2>From Open-Source Stack to Production</h2>
-      <p>Agentic Workbook is customized for each company in production. It adds four components: a way to bring your data in, company sign-in with team permissions, owner-approved rulebook changes, and monitoring and tests so every answer can be trusted.</p>
+      <p>AgenticWorkbook is customized for each company in production. It adds four components: a way to bring your data in, company sign-in with team permissions, owner-approved rulebook changes, and monitoring and tests so every answer can be trusted.</p>
     </div>
     <figure class="arch prod-arch">
       <svg class="arch-svg prod-svg" viewBox="-100 0 940 780" width="940" height="780" role="img" aria-labelledby="prodTitle prodDesc" xmlns="http://www.w3.org/2000/svg">
@@ -254,10 +272,10 @@
         </defs>
         <g class="bx">
           <rect x="130" y="14" width="220" height="92" rx="12" class="accent"/>
-          <rect x="108" y="280" width="264" height="110" rx="12" class="accent"/>
-          <rect x="519" y="280" width="220" height="110" rx="12" class="accent"/>
+          <rect x="98" y="280" width="284" height="110" rx="12" class="accent"/>
+          <rect x="529" y="280" width="220" height="110" rx="12" class="accent"/>
           <rect x="120" y="480" width="240" height="110" rx="12" class="accent"/>
-          <rect x="519" y="480" width="220" height="110" rx="12" class="added"/>
+          <rect x="529" y="480" width="220" height="110" rx="12" class="added"/>
           <rect x="-55" y="674" width="280" height="84" rx="12" class="added"/>
           <rect x="255" y="674" width="280" height="84" rx="12" class="added"/>
           <rect x="140" y="142" width="200" height="76" rx="12" class="added"/>
@@ -267,14 +285,14 @@
           <text x="240" y="78" class="s">Excel &amp; Google Sheets</text>
           <text x="240" y="317" class="b">AI Agent</text>
           <text x="240" y="341" class="s">Amazon Bedrock AgentCore</text>
-          <text x="240" y="363" class="s">Strands Agent, read-only IAM</text>
-          <text x="629" y="329" class="b">Company Rulebook</text>
-          <text x="629" y="353" class="s">AWS Context</text>
+          <text x="240" y="363" class="s">Strands Agent, read-only permissions</text>
+          <text x="639" y="329" class="b">Company Rulebook</text>
+          <text x="639" y="353" class="s">AWS Context</text>
           <text x="240" y="517" class="b">Company Data</text>
           <text x="240" y="541" class="s">AWS Data Lakehouse</text>
           <text x="240" y="563" class="s">Athena + Glue</text>
-          <text x="629" y="529" class="b">Run Monitor</text>
-          <text x="629" y="553" class="s">Logs every run</text>
+          <text x="639" y="529" class="b">Run Monitor</text>
+          <text x="639" y="553" class="s">Logs every run</text>
           <text x="85" y="710" class="b">Data warehouse</text>
           <text x="85" y="734" class="s">Fed by ERP, POS, WMS</text>
           <text x="395" y="710" class="b">File uploads</text>
@@ -285,17 +303,17 @@
         <g class="ar">
           <line x1="240" y1="106" x2="240" y2="142" marker-end="url(#ah3)"/>
           <line x1="240" y1="218" x2="240" y2="280" marker-end="url(#ah3)"/>
-          <line x1="519" y1="335" x2="372" y2="335" marker-end="url(#ah3)"/>
+          <line x1="529" y1="335" x2="382" y2="335" marker-end="url(#ah3)"/>
           <line x1="240" y1="390" x2="240" y2="480" marker-start="url(#ah3)" marker-end="url(#ah3)"/>
-          <path d="M108 335 H30 V60 H130" marker-end="url(#ah3)"/>
-          <path d="M240 390 V435 H629 V480" marker-end="url(#ah3)"/>
-          <path d="M350 60 H790 V535 H739" stroke-dasharray="6 5" marker-end="url(#ah3)"/>
+          <path d="M98 335 H30 V60 H130" marker-end="url(#ah3)"/>
+          <path d="M240 390 V435 H639 V480" marker-end="url(#ah3)"/>
+          <path d="M350 60 H790 V535 H749" stroke-dasharray="6 5" marker-end="url(#ah3)"/>
           <path d="M85 674 V632 H395 V674"/>
           <line x1="240" y1="632" x2="240" y2="590" marker-end="url(#ah3)"/>
         </g>
         <g class="lb">
           <text x="254" y="130">1. Question</text>
-          <text x="445" y="318" text-anchor="middle">2. Approved rules</text>
+          <text x="456" y="318" text-anchor="middle">2. Approved rules</text>
           <text x="226" y="431" text-anchor="end">3. SQL query</text>
           <text x="226" y="453" text-anchor="end">and results</text>
           <text x="-92" y="200">4. Answer</text>
@@ -316,7 +334,7 @@
       <div class="pillar"><b>Company sign-in and team permissions</b><p>Users sign in with their company account and get temporary, read-only access for their team. Each team sees only its own data. No shared logins or permanent keys.</p></div>
       <div class="pillar"><b>Bringing data and rulebooks in</b><p>Teams drop files into a shared folder or upload them through a secure link after signing in, never a public folder. Rulebook changes show exactly what changed and go live only after the owner approves.</p></div>
       <div class="pillar"><b>Run monitor and feedback</b><p>Every run is logged with who ran it, the rulebook version, the query, and the cost. Anyone can flag a run, and the flag goes to the person who can fix it.</p></div>
-      <div class="pillar"><b>Tests on data and answers</b><p>Every file is checked for missing values, duplicates, bad dates, and totals that don't add up. Every change to the agent is tested against known correct answers, rule edge cases, and questions it should refuse.</p></div>
+      <div class="pillar"><b>Tests on data and answers</b><p>Every file is checked for missing values, duplicates, bad dates, and totals that don't add up. The agent is tested against known correct answers, rule edge cases, and questions it should refuse.</p></div>
     </div>
   </div>
 </section>
@@ -324,9 +342,8 @@
 <section id="optimization" class="optimization">
   <div class="wrap">
     <div class="prod-card opt-card">
-      <span class="pill soon">Coming tomorrow</span>
       <h2>Optimization, Cost &amp; Continuous Evals</h2>
-      <p>Tomorrow we will fill in this section with how the agent gets faster, cheaper, and more accurate over time: watching cost and latency per run, turning flagged runs into new eval cases, and improving the agent continuously.</p>
+      <p>Every run already records its cost and latency, and every flagged run goes to the person who can fix it. The next step is using that record to make the agent faster, cheaper, and more accurate over time, by turning flagged runs into new test cases.</p>
     </div>
   </div>
 </section>
@@ -338,9 +355,9 @@
       <p>Follow along as the articles go from trusted answers in your spreadsheet, to turning the stack into a production solution, to monitoring and improving the agent over time.</p>
     </div>
     <div class="series-grid">
-      <div class="part"><h3>Trusted Answers Inside Your Spreadsheet</h3><div class="part-link">Coming soon</div></div>
-      <div class="part"><h3>Turning the Stack into a Production Solution</h3><p class="part-sum">Expanding beyond messy file and image ingestion to what it takes to turn an open-source data agent stack into a full end-to-end production product (team permissions, error feedback loops, and real-world rollout).</p><div class="part-link">Coming soon</div></div>
-      <div class="part"><h3>Watching Every Agent Run and Improving It Automatically</h3><div class="part-link">Coming soon</div></div>
+      <div class="part"><h3>Part 1: Trusted Answers Inside Your Spreadsheet</h3><p class="part-sum">How the open-source stack answers questions inside Excel and Google Sheets under company rules, with every number traced to its source.</p><a class="part-link" href="https://medium.com/@tydev2025/agenticworkbook-building-an-ai-agent-that-gives-fast-reliable-answers-from-company-data-68d94dfe88fb" target="_blank" rel="noopener">Read Part 1</a></div>
+      <div class="part"><h3>Part 2: Turning the Stack into a Production Solution</h3><p class="part-sum">Expanding beyond messy file and image ingestion to what it takes to turn an open-source data agent stack into a full end-to-end production product (team permissions, error feedback loops, and real-world rollout).</p></div>
+      <div class="part"><h3>Part 3: Watching Every Agent Run and Improving It Automatically</h3><p class="part-sum">How every run is logged and monitored, how wrong answers are flagged, and how those flags turn into new tests.</p></div>
     </div>
   </div>
 </section>
@@ -350,8 +367,8 @@
   <div class="wrap">
     <div class="senior-card">
       <div class="senior-copy">
-        <h2>Looking for trusted, auditable AI over your company data?</h2>
-        <p>I would love your feedback on this pattern, or bring me the trickiest spreadsheet or data problem your team is wrestling with. Always happy to compare notes, and I also partner with leaders on focused pilot builds and senior AI architecture roles.</p>
+        <h2>Try it, and let's talk</h2>
+        <p>I'm Yong, an engineering leader who builds AI agent systems that companies can trust with their data. I help teams take agents from demo to production. If you want to run AgenticWorkbook on your own data, or you want help taking an agent from a demo to production, get in touch.</p>
       </div>
       <div class="senior-actions">
         <a class="btn primary" href="mailto:yongthebuilder@gmail.com?subject=AgenticWorkbook%20%2F%20Governed%20AI">Email Me</a>
@@ -370,6 +387,6 @@
 </footer>
 
 <script src="/vendor/chart.umd.min.js" defer></script>
-<script src="/app.js?v=2" defer></script>
+<script src="/app.js?v=3" defer></script>
 </body>
 </html>

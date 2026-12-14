@@ -37,7 +37,7 @@
     tab: 1, role: "Merchandising Analyst", rb: "HB-2.1", q: "Query 1", entry: null, shown: null, sheetTab: "main",
     lineage: [], chart: null, mode: "sheets", running: false, flagged: {}, liveN: 0,
     M: null, HB: null, FIN: null, RUNS: null, IE: null, runs: [], filter: "All", openRun: null,
-    drop: null, driftApproved: false, upload: null, published: { "HB-2.2": false, "FIN-1.0": false }
+    drop: null, approved: {}, upload: null, published: { "HB-2.2": false, "FIN-1.0": false }
   };
 
   /* ---------- top level tabs ---------- */
@@ -299,62 +299,118 @@
     renderMonitor();
   }
 
-  /* ---------- tab 2: ingestion ---------- */
-  var CURATED = { "Promo Start": "promo_start", "Promo End": "promo_end", "SKU Code": "sku_code", "Store ID": "store_id", "Promo Units": "promo_units", "Base Units": "base_units", "Unit Price": "unit_price", "Unit Cost": "unit_cost", "Promo Name": "promo_name" };
-  var GATES = [["types", "Types"], ["nulls", "Nulls"], ["duplicates", "Duplicates"], ["date_ranges", "Date Ranges"], ["required_keys", "Required Keys"], ["cross_file_reconciliation", "Cross-file Reconciliation"]];
+  /* ---------- tab 2: intake agent, playback of real recorded runs ---------- */
+  var GATES = [["types", "Types"], ["nulls", "Nulls"], ["duplicates", "Duplicates"], ["date_ranges", "Date ranges"], ["required_keys", "Required keys"], ["cross_file_reconciliation", "Cross-file reconciliation"]];
+  var IA_FILES = [
+    { key: "drift", file: "vendor_promos_q4_drift.csv", title: "1. Vendor file with a missing column", note: "One column renamed, one column missing, one extra column." },
+    { key: "renamed", file: "vendor_promos_q4_renamed.csv", title: "2. Vendor file with every column renamed", note: "Every column has a new name and dates are written MM/DD/YYYY." }
+  ];
+  var STEP_LABEL = {
+    get_expected_schema: "Read the columns we expect",
+    read_file_profile: "Looked at the file's columns and sample rows",
+    propose_mapping: "Proposed a column mapping",
+    dry_run_mapping: "Tried the mapping on a sample",
+    run_checks: "Ran the six checks on the whole file"
+  };
+  function iaRun(key) {
+    var f = IA_FILES.filter(function (x) { return x.key === key; })[0];
+    return S.IA.runs.filter(function (r) { return r.file === f.file; })[0];
+  }
+  function pct(x) { return Math.round(x * 100) + "%"; }
+  function stepDetail(t) {
+    var o = t.output;
+    if (t.tool === "get_expected_schema") return o.expected_headers.length + " expected columns";
+    if (t.tool === "read_file_profile") return o.rows + " rows, " + o.headers.length + " columns";
+    if (t.tool === "propose_mapping") return o.accepted && !o.problems.length ? "Mapping accepted" : "Mapping had problems";
+    if (t.tool === "dry_run_mapping") return o.rows_tried + " rows tried, " + o.conversion_errors.length + " conversion errors";
+    if (t.tool === "run_checks") return o.gates.filter(function (g) { return g.status === "pass"; }).length + " of " + o.gates.length + " checks pass";
+    return "";
+  }
+  function changeText(c) {
+    var t = c.transform || {};
+    if (t.type === "date") return t.format === "%Y-%m-%d" ? "Date, already YYYY-MM-DD" : "Dates to YYYY-MM-DD";
+    if (!t.type || t.type === "none") return "No change";
+    return "Converted (" + t.type + ")";
+  }
   function renderDrops() {
-    var fs = S.IE.layer1_clean.file_stats, v = fs["vendor_promos_q4.csv"];
-    $("dropList").innerHTML =
-      "<button type=\"button\" class=\"drop" + (S.drop === "clean" ? " on" : "") + "\" data-d=\"clean\"><span class=\"dt\">1. Clean Q4 Vendor Drop <span class=\"badge-g\">Clean</span></span><span class=\"df\">vendor_promos_q4.csv, store_openings.xlsx, promo_calendar_q4.pdf</span><span class=\"k-label\">" + v.rows_read + " rows deduplicated to " + v.rows_curated + ", " + fs["store_openings.xlsx"].rows_curated + " stores, " + fs["promo_calendar_q4.pdf"].rows_curated + " promo windows</span></button>" +
-      "<button type=\"button\" class=\"drop" + (S.drop === "drift" ? " on" : "") + "\" data-d=\"drift\"><span class=\"dt\">2. Schema-Drift Drop <span class=\"badge-y\">Drift</span></span><span class=\"df\">vendor_promos_q4_drift.csv</span><span class=\"k-label\">A vendor renamed and dropped columns</span></button>" +
-      "<div class=\"left-note\">Files arrive through a watched folder or an S3 presigned URL behind SSO. Nothing reaches company data until it passes the checks or a person signs off.</div>";
+    $("dropList").innerHTML = IA_FILES.map(function (f) {
+      var run = S.IA ? iaRun(f.key) : null, rows = run ? run.result.transcript[1].output.rows : "";
+      return "<button type=\"button\" class=\"drop" + (S.drop === f.key ? " on" : "") + "\" data-d=\"" + f.key + "\"><span class=\"dt\">" + esc(f.title) + "</span><span class=\"df\">" + esc(f.file) + "</span><span class=\"k-label\">" + esc(f.note) + (rows ? " " + rows + " rows." : "") + "</span></button>";
+    }).join("") + "<div class=\"left-note\">These are real recorded runs of the agent on synthetic data.</div>";
   }
   $("dropList").addEventListener("click", function (e) { var b = e.target.closest(".drop"); if (b) { S.drop = b.dataset.d; renderDrops(); renderIngest(); } });
 
+  function failNote(gates, file) {
+    var parts = [], nul = gates.filter(function (g) { return g.gate === "nulls" && g.status !== "pass"; })[0], typ = gates.filter(function (g) { return g.gate === "types" && g.status !== "pass"; })[0];
+    if (nul && nul.failed[0] && nul.failed[0].null_cells) parts.push("Nulls: " + nul.failed[0].null_cells + " empty cells, all in the missing Unit Cost column.");
+    if (typ && typ.failed[0] && typ.failed[0].file && typ.failed[0].file !== file) parts.push("The agent noted that the types check named a different file than the one it was given, so the data owner should confirm which file it checked.");
+    return parts.join(" ");
+  }
   function renderIngest() {
-    var IE = S.IE, h = "";
-    if (!S.drop) { $("ingestView").innerHTML = "<div class=\"empty-pane\">Pick a file drop on the left. You will see the AI schema map, the 6 Layer 1 checks, and what gets published with lineage.</div>"; return; }
-    if (S.drop === "clean") {
-      var fs = IE.layer1_clean.file_stats;
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>1. AI Schema Map</b><span class=\"badge-g\">Header hash matches</span></div>" +
-        "<p class=\"panel-sub\">Header hash <span class=\"mono\">" + esc(IE.schema_registry.header_hash) + "</span> matches the registry, so the saved mapping is reused with no AI call.</p>" +
-        "<div class=\"map-grid\">" + IE.clean_vendor_headers.map(function (c) { return "<span>" + esc(c) + " <span class=\"k-label\">to</span> <span class=\"mono\">" + esc(CURATED[c]) + "</span></span>"; }).join("") + "</div>" +
-        "<p class=\"panel-sub\" style=\"margin:8px 0 0\">store_openings.xlsx: 2 sheets with different headers, " + Object.keys(fs["store_openings.xlsx"].date_formats_normalized).length + " date formats normalized. promo_calendar_q4.pdf: " + fs["promo_calendar_q4.pdf"].rows_curated + " promo windows read from the table.</p></div>";
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>2. Layer 1 Validation Gates</b><span class=\"badge-g\">" + IE.layer1_clean_checks.passed + "/" + IE.layer1_clean_checks.total + " checks pass</span></div><div class=\"gates\">" +
-        GATES.map(function (g) { return "<span class=\"gate\">" + g[1] + ": " + esc(IE.layer1_clean.gates[g[0]]) + "</span>"; }).join("") + "</div>" +
-        "<p class=\"panel-sub\" style=\"margin:8px 0 0\">Duplicates: " + fs["vendor_promos_q4.csv"].duplicates_removed + " repeated rows removed (" + fs["vendor_promos_q4.csv"].rows_read + " to " + fs["vendor_promos_q4.csv"].rows_curated + ").</p></div>";
-      h += lineagePanel("Published", "badge-g", IE.curated_sample.map(function (r) { return r; }), "Auto published because every check passed.");
+    if (!S.drop) { $("ingestView").innerHTML = "<div class=\"empty-pane\">Pick a vendor file on the left. You will see what the agent did, the column mapping it proposed, the six checks, and what happens next.</div>"; return; }
+    var run = iaRun(S.drop), res = run.result, T = res.transcript, h = "";
+    var isFix = res.status === "PROPOSED_FIX", appr = isFix && S.approved[S.drop];
+    var expected = T[0].output.expected_headers.length, nrows = T[1].output.rows;
+    var gates = res.checks, passN = gates.filter(function (g) { return g.status === "pass"; }).length;
+    var cols = res.proposal.columns, minConf = Math.min.apply(null, cols.map(function (c) { return c.confidence; }));
+    var cmin = S.IA.confidence_min, allowed = T[2].output.accepted && !T[2].output.problems.length;
+
+    /* status line */
+    var badge = appr ? "<span class=\"ia-ok\">Published</span>" : isFix ? "<span class=\"badge-y\">Fix proposed, waiting for owner approval</span>" : "<span class=\"badge-y\">Sent to human review</span>";
+    h += "<div class=\"panel\"><div class=\"panel-h\"><span class=\"mono\">" + esc(run.file) + "</span>" + badge + "</div><p class=\"panel-sub\" style=\"margin:0\">" + nrows + " rows. The agent only proposes. Plain code runs the checks and decides the status, and only a person can approve publishing.</p></div>";
+
+    /* 1. steps */
+    h += "<div class=\"panel\"><div class=\"panel-h\"><b>1. What the agent did</b><span class=\"badge-n\">" + res.tool_calls + " tool calls, limit " + S.IA.max_tool_calls + "</span></div><div class=\"ia-steps\">" +
+      T.map(function (t) { return "<div class=\"ia-step\"><span class=\"ia-n\">" + t.step + "</span><span>" + esc(STEP_LABEL[t.tool] || t.tool) + " <span class=\"k-label mono\">" + esc(t.tool) + "</span></span><span class=\"k-label\">" + esc(stepDetail(t)) + "</span></div>"; }).join("") + "</div></div>";
+
+    /* 2. mapping */
+    var rows = cols.map(function (c) {
+      var renamed = c.source !== c.target;
+      return "<tr><td>" + esc(c.source) + "</td><td>" + esc(c.target) + (renamed ? "<span class=\"ia-why\">" + esc(c.reason) + "</span>" : "") + "</td><td>" + esc(changeText(c)) + "</td><td>" + pct(c.confidence) + "</td><td>" + (renamed ? "<span class=\"ia-ok\">Resolved</span>" : "<span class=\"badge-n\">Same name</span>") + "</td></tr>";
+    }).join("") +
+      res.proposal.unresolved.map(function (u) { return "<tr class=\"warnrow\"><td>No source column</td><td>" + esc(u.target) + "<span class=\"ia-why\">" + esc(u.reason) + "</span></td><td>None</td><td>None</td><td><span class=\"badge-y\">Unresolved</span></td></tr>"; }).join("") +
+      (res.proposal.dropped || []).map(function (d) { return "<tr class=\"greyrow\"><td>" + esc(d.source) + "</td><td>Not used<span class=\"ia-why\">" + esc(d.reason) + "</span></td><td>None</td><td>None</td><td><span class=\"badge-n\">Dropped</span></td></tr>"; }).join("");
+    h += "<div class=\"panel\"><div class=\"panel-h\"><b>2. Proposed column mapping</b><span class=\"badge-n\">" + cols.length + " of " + expected + " columns mapped</span></div>" +
+      "<div class=\"mini-wrap\"><table class=\"mini ia-map\"><thead><tr><th>File column</th><th>Expected column</th><th>Change</th><th>Confidence</th><th>Result</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>";
+
+    /* 3. six checks */
+    var failed = gates.filter(function (g) { return g.status !== "pass"; });
+    h += "<div class=\"panel\"><div class=\"panel-h\"><b>3. The six checks</b><span class=\"" + (failed.length ? "badge-y" : "ia-ok") + "\">" + passN + " of " + gates.length + " pass</span></div><div class=\"gates\">" +
+      GATES.map(function (g) { var x = gates.filter(function (c) { return c.gate === g[0]; })[0]; return "<span class=\"gate" + (x.status === "pass" ? "" : " fail") + "\">" + g[1] + ": " + x.status + "</span>"; }).join("") + "</div>" +
+      (failed.length ? "<p class=\"panel-sub\" style=\"margin:8px 0 0\">" + failNote(gates, run.file) + "</p>" : "") + "</div>";
+
+    /* 4. code gate */
+    var rules = [
+      ["Every expected column has a source", mappedText(cols.length, expected), cols.length === expected],
+      ["Every confidence is at least " + pct(cmin), "Lowest is " + pct(minConf), minConf >= cmin],
+      ["Only allowed changes (rename, date, or cents)", allowed ? "Yes" : "No", allowed],
+      ["No conversion errors", res.conversion_errors.length + " errors", res.conversion_errors.length === 0],
+      ["All six checks pass", passN + " of " + gates.length, passN === gates.length]
+    ];
+    function mappedText(a, b) { return a + " of " + b; }
+    h += "<div class=\"panel\"><div class=\"panel-h\"><b>4. Plain code gate</b>" + (isFix ? "<span class=\"ia-ok\">Fix proposed</span>" : "<span class=\"badge-y\">Sent to human review</span>") + "</div>" +
+      "<p class=\"panel-sub\">Ordinary code, not the agent, decides. Every rule must pass.</p><div class=\"mini-wrap\"><table class=\"mini\"><tbody>" +
+      rules.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + (r[2] ? "<span class=\"ia-ok\">Pass</span>" : "<span class=\"badge-y\">Fail</span>") + "</td></tr>"; }).join("") + "</tbody></table></div>" +
+      (isFix ? "" : "<p class=\"panel-sub\" style=\"margin:8px 0 0\">Why: " + esc(res.reasons.join("; ")) + ".</p>") + "</div>";
+
+    /* 5. owner */
+    if (isFix && !appr) {
+      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Owner approval</b><span class=\"badge-y\">Waiting</span></div><div class=\"review\"><span>Nothing has been published. The owner reviews the mapping above and approves it, and the checks run again before anything is published.</span><button type=\"button\" class=\"btn-sm\" id=\"approveMap\">Approve and publish</button></div></div>";
+    } else if (isFix) {
+      var a = run.approval, s = run.second_upload;
+      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Owner approval</b><span class=\"ia-ok\">Published</span></div>" +
+        "<p class=\"panel-sub\">Approved by " + esc(a.approved_by) + ". The checks ran again, then the data was published:</p>" +
+        "<div class=\"mini-wrap\"><table class=\"mini\"><thead><tr><th>Table</th><th class=\"num\">Rows published</th></tr></thead><tbody>" +
+        Object.keys(a.rows).map(function (k) { return "<tr><td class=\"mono\">" + esc(k) + "</td><td class=\"num\">" + a.rows[k] + "</td></tr>"; }).join("") + "</tbody></table></div>" +
+        "<p class=\"panel-sub\" style=\"margin:8px 0 0\">The mapping is saved. The next file with these same column names uses it with no agent call, and the six checks still run. In the recorded second upload of this file, the saved mapping was used with no agent call and the same rows were published.</p></div>";
     } else {
-      var d = IE.layer1_drift, appr = S.driftApproved;
-      var exp = IE.schema_registry.expected_headers, got = IE.drift_rows[0];
-      var matched = exp.filter(function (c) { return got.indexOf(c) >= 0; });
-      var rows = exp.filter(function (c) { return got.indexOf(c) < 0; }).map(function (c) { return "<tr class=\"miss\"><td>" + esc(c) + "</td><td><span class=\"badge-r\">Missing</span>" + (c === "Promo Start" ? (appr ? " filled from Campaign_Begin_Dt" : " Campaign_Begin_Dt looks like a match") : " no match in the file") + "</td></tr>"; }).join("") +
-        d.unexpected_columns.map(function (c) { var sg = d.suggested_mappings.filter(function (m) { return m.from === c; })[0]; return "<tr class=\"extra\"><td>" + esc(c) + "</td><td><span class=\"badge-y\">Unexpected</span>" + (sg ? " suggest: map to " + esc(sg.to) + " (" + esc(sg.confidence) + " confidence)" : " not in schema, will be dropped") + "</td></tr>"; }).join("");
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>1. AI Schema Map</b>" + (appr ? "<span class=\"badge-g\">Mapping approved</span>" : "<span class=\"badge-y\">Header hash mismatch</span>") + "</div>" +
-        "<p class=\"panel-sub\">" + matched.length + " of " + exp.length + " expected headers matched (" + matched.join(", ") + "). The rest need a person to confirm:</p>" +
-        "<div class=\"mini-wrap\"><table class=\"mini\"><thead><tr><th>Header</th><th>Status</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>";
-      h += "<div class=\"panel\"><div class=\"panel-h\"><b>2. Layer 1 Validation Gates</b>" + (appr ? "<span class=\"badge-g\">Run after sign-off</span>" : "<span class=\"badge-n\">Paused</span>") + "</div><div class=\"gates\">" +
-        GATES.map(function (g) { return "<span class=\"gate" + (appr ? "" : " wait") + "\">" + g[1] + ": " + (appr ? "pass" : "waiting") + "</span>"; }).join("") + "</div>" +
-        (appr ? "" : "<p class=\"panel-sub\" style=\"margin:8px 0 0\">The pipeline stopped at the header check. Nothing was published.</p>") + "</div>";
-      if (!appr) {
-        h += "<div class=\"panel\"><div class=\"panel-h\"><b>3. Lineage &amp; Sign-Off</b><span class=\"badge-y\">Needs Human Review</span></div><div class=\"review\">" +
-          "<span>" + esc(d.message) + "</span>" +
-          "<span class=\"slack\"><span class=\"sl\"></span><span>Slack alert sent to the data owner: vendor_promos_q4_drift.csv needs review.</span></span>" +
-          "<button type=\"button\" class=\"btn-sm warn\" id=\"approveMap\">Approve Mapping &amp; Publish</button></div></div>";
-      } else {
-        var sample = IE.drift_rows.slice(1).map(function (r) { return ["Blueberry Bash", r[2], r[3], r[0], r[1], r[4], r[5], r[6], "", "vendor_promos_q4_drift.csv", "ing-20261213-drift01", "data-owner", "2026-12-13T15:30:00Z"]; });
-        h += lineagePanel("Published", "badge-g", sample, "Published after sign-off by the data owner. Vendor_Tier_Code was dropped and Unit Cost stays empty until the vendor resends it.");
-      }
+      var un = res.proposal.unresolved[0];
+      h += "<div class=\"panel\"><div class=\"panel-h\"><b>5. Human review</b><span class=\"badge-y\">Nothing published</span></div><div class=\"review\">" +
+        "<span>Promo Start was resolved, but " + esc(un.target) + " was not. The agent's note: " + esc(un.reason) + "</span>" +
+        "<span>There is nothing to approve yet. Before this file can pass, the vendor has to send a unit cost column, or the data owner has to decide whether Unit Cost is required for this feed.</span></div></div>";
     }
     $("ingestView").innerHTML = h;
-    var a = $("approveMap"); if (a) a.addEventListener("click", function () { S.driftApproved = true; renderIngest(); });
-  }
-  function lineagePanel(status, cls, sample, note) {
-    var H = S.IE.curated_header, keep = ["promo_name", "sku_code", "store_id", "promo_units", "source_file", "ingest_run_id", "approved_by", "ingested_at"];
-    var idx = keep.map(function (k) { return H.indexOf(k); });
-    return "<div class=\"panel\"><div class=\"panel-h\"><b>3. Lineage &amp; Sign-Off</b><span class=\"" + cls + "\">" + status + "</span></div><p class=\"panel-sub\">" + esc(note) + " Curated table <span class=\"mono\">curated_promo_sales</span>, sample rows:</p>" +
-      "<div class=\"mini-wrap\"><table class=\"mini\"><thead><tr>" + keep.map(function (k) { return "<th>" + k + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      sample.map(function (r) { return "<tr>" + idx.map(function (i) { return "<td>" + esc(r[i]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div></div>";
+    var ap = $("approveMap"); if (ap) ap.addEventListener("click", function () { S.approved[S.drop] = true; renderIngest(); });
   }
 
   /* ---------- tab 3: rulebooks ---------- */
@@ -461,8 +517,8 @@
   /* ---------- boot ---------- */
   setMode("sheets");
   function j(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
-  Promise.all([j("/data/v2/demo_matrix.json"), j("/data/v2/hb22_diff.json"), j("/data/v2/fin10_diff.json"), j("/data/v2/run_logs.json"), j("/data/v2/ingest_evals.json")]).then(function (d) {
-    S.M = d[0]; S.HB = d[1]; S.FIN = d[2]; S.RUNS = d[3]; S.IE = d[4];
+  Promise.all([j("/data/v2/demo_matrix.json"), j("/data/v2/hb22_diff.json"), j("/data/v2/fin10_diff.json"), j("/data/v2/run_logs.json"), j("/data/v2/ingest_evals.json"), j("/data/v2/intake_agent_runs.json")]).then(function (d) {
+    S.M = d[0]; S.HB = d[1]; S.FIN = d[2]; S.RUNS = d[3]; S.IE = d[4]; S.IA = d[5];
     S.runs = S.RUNS.runs.slice().sort(function (a, b) { return a.timestamp < b.timestamp ? 1 : -1; });
     var q = new URLSearchParams(location.search);
     renderCtl(); renderPresets(); renderDrops(); renderIngest(); renderRbList(); renderRbView(); renderMonitor();

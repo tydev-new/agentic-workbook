@@ -660,8 +660,8 @@ html body #demo .app,html body #demo .app *{font-size:var(--fs-grid) !important}
 html body .arch-lead{font-size:var(--fs-header) !important;font-weight:700;color:var(--ink);line-height:1.4;max-width:860px}
 .architecture figure.arch{max-width:786px;margin-left:auto;margin-right:auto;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .architecture figure.arch svg.arch-svg{display:block;width:760px;max-width:none;height:auto;margin:0 auto;font-family:var(--sans)}
-.arch-svg .bx rect{fill:#fff;stroke:#e2e8f0;stroke-width:1.5}
-.arch-svg .bx rect.accent{fill:#f0fdfa;stroke:#0f766e}
+.arch-svg .bx rect{fill:#fff;stroke:#111;stroke-width:1.5}
+.arch-svg .bx rect.accent{fill:#f0fdfa;stroke:#111}
 .arch-svg text{font-family:var(--sans);font-size:15px}
 html body .arch-svg text{font-size:15px !important}
 .arch-svg .bt .b{font-weight:700;fill:#0f172a}
@@ -939,8 +939,39 @@ figure.arch.prod-arch{max-width:966px}
 figure.arch.prod-arch svg.arch-svg{width:940px}
 
 /* Production diagram: parts added in production use one soft amber accent; legend */
-.prod-svg .bx rect.added{fill:#fffbeb;stroke:#f59e0b}
+.prod-svg .bx rect.added{fill:#fffbeb;stroke:#111}
 .prod-svg .bt .added-tag{fill:#92400e}
 .prod-svg .legend text{font-weight:400;fill:#475569}
-.prod-svg .legend .lg-core{fill:#f0fdfa;stroke:#0f766e;stroke-width:1.5}
-.prod-svg .legend .lg-added{fill:#fffbeb;stroke:#f59e0b;stroke-width:1.5}
+.prod-svg .legend .lg-core{fill:#f0fdfa;stroke:#111;stroke-width:1.5}
+.prod-svg .legend .lg-added{fill:#fffbeb;stroke:#111;stroke-width:1.5}
+
+
+/* key messages update: note under diagram, tested line, design choices */
+.arch-note{max-width:886px;margin:20px auto 0;font-size:var(--fs-body);line-height:1.6;color:var(--text2)}
+.demo-head .demo-tested{margin-top:10px}
+.pillars.pillars-three{grid-template-columns:repeat(3,1fr)}
+.design{padding:40px 0 0}
+@media (max-width:1000px){.pillars.pillars-three{grid-template-columns:1fr}}
+/* agent loop pillar list */
+.pillar ul.pillar-list{margin:6px 0 8px;padding-left:18px;color:var(--text2)}
+.pillar ul.pillar-list li{margin:0 0 2px;line-height:1.5}
+.pillar ul.pillar-list li:last-child{margin-bottom:0}
+
+/* demo 2: intake agent playback. black block borders, teal and amber, grey for neutral */
+#tab2 .panel,#tab2 .drop{border:1.5px solid #111}
+#tab2 .drop.on{border-color:#111;background:#f0fdfa;box-shadow:inset 3px 0 0 var(--teal)}
+#tab2 .gate{border-color:#99f6e4;background:#f0fdfa;color:#0f766e}
+#tab2 .gate.fail{border-color:#fde68a;background:#fffbeb;color:#92400e}
+#tab2 .review{border-color:#111}
+.ia-ok{display:inline-block;background:#f0fdfa;color:#0f766e;border:1px solid #99f6e4;border-radius:999px;padding:0 8px;font-weight:700}
+.ia-steps{display:flex;flex-direction:column}
+.ia-step{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}
+.ia-step:last-child{border-bottom:0}
+.ia-n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1.5px solid #111;border-radius:50%}
+.ia-map td{white-space:normal;vertical-align:top}
+.ia-map td:first-child,.ia-map td:nth-child(3),.ia-map td:nth-child(4){white-space:nowrap}
+.ia-why{display:block;color:var(--text2);margin-top:2px;max-width:420px}
+.mini tr.warnrow td{background:#fffbeb;color:#92400e}
+.mini tr.greyrow td{background:var(--bg);color:var(--text2)}
+.mini tr.warnrow .ia-why,.mini tr.greyrow .ia-why{color:inherit}
+#tab2 th.num{text-align:right}
