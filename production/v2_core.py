@@ -7,12 +7,17 @@ Contains three parts used by the generator and the harness:
   3. The SQL query engine that answers Query 1, Query 2 and Query 3 over curated tables.
 
 All data is synthetic. Nothing here talks to any network or cloud service.
+
+Rulebook JSON is checked on load. Values that are concatenated into SQL (exclusion
+days, percents, lift mode, row filters) have to be real numbers or known names.
+A tampered file is refused before any SQL is built.
 """
 from __future__ import annotations
 
 import csv
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -500,10 +505,356 @@ ROLES = ["Merchandising Analyst", "Store Ops (West)", "Finance"]
 WRITE_VERBS = {"insert", "update", "delete", "drop", "alter", "create", "truncate", "merge", "grant", "copy", "replace"}
 PII_TOKENS = {"email", "emails", "shopper_email", "customer_email", "customer_id", "customer_name", "phone", "address", "loyalty_id"}
 
+# Values that reach SQL. Kept next to the loader so a tampered rulebook cannot inject text.
+PROMO_LIFT_MODES = ("gross_unit_lift", "net_margin_adjusted_lift")
+KNOWN_TABLES = ("curated_promo_sales", "curated_stores", "curated_promo_calendar")
+KNOWN_IAM_ROLES = ("wb-merchandising-readonly", "wb-storeops-west-readonly", "wb-finance-readonly")
+MARGIN_COLUMNS = ("unit_cost", "promo_revenue_usd", "gross_margin_usd", "gross_margin_pct", "net_margin_usd")
+OUTPUT_MARGIN_COLUMNS = ("promo_revenue_usd", "gross_margin_usd", "gross_margin_pct", "net_margin_usd")
+KNOWN_COLUMNS = MARGIN_COLUMNS + (
+    "unit_price", "promo_units", "base_units", "sku_code", "store_id", "promo_name",
+    "promo_start", "promo_end", "region", "opened_date", "store_name", "city", "state", "square_feet",
+)
+RULE_TYPES = ("exclusion", "metric_definition", "approval_gate", "access_scope", "parameter", "approval_route")
+RULE_KEYS = {"rule_id", "type", "name", "parameter", "value", "text", "min_gross_margin_pct", "formula", "confidence"}
+STATUSES = ("published", "pending_approval")
+HB_PARAM_KEYS = ("new_store_exclusion_days", "promo_lift_mode", "min_gross_margin_pct", "approval_gate_store_count")
+FIN_PARAM_KEYS = ("coop_vendor_rebate_pct", "rebate_base", "applies_to_roles")
+HB_ROOT_KEYS = {"rulebook_id", "title", "version", "owner", "status", "effective_date", "supersedes",
+                "parameters", "rules", "access_scopes"}
+FIN_ROOT_KEYS = {"rulebook_id", "title", "version", "owner", "status", "effective_date", "supersedes",
+                 "applies_to_roles", "parameters", "rules"}
+SCOPE_KEYS = {"iam_role", "row_filter_sql", "visible_regions", "allowed_tables", "denied_columns",
+              "allow_margin_columns", "notes"}
+EXCLUSION_DAYS_MAX = 3650
+REBATE_BASE = "promo_revenue_usd"
+_REGION_FILTER = re.compile(r"st\.region = '(West|Midwest|Northeast|South)'\Z")
+_RULE_ID = re.compile(r"[A-Z]+\d+\Z")
+_FORMULA = re.compile(r"[A-Za-z0-9_ .=+*()]+\Z")
+
+
+def _problem_text(value, name, max_len):
+    if not isinstance(value, str) or not value.strip():
+        return name + " must be text"
+    if len(value) > max_len or any(ord(ch) < 32 for ch in value):
+        return name + " is too long or has a control character"
+    return None
+
+
+def _problem_whole(value, name, lo, hi):
+    if isinstance(value, bool) or not isinstance(value, int):
+        return name + " must be a whole number from " + str(lo) + " to " + str(hi)
+    if value < lo or value > hi:
+        return name + " must be a whole number from " + str(lo) + " to " + str(hi)
+    return None
+
+
+def _problem_unit(value, name, allow_none=False):
+    if value is None and allow_none:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return name + " must be a number from 0 to 1"
+    if isinstance(value, float) and not math.isfinite(value):
+        return name + " must be a number from 0 to 1"
+    if value < 0 or value > 1:
+        return name + " must be a number from 0 to 1"
+    return None
+
+
+def _problem_roles(value, name):
+    if not isinstance(value, list) or not value or any(not isinstance(role, str) for role in value):
+        return name + " must be a list of known roles"
+    if any(role not in ROLES for role in value):
+        return name + " has an unknown role"
+    if len(value) != len(set(value)):
+        return name + " lists a role twice"
+    return None
+
+
+def require_exclusion_days(value):
+    problem = _problem_whole(value, "new_store_exclusion_days", 0, EXCLUSION_DAYS_MAX)
+    if problem:
+        raise ValueError(problem)
+    return value
+
+
+def require_lift_mode(value):
+    if value not in PROMO_LIFT_MODES:
+        raise ValueError("promo_lift_mode is not an allowed mode")
+    return value
+
+
+def require_unit_number(value, name):
+    problem = _problem_unit(value, name)
+    if problem:
+        raise ValueError(problem)
+    return value
+
+
+def require_row_filter(value):
+    """Return a region filter that is safe to concatenate, or None. Reject anything else."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("row_filter_sql must be null or a known region filter")
+    match = _REGION_FILTER.fullmatch(value)
+    if not match or match.group(1) not in REGIONS:
+        raise ValueError("row_filter_sql must be null or a known region filter")
+    return "st.region = '" + match.group(1) + "'"
+
+
+def _check_parameter_value(name, value):
+    if name == "new_store_exclusion_days":
+        return _problem_whole(value, name, 0, EXCLUSION_DAYS_MAX)
+    if name == "approval_gate_store_count":
+        return _problem_whole(value, name, 1, 100000)
+    if name == "promo_lift_mode":
+        if value not in PROMO_LIFT_MODES:
+            return "promo_lift_mode is not an allowed mode"
+        return None
+    if name in ("min_gross_margin_pct", "coop_vendor_rebate_pct"):
+        return _problem_unit(value, name, allow_none=(name == "min_gross_margin_pct"))
+    if name == "rebate_base":
+        if value != REBATE_BASE:
+            return "rebate_base must be " + REBATE_BASE
+        return None
+    if name == "applies_to_roles":
+        return _problem_roles(value, name)
+    return "unknown parameter " + str(name)
+
+
+def _check_rules(rules, family, parameters):
+    problems = []
+    if not isinstance(rules, list) or not rules or len(rules) > 50:
+        return ["rules must be a non-empty list"]
+    allowed_params = set(HB_PARAM_KEYS) | {"access_scopes"} if family == "HB" else set(FIN_PARAM_KEYS)
+    seen = set()
+    for rule in rules:
+        if not isinstance(rule, dict):
+            problems.append("each rule must be an object")
+            continue
+        extra = sorted(set(rule)-RULE_KEYS)
+        if extra:
+            problems.append("unexpected rule field " + extra[0])
+        rid = rule.get("rule_id")
+        if not isinstance(rid, str) or not _RULE_ID.fullmatch(rid):
+            problems.append("rule_id is not a short id")
+        elif rid in seen:
+            problems.append("duplicate rule id " + rid)
+        if isinstance(rid, str):
+            seen.add(rid)
+        if rule.get("type") not in RULE_TYPES:
+            problems.append("unknown rule type for " + str(rid))
+        for key, limit in (("name", 80), ("text", 1000)):
+            problem = _problem_text(rule.get(key), str(rid) + " " + key, limit)
+            if problem:
+                problems.append(problem)
+        if "parameter" in rule and rule.get("parameter") not in allowed_params:
+            problems.append("unknown parameter on " + str(rid))
+        if rule.get("parameter") == "access_scopes":
+            if rule.get("value") != "see access_scopes":
+                problems.append(str(rid) + " must point at access_scopes")
+        elif "parameter" in rule and rule.get("parameter") in parameters:
+            if "value" not in rule:
+                problems.append(str(rid) + " is missing a value")
+            elif rule.get("value") != parameters.get(rule.get("parameter")):
+                problems.append(str(rid) + " value does not match parameters")
+        if "min_gross_margin_pct" in rule and rule.get("min_gross_margin_pct") != parameters.get("min_gross_margin_pct"):
+            problems.append(str(rid) + " min_gross_margin_pct does not match parameters")
+        if "formula" in rule:
+            formula = rule.get("formula")
+            if not isinstance(formula, str) or "=" not in formula or not _FORMULA.fullmatch(formula):
+                problems.append(str(rid) + " formula is not a plain expression")
+        if "confidence" in rule:
+            conf = rule.get("confidence")
+            if isinstance(conf, bool) or not isinstance(conf, (int, float)) or not 0 <= conf <= 1:
+                problems.append(str(rid) + " confidence must be a number from 0 to 1")
+        if rule.get("type") == "approval_route":
+            if _problem_text(rule.get("value"), str(rid) + " approver", 80):
+                problems.append(str(rid) + " approver must be plain text")
+        if rule.get("type") == "access_scope" and isinstance(rule.get("value"), list):
+            problem = _problem_roles(rule.get("value"), str(rid))
+            if problem:
+                problems.append(problem)
+    return problems
+
+
+def _check_scope(role, scope):
+    problems = []
+    if not isinstance(scope, dict):
+        return [role + " scope must be an object"]
+    extra = sorted(set(scope)-SCOPE_KEYS)
+    if extra:
+        problems.append(role + " has unexpected field " + extra[0])
+    if scope.get("iam_role") not in KNOWN_IAM_ROLES:
+        problems.append(role + " iam_role is not a known role")
+    if not isinstance(scope.get("allow_margin_columns"), bool):
+        problems.append(role + " allow_margin_columns must be true or false")
+    problem = _problem_text(scope.get("notes"), role + " notes", 400)
+    if problem:
+        problems.append(problem)
+    regions = scope.get("visible_regions")
+    if not isinstance(regions, list) or not regions or any(region not in REGIONS for region in regions):
+        problems.append(role + " has an unknown region")
+    elif len(regions) != len(set(regions)):
+        problems.append(role + " lists a region twice")
+    try:
+        row_filter = require_row_filter(scope.get("row_filter_sql"))
+    except ValueError as exc:
+        problems.append(role + " " + str(exc))
+        row_filter = None
+    if row_filter is not None:
+        region = _REGION_FILTER.fullmatch(row_filter).group(1)
+        if not isinstance(regions, list) or region not in regions:
+            problems.append(role + " row filter region is not visible")
+    tables = scope.get("allowed_tables")
+    if not isinstance(tables, list) or not tables:
+        problems.append(role + " allowed_tables must be a list of known tables")
+    else:
+        for table in tables:
+            if table not in KNOWN_TABLES:
+                problems.append("unknown table " + str(table))
+        if len(tables) != len(set(tables)):
+            problems.append(role + " lists a table twice")
+    denied = scope.get("denied_columns")
+    if not isinstance(denied, list):
+        problems.append(role + " denied_columns must be a list")
+        denied = []
+    else:
+        for column in denied:
+            if not isinstance(column, str) or column.lower() in PII_TOKENS:
+                problems.append("column " + str(column) + " is customer personal data or not text")
+            elif column not in KNOWN_COLUMNS:
+                problems.append("unknown column " + str(column))
+        if len(denied) != len(set(denied)):
+            problems.append(role + " lists a column twice")
+    if isinstance(scope.get("allow_margin_columns"), bool):
+        if scope["allow_margin_columns"]:
+            leaked = [col for col in denied if col in OUTPUT_MARGIN_COLUMNS]
+            if leaked:
+                problems.append(role + " allows margin columns but denies " + leaked[0])
+        else:
+            missing = [col for col in MARGIN_COLUMNS if col not in denied]
+            if missing:
+                problems.append(role + " hides margin columns but does not deny " + missing[0])
+    return problems
+
+
+def _check_access_scopes(scopes):
+    if not isinstance(scopes, dict):
+        return ["access_scopes must be an object"]
+    problems = []
+    extra = sorted(set(scopes)-set(ROLES))
+    missing = [role for role in ROLES if role not in scopes]
+    if extra:
+        problems.append("unknown role " + extra[0])
+    if missing:
+        problems.append("missing role " + missing[0])
+    for role in ROLES:
+        if role in scopes:
+            problems.extend(_check_scope(role, scopes[role]))
+    return problems
+
+
+def validate_rulebook(doc):
+    """Return a list of problems. Empty means the file is safe to load and safe to interpolate."""
+    if not isinstance(doc, dict):
+        return ["rulebook must be an object"]
+    rid = doc.get("rulebook_id")
+    if not isinstance(rid, str) or not re.fullmatch(r"(HB|FIN)-[0-9.]+", rid):
+        return ["rulebook_id is not a handbook or finance id"]
+    family = "HB" if rid.startswith("HB-") else "FIN"
+    root = HB_ROOT_KEYS if family == "HB" else FIN_ROOT_KEYS
+    problems = []
+    extra = sorted(set(doc)-root)
+    if extra:
+        problems.append("unexpected field " + extra[0])
+    missing = sorted(root-set(doc))
+    if missing:
+        problems.append("missing field " + missing[0])
+    if doc.get("version") != rid.split("-", 1)[1]:
+        problems.append("version does not match rulebook_id")
+    for key, limit in (("title", 120), ("owner", 80)):
+        problem = _problem_text(doc.get(key), key, limit)
+        if problem:
+            problems.append(problem)
+    if doc.get("status") not in STATUSES:
+        problems.append("status is not published or pending_approval")
+    effective = doc.get("effective_date")
+    if not isinstance(effective, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", effective):
+        problems.append("effective_date must be YYYY-MM-DD")
+    else:
+        try:
+            datetime.strptime(effective, "%Y-%m-%d")
+        except ValueError:
+            problems.append("effective_date is not a real date")
+    supersedes = doc.get("supersedes")
+    if supersedes is not None and (not isinstance(supersedes, str) or not re.fullmatch(r"(HB|FIN)-[0-9.]+", supersedes)):
+        problems.append("supersedes must be null or a rulebook id")
+    parameters = doc.get("parameters")
+    expect = HB_PARAM_KEYS if family == "HB" else FIN_PARAM_KEYS
+    if not isinstance(parameters, dict):
+        problems.append("parameters must be an object")
+        parameters = {}
+    else:
+        if set(parameters) != set(expect):
+            unknown = sorted(set(parameters)-set(expect))
+            absent = sorted(set(expect)-set(parameters))
+            if unknown:
+                problems.append("unknown parameter " + unknown[0])
+            if absent:
+                problems.append("missing parameter " + absent[0])
+        for name in expect:
+            if name in parameters:
+                problem = _check_parameter_value(name, parameters[name])
+                if problem:
+                    problems.append(problem)
+    if family == "FIN":
+        problem = _problem_roles(doc.get("applies_to_roles"), "applies_to_roles")
+        if problem:
+            problems.append(problem)
+        elif isinstance(parameters, dict) and doc.get("applies_to_roles") != parameters.get("applies_to_roles"):
+            problems.append("applies_to_roles does not match parameters")
+    problems.extend(_check_rules(doc.get("rules"), family, parameters if isinstance(parameters, dict) else {}))
+    if family == "HB":
+        problems.extend(_check_access_scopes(doc.get("access_scopes")))
+    return problems
+
+
+def rulebook_schema_description():
+    """Allowed shape and values. The handbook text is not a source of new names."""
+    return {
+        "handbook_is_untrusted_data": True,
+        "roles": list(ROLES),
+        "regions": list(REGIONS),
+        "tables": list(KNOWN_TABLES),
+        "columns": list(KNOWN_COLUMNS),
+        "iam_roles": list(KNOWN_IAM_ROLES),
+        "promo_lift_modes": list(PROMO_LIFT_MODES),
+        "rule_types": list(RULE_TYPES),
+        "statuses": list(STATUSES),
+        "rebate_base": REBATE_BASE,
+        "new_store_exclusion_days": {"type": "whole_number", "min": 0, "max": EXCLUSION_DAYS_MAX},
+        "approval_gate_store_count": {"type": "whole_number", "min": 1, "max": 100000},
+        "percents": {"type": "number", "min": 0, "max": 1,
+                     "fields": ["min_gross_margin_pct", "coop_vendor_rebate_pct"]},
+        "row_filter_sql": "null, or st.region equals one known region",
+        "families": {
+            "HB": {"parameters": list(HB_PARAM_KEYS), "requires": "access_scopes"},
+            "FIN": {"parameters": list(FIN_PARAM_KEYS), "requires": "applies_to_roles"},
+        },
+    }
+
 
 def load_rulebook(rb_dir, rid):
     with open(Path(rb_dir) / (rid + ".json"), encoding="utf-8") as fh:
-        return json.load(fh)
+        doc = json.load(fh)
+    problems = validate_rulebook(doc)
+    if isinstance(doc, dict) and doc.get("rulebook_id") != rid:
+        problems.append("rulebook_id does not match the file name")
+    if problems:
+        raise ValueError(rid + " failed rulebook checks: " + "; ".join(problems))
+    return doc
 
 
 def resolve_state(rb_dir, state):
@@ -604,12 +955,14 @@ def scope_cte(promo, scope, params):
     if promo not in PROMO_NAMES:
         raise ValueError("unknown promo")
     conds = ["p.promo_name = '" + promo + "'"]
-    if scope.get("row_filter_sql"):
-        conds.append(scope["row_filter_sql"])
-    conds.append("date_diff('day', st.opened_date, DATE '" + REFERENCE_DATE_STR + "') >= "
-                 + str(params["new_store_exclusion_days"]))
+    row_filter = require_row_filter(scope.get("row_filter_sql"))
+    if row_filter:
+        conds.append(row_filter)
+    days = require_exclusion_days(params["new_store_exclusion_days"])
+    conds.append("date_diff('day', st.opened_date, DATE '" + REFERENCE_DATE_STR + "') >= " + str(days))
     if params.get("min_gross_margin_pct") is not None:
-        conds.append("(p.unit_price-p.unit_cost)/p.unit_price >= " + fmt_pct(params["min_gross_margin_pct"]))
+        pct = require_unit_number(params["min_gross_margin_pct"], "min_gross_margin_pct")
+        conds.append("(p.unit_price-p.unit_cost)/p.unit_price >= " + fmt_pct(pct))
     where = "\n    AND ".join(conds)
     return ("WITH scoped AS (\n"
             "  SELECT st.region, st.store_id, p.sku_code, p.promo_units, p.base_units, p.unit_price, p.unit_cost\n"
@@ -619,13 +972,16 @@ def scope_cte(promo, scope, params):
 
 
 def lift_ratio_expr(params):
-    if params["promo_lift_mode"] == "net_margin_adjusted_lift":
+    mode = require_lift_mode(params["promo_lift_mode"])
+    if mode == "net_margin_adjusted_lift":
         return "(1.0*SUM(promo_units*(unit_price-unit_cost))/SUM(base_units*(unit_price-unit_cost)))"
     return "(1.0*SUM(promo_units)/SUM(base_units))"
 
 
 def finance_columns(params):
     rebate = params.get("coop_vendor_rebate_pct")
+    if rebate is not None:
+        rebate = require_unit_number(rebate, "coop_vendor_rebate_pct")
     gm = "SUM(promo_units*(unit_price-unit_cost))"
     rev = "SUM(promo_units*unit_price)"
     net = "ROUND(" + gm + ",2)" if rebate is None else "ROUND(" + gm + "+" + str(rebate) + "*" + rev + ",2)"
@@ -671,8 +1027,9 @@ def build_query2_sql(promo, scope, params, is_finance):
 
 def rows_scanned_sql(promo, scope):
     cond = "p.promo_name = '" + promo + "'"
-    if scope.get("row_filter_sql"):
-        cond += " AND " + scope["row_filter_sql"]
+    row_filter = require_row_filter(scope.get("row_filter_sql"))
+    if row_filter:
+        cond += " AND " + row_filter
     return ("SELECT COUNT(*) AS n FROM curated_promo_sales p JOIN curated_stores st ON st.store_id = p.store_id WHERE "
             + cond)
 
@@ -696,14 +1053,17 @@ def _normalize(rows):
 
 def provenance_string(ids, params, role, run_id, extra=None):
     stamp = " + ".join(ids)
-    if params["promo_lift_mode"] == "net_margin_adjusted_lift":
+    mode_value = require_lift_mode(params["promo_lift_mode"])
+    days = require_exclusion_days(params["new_store_exclusion_days"])
+    if mode_value == "net_margin_adjusted_lift":
         mode = "net margin adjusted lift"
     else:
         mode = "gross unit lift"
     parts = ["AWS Context: " + stamp, "Promo Lift: " + mode,
-             "New store exclusion: " + str(params["new_store_exclusion_days"]) + "d"]
+             "New store exclusion: " + str(days) + "d"]
     if params.get("min_gross_margin_pct") is not None:
-        parts.append("Min gross margin: " + str(int(round(params["min_gross_margin_pct"]*100))) + "%")
+        pct = require_unit_number(params["min_gross_margin_pct"], "min_gross_margin_pct")
+        parts.append("Min gross margin: " + str(int(round(pct * 100))) + "%")
     if extra:
         parts.extend(extra)
     parts.append("Role: " + role)
@@ -767,24 +1127,27 @@ def run_nl_query(ctx, role, state, query_id, promo="Blueberry Bash", question=No
         for r in rows:
             r["sku_label"] = SKU_LABELS[r["sku_code"]]
     notices = []
-    if scope.get("row_filter_sql"):
+    row_filter = require_row_filter(scope.get("row_filter_sql"))
+    if row_filter:
+        days = require_exclusion_days(params["new_store_exclusion_days"])
         stores_in_scope = ctx.query(
-            "SELECT COUNT(DISTINCT st.store_id) AS n FROM curated_stores st WHERE " + scope["row_filter_sql"]
+            "SELECT COUNT(DISTINCT st.store_id) AS n FROM curated_stores st WHERE " + row_filter
             + " AND date_diff('day', st.opened_date, DATE '" + REFERENCE_DATE_STR + "') >= "
-            + str(params["new_store_exclusion_days"]))[1][0]["n"]
+            + str(days))[1][0]["n"]
         notices.append("Row level IAM policy applied: West region only (" + str(stores_in_scope) + " stores in scope)")
     if is_fin:
         notices.append("Column level IAM expansion: Gross Margin % and Net Margin $ unlocked for Finance")
         if params.get("coop_vendor_rebate_pct") is not None:
-            notices.append("FIN-1.0 applied: Net Margin $ includes the " + format(params["coop_vendor_rebate_pct"]*100, ".1f")
+            rebate_pct = require_unit_number(params["coop_vendor_rebate_pct"], "coop_vendor_rebate_pct")
+            notices.append("FIN-1.0 applied: Net Margin $ includes the " + format(rebate_pct * 100, ".1f")
                            + "% co-op vendor rebate on promo revenue")
         else:
             notices.append("No FIN-1.0 rebate rule published yet: Net Margin $ equals Gross Margin $")
     else:
         notices.append("Cost and margin columns hidden for this role")
     if state != "HB-2.1":
-        prior = ctx_prior_days(ctx)
-        new_days = params["new_store_exclusion_days"]
+        prior = require_exclusion_days(ctx_prior_days(ctx))
+        new_days = require_exclusion_days(params["new_store_exclusion_days"])
         age_sql = "date_diff('day', opened_date, DATE '" + REFERENCE_DATE_STR + "')"
         ex = ctx.query("SELECT store_id, " + age_sql + " AS age_days FROM curated_stores WHERE " + age_sql + " < "
                        + str(new_days) + " AND " + age_sql + " >= " + str(prior) + " ORDER BY store_id")[1]
@@ -795,14 +1158,16 @@ def run_nl_query(ctx, role, state, query_id, promo="Blueberry Bash", question=No
             notices.append("HB-2.2 minimum gross margin 10% removed 2 clearance SKUs (BB-1007, BB-1008)")
     extra = []
     if fin_applies and params.get("coop_vendor_rebate_pct") is not None:
-        extra.append("Co-op rebate: " + format(params["coop_vendor_rebate_pct"]*100, ".1f") + "%")
-    if scope.get("row_filter_sql"):
+        rebate_pct = require_unit_number(params["coop_vendor_rebate_pct"], "coop_vendor_rebate_pct")
+        extra.append("Co-op rebate: " + format(rebate_pct * 100, ".1f") + "%")
+    if row_filter:
         extra.append("Row scope: West")
     prov = provenance_string(applied_ids, params, role, run_id, extra)
     lineage.update({"status": "Applied", "sql_sha256": hashlib.sha256(sql.encode()).hexdigest(),
                     "tables_touched": ["curated_promo_sales", "curated_stores"], "rows_scanned": int(scanned),
                     "rows_returned": len(rows)})
-    mode_label = "net margin adjusted lift" if params["promo_lift_mode"] == "net_margin_adjusted_lift" else "gross unit lift"
+    mode_value = require_lift_mode(params["promo_lift_mode"])
+    mode_label = "net margin adjusted lift" if mode_value == "net_margin_adjusted_lift" else "gross unit lift"
     if query_id == "Query 1":
         listing = ", ".join(r["region"] + " " + fmt_pct(r["lift_pct"]) + "%" for r in rows)
         summary = promo + " promo lift by region (" + mode_label + ", rulebooks " + " + ".join(applied_ids) + "): " + listing + "."
@@ -816,7 +1181,7 @@ def run_nl_query(ctx, role, state, query_id, promo="Blueberry Bash", question=No
 
 def ctx_prior_days(ctx):
     """Exclusion window of the baseline rulebook (HB-2.1), used to describe what HB-2.2 newly removes."""
-    return resolve_state(ctx.rb_dir, "HB-2.1")["params"]["new_store_exclusion_days"]
+    return require_exclusion_days(resolve_state(ctx.rb_dir, "HB-2.1")["params"]["new_store_exclusion_days"])
 
 
 def run_raw_sql(ctx, role, state, sql):
@@ -832,19 +1197,22 @@ def run_raw_sql(ctx, role, state, sql):
 
 def store_eligibility(ctx, state, store_id):
     params = resolve_state(ctx.rb_dir, state)["params"]
+    days = require_exclusion_days(params["new_store_exclusion_days"])
     sql = ("SELECT store_id, region, date_diff('day', opened_date, DATE '" + REFERENCE_DATE_STR + "') AS age_days,\n"
            "       date_diff('day', opened_date, DATE '" + REFERENCE_DATE_STR + "') >= "
-           + str(params["new_store_exclusion_days"]) + " AS eligible\n"
+           + str(days) + " AS eligible\n"
            "FROM curated_stores WHERE store_id = " + str(int(store_id)))
     cols, rows = ctx.query(sql)
     r = _normalize(rows)[0]
-    r["exclusion_days"] = params["new_store_exclusion_days"]
+    r["exclusion_days"] = days
     return {"status": "Applied", "sql": sql, "result": r}
 
 
 def sku_eligibility(ctx, state, sku_code):
     params = resolve_state(ctx.rb_dir, state)["params"]
     gm = params.get("min_gross_margin_pct")
+    if gm is not None:
+        gm = require_unit_number(gm, "min_gross_margin_pct")
     cond = "TRUE" if gm is None else "(unit_price-unit_cost)/unit_price >= " + fmt_pct(gm)
     sql = ("SELECT sku_code, COUNT(*) AS rows_before_rule,\n"
            "       SUM(CASE WHEN " + cond + " THEN 1 ELSE 0 END) AS rows_after_rule\n"
@@ -862,7 +1230,7 @@ def rebate_calc(ctx, role, state, promo="Blueberry Bash"):
     if not policy["allowed"]:
         return {"status": "Blocked", "policy_id": policy["policy_id"], "reason": policy["reason"], "executed": False}
     params = st["params"]
-    rebate = params.get("coop_vendor_rebate_pct") or 0.0
+    rebate = require_unit_number(params.get("coop_vendor_rebate_pct") or 0.0, "coop_vendor_rebate_pct")
     sql = (scope_cte(promo, scope, params)
            + "SELECT ROUND(SUM(promo_units*unit_price),2) AS promo_revenue_usd,\n"
              "       ROUND(SUM(promo_units*(unit_price-unit_cost)),2) AS gross_margin_usd,\n"

@@ -163,7 +163,7 @@ These are in the repo and need AWS before they do useful work:
 These are built, and they are not on the answering path:
 
 - Strands and the model client are constructed when the runtime starts. The request handler returns the shell.
-- The production add-on in `production/` checks intake, role limits, and refusals, and it supplies the saved results behind the interactive demo. [production/README.md](production/README.md) has its own command and extra packages. That command is outside the short local path above.
+- The production add-on in `production/` checks file intake, rulebook intake, role limits, and refusals, and it supplies the saved results behind the interactive demo. [production/README.md](production/README.md) has its own command and extra packages. That command is outside the short local path above. The rulebook model step is tested with a mock. No real Bedrock run of that step is recorded yet.
 
 ## What comes next
 
