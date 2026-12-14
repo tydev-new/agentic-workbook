@@ -505,7 +505,7 @@
     ]
   },
   "hygiene_dash_rules": {
-    "files_scanned": 30,
+    "files_scanned": 32,
     "files_with_dash_violations": [],
     "ok": true
   },
