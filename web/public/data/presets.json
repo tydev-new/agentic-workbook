@@ -399,7 +399,7 @@
      1,
      "HB-2.2",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1009' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
+     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1009' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
     ],
     [
      "2026-12-12T15:58:04Z",
@@ -411,7 +411,7 @@
      6,
      "HB-1.1,HB-2.1,HB-2.2,HB-4.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1009' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
+     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1009' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
     ],
     [
      "2026-12-12T15:58:04Z",
@@ -423,7 +423,7 @@
      1,
      "HB-2.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
     ],
     [
      "2026-12-12T15:58:04Z",
@@ -1096,7 +1096,7 @@
      12,
      "HB-1.1,HB-2.1,HB-4.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"p\".\"sku_id\", \"p\".\"sku_name\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" WHERE \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"p\".\"sku_id\", \"p\".\"sku_name\""
+     "SELECT \"p\".\"sku_id\", \"p\".\"sku_name\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" WHERE \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"p\".\"sku_id\", \"p\".\"sku_name\""
     ],
     [
      "2026-12-12T15:58:41Z",
@@ -1108,7 +1108,7 @@
      1,
      "HB-2.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
     ],
     [
      "2026-12-12T15:58:41Z",
@@ -1404,7 +1404,7 @@
      1,
      "HB-2.2",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1001' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
+     "SELECT \"promo_id\", \"region\", \"start_date\", \"end_date\", \"discount_pct\", \"promo_name\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/promo_calendar\" WHERE \"sku_id\" = 'SKU-1001' AND \"start_date\" <= DATE '2026-06-30' AND \"end_date\" >= DATE '2026-06-01' ORDER BY \"start_date\""
     ],
     [
      "2026-12-12T16:02:17Z",
@@ -1416,7 +1416,7 @@
      4,
      "HB-1.1,HB-2.1,HB-2.2,HB-4.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1001' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
+     "SELECT \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END AS \"is_promo\", COUNT(DISTINCT \"p\".\"sale_date\") AS \"days\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\", SUM(\"p\".\"units_sold\" * \"w\".\"unit_cost_usd\") AS \"cogs_usd\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/pos_daily_sales\" AS \"p\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/warehouse_shipments\" AS \"w\" ON \"w\".\"store_id\" = \"p\".\"store_id\" AND \"w\".\"sku_id\" = \"p\".\"sku_id\" AND \"w\".\"ship_date\" = \"p\".\"sale_date\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"p\".\"store_id\" LEFT JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/promo_calendar\" AS \"c\" ON \"c\".\"sku_id\" = \"p\".\"sku_id\" AND \"p\".\"sale_date\" BETWEEN \"c\".\"start_date\" AND \"c\".\"end_date\" AND (\"c\".\"region\" = \"m\".\"region\" OR \"c\".\"region\" = 'All') WHERE \"p\".\"sku_id\" = 'SKU-1001' AND \"p\".\"sale_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01' GROUP BY \"m\".\"region\", CASE WHEN \"c\".\"promo_id\" IS NULL THEN 0 ELSE 1 END"
     ],
     [
      "2026-12-12T16:02:17Z",
@@ -1428,7 +1428,7 @@
      1,
      "HB-2.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
     ],
     [
      "2026-12-12T16:02:17Z",
@@ -2423,7 +2423,7 @@
      54,
      "HB-1.1,HB-1.2,HB-2.1,HB-4.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\") AS \"yr\", EXTRACT(MONTH FROM \"w\".\"ship_date\") AS \"mo\", SUM(\"w\".\"shipped_units\") AS \"shipped_units\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/warehouse_shipments\" AS \"w\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/pos_daily_sales\" AS \"p\" ON \"p\".\"store_id\" = \"w\".\"store_id\" AND \"p\".\"sku_id\" = \"w\".\"sku_id\" AND \"p\".\"sale_date\" = \"w\".\"ship_date\" JOIN \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"w\".\"store_id\" WHERE \"w\".\"sku_id\" = 'SKU-1003' AND ((\"w\".\"ship_date\" BETWEEN DATE '2025-01-01' AND DATE '2025-01-31' AND \"m\".\"open_date\" <= DATE '2024-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND \"m\".\"open_date\" <= DATE '2024-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-03-01' AND DATE '2025-03-31' AND \"m\".\"open_date\" <= DATE '2025-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-04-01' AND DATE '2025-04-30' AND \"m\".\"open_date\" <= DATE '2025-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-05-01' AND DATE '2025-05-31' AND \"m\".\"open_date\" <= DATE '2025-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-06-01' AND DATE '2025-06-30' AND \"m\".\"open_date\" <= DATE '2025-05-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-07-01' AND DATE '2025-07-31' AND \"m\".\"open_date\" <= DATE '2025-06-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-08-01' AND DATE '2025-08-31' AND \"m\".\"open_date\" <= DATE '2025-07-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-09-01' AND DATE '2025-09-30' AND \"m\".\"open_date\" <= DATE '2025-08-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-10-01' AND DATE '2025-10-31' AND \"m\".\"open_date\" <= DATE '2025-09-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-11-01' AND DATE '2025-11-30' AND \"m\".\"open_date\" <= DATE '2025-10-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-12-01' AND DATE '2025-12-31' AND \"m\".\"open_date\" <= DATE '2025-11-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-01-01' AND DATE '2026-01-31' AND \"m\".\"open_date\" <= DATE '2025-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-02-01' AND DATE '2026-02-28' AND \"m\".\"open_date\" <= DATE '2025-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-03-01' AND DATE '2026-03-31' AND \"m\".\"open_date\" <= DATE '2026-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-04-01' AND DATE '2026-04-30' AND \"m\".\"open_date\" <= DATE '2026-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-05-01' AND DATE '2026-05-31' AND \"m\".\"open_date\" <= DATE '2026-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01')) GROUP BY \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\"), EXTRACT(MONTH FROM \"w\".\"ship_date\")"
+     "SELECT \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\") AS \"yr\", EXTRACT(MONTH FROM \"w\".\"ship_date\") AS \"mo\", SUM(\"w\".\"shipped_units\") AS \"shipped_units\", SUM(\"p\".\"units_sold\") AS \"units_sold\", SUM(\"p\".\"net_sales_usd\") AS \"revenue_usd\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/warehouse_shipments\" AS \"w\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/pos_daily_sales\" AS \"p\" ON \"p\".\"store_id\" = \"w\".\"store_id\" AND \"p\".\"sku_id\" = \"w\".\"sku_id\" AND \"p\".\"sale_date\" = \"w\".\"ship_date\" JOIN \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" AS \"m\" ON \"m\".\"store_id\" = \"w\".\"store_id\" WHERE \"w\".\"sku_id\" = 'SKU-1003' AND ((\"w\".\"ship_date\" BETWEEN DATE '2025-01-01' AND DATE '2025-01-31' AND \"m\".\"open_date\" <= DATE '2024-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND \"m\".\"open_date\" <= DATE '2024-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-03-01' AND DATE '2025-03-31' AND \"m\".\"open_date\" <= DATE '2025-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-04-01' AND DATE '2025-04-30' AND \"m\".\"open_date\" <= DATE '2025-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-05-01' AND DATE '2025-05-31' AND \"m\".\"open_date\" <= DATE '2025-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-06-01' AND DATE '2025-06-30' AND \"m\".\"open_date\" <= DATE '2025-05-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-07-01' AND DATE '2025-07-31' AND \"m\".\"open_date\" <= DATE '2025-06-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-08-01' AND DATE '2025-08-31' AND \"m\".\"open_date\" <= DATE '2025-07-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-09-01' AND DATE '2025-09-30' AND \"m\".\"open_date\" <= DATE '2025-08-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-10-01' AND DATE '2025-10-31' AND \"m\".\"open_date\" <= DATE '2025-09-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-11-01' AND DATE '2025-11-30' AND \"m\".\"open_date\" <= DATE '2025-10-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2025-12-01' AND DATE '2025-12-31' AND \"m\".\"open_date\" <= DATE '2025-11-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-01-01' AND DATE '2026-01-31' AND \"m\".\"open_date\" <= DATE '2025-12-02') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-02-01' AND DATE '2026-02-28' AND \"m\".\"open_date\" <= DATE '2025-12-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-03-01' AND DATE '2026-03-31' AND \"m\".\"open_date\" <= DATE '2026-01-30') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-04-01' AND DATE '2026-04-30' AND \"m\".\"open_date\" <= DATE '2026-03-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-05-01' AND DATE '2026-05-31' AND \"m\".\"open_date\" <= DATE '2026-04-01') OR (\"w\".\"ship_date\" BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' AND \"m\".\"open_date\" <= DATE '2026-05-01')) GROUP BY \"m\".\"region\", EXTRACT(YEAR FROM \"w\".\"ship_date\"), EXTRACT(MONTH FROM \"w\".\"ship_date\")"
     ],
     [
      "2026-12-12T16:03:09Z",
@@ -2435,7 +2435,7 @@
      1,
      "HB-2.1",
      "AWS Context ExecuteSql agent_context=ac-demo-context connection=conn-demo-athena",
-     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:123456789012:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
+     "SELECT \"store_id\", \"store_name\", \"region\", \"open_date\" FROM \"arn:aws:glue:us-east-1:<ACCOUNT_ID>:table/merchandising_curated/store_master\" WHERE \"open_date\" > DATE '2026-05-01'"
     ],
     [
      "2026-12-12T16:03:09Z",

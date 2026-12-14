@@ -16,6 +16,18 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 KEY_PREFIX = "AK" + "IA"
 OIDC_HOST = "google" + "usercontent.com"
 
+# Reserved example domains (RFC 2606), such as the demo lineage fixtures, are fine.
+EXAMPLE_DOMAIN = re.compile(r"@(?:[A-Za-z0-9.\-]+\.)?example$|@example\.com$")
+# The public contact link on the demo site is the only allowed personal email.
+CONTACT_FILE = Path("web/public/index.html")
+CONTACT_EMAIL = "yongthebuilder" + "@gmail.com"
+
+
+def _allowed_email(match: str, rel: Path) -> bool:
+    if EXAMPLE_DOMAIN.search(match):
+        return True
+    return rel == CONTACT_FILE and match == CONTACT_EMAIL
+
 
 def _files():
     for path in ROOT.rglob("*"):
@@ -52,6 +64,6 @@ def test_no_hardcoded_secrets_or_personal_emails():
         if OIDC_HOST in text:
             problems.append(f"oidc client host in {path.relative_to(ROOT)}")
         for match in EMAIL.findall(text):
-            if not match.endswith("@example.com"):
+            if not _allowed_email(match, path.relative_to(ROOT)):
                 problems.append(f"email {match} in {path.relative_to(ROOT)}")
     assert problems == []
