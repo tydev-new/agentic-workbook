@@ -2,6 +2,8 @@
 
 Governed AI analytics in Google Sheets and Excel, with cell-level lineage (`+N("...")`), an append-only `_lineage` tab, native charts, and AWS Context plus Bedrock AgentCore.
 
+Read the write-up: [AgenticWorkbook: Building an AI Agent That Gives Fast, Reliable Answers From Company Data](https://medium.com/@tydev2025/agenticworkbook-building-an-ai-agent-that-gives-fast-reliable-answers-from-company-data-68d94dfe88fb) (Part 1 of 3).
+
 The hero story is promotion lift and margin. **Blueberry Bash** (June 2026) is the walkthrough, with **Top 12 Produce SKUs by Gross Margin**, **Summer Banana Days**, and the **18 month produce revenue trend** beside it. The same backend still answers year over year shrink. Nothing in the synthetic merchandising set is removed to make the hero look better: 25 stores (including W-128 Cedar Opening, opened 2026-05-11), 12 produce SKUs, 18 months from 2025-01 through 2026-06, and 8 promotions.
 
 Numbers are not invented by the model. A deterministic shell applies `context/handbook/merchandising_ops_handbook.md` (HB-1.1 through HB-4.4) and writes formulas the grid can audit.
