@@ -15,6 +15,7 @@ from package_runtime import build_zip
 
 def runtime_env() -> dict[str, str]:
     values = {
+        "ANSWERABILITY_PILOT": os.environ.get("ANSWERABILITY_PILOT", ""),
         "MODEL_ID": os.environ.get("MODEL_ID", "us.anthropic.claude-haiku-5-5"),
         "EXECUTION_MODE": os.environ.get("EXECUTION_MODE", "local"),
         "GLUE_DATABASE": os.environ.get("GLUE_DATABASE", "merchandising"),
@@ -46,6 +47,8 @@ def main() -> None:
     print(f"package={zip_path}")
     if args.package_only:
         return
+    if runtime_env().get("ANSWERABILITY_PILOT") == "1" and not args.name.endswith("_pilot"):
+        parser.error("Use a separate runtime name ending in _pilot when enabling ANSWERABILITY_PILOT.")
     import boto3
 
     aws_region = region()

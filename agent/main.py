@@ -1,8 +1,8 @@
 """Bedrock AgentCore entrypoint for AgenticWorkbook.
 
-The HTTP handler returns the deterministic shell. Strands and Bedrock are
-wired for narration and for tool using sessions, and they are not allowed
-to invent a governed number. Handbook rules HB-1.1 through HB-4.4 live in
+The HTTP handler returns the deterministic shell by default. An explicit
+pilot flag enables a bounded Strands proposal and code-owned report checks.
+Handbook rules HB-1.1 through HB-4.4 live in
 ``context/handbook/merchandising_ops_handbook.md``.
 """
 
@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+
+from agent.answerability import log_decision, read_evidence, run_pilot
+
+from agent.report_catalog import planner_policy
 
 from agent.catalog import (
     AS_OF_UTC,
@@ -63,6 +67,17 @@ def load_handbook() -> str:
     return path.read_text(encoding="utf-8")
 
 
+def handle_request(payload, propose, read=read_evidence):
+    """HTTP request logic, injectable so tests drive the actual pilot path."""
+    body = payload if isinstance(payload, dict) else {}
+    prompt = str(body.get("prompt") or body.get("input") or "")
+    if os.environ.get("ANSWERABILITY_PILOT", "").strip() != "1":
+        return run_governed(prompt, body)
+    result = run_pilot(prompt, propose, read)
+    log_decision(prompt, result)
+    return result
+
+
 def build_runtime():
     """Construct the AgentCore app, the Bedrock model, and the Strands agent.
 
@@ -71,6 +86,30 @@ def build_runtime():
     from bedrock_agentcore.runtime import BedrockAgentCoreApp
     from strands import Agent, tool
     from strands.models import BedrockModel
+
+    # Pydantic ships with Strands. Keep both imports off the offline test path.
+    from pydantic import BaseModel
+
+    class ReportProposal(BaseModel):
+        metric: str | None
+        promotion: str | None
+
+    def propose_report(prompt):
+        # Fresh per request: no cross-user conversation state. No data or
+        # write tools; only Strands' structured-output mechanism is available.
+        planner = Agent(
+            model=BedrockModel(
+                model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
+                max_tokens=256,
+                temperature=0,
+            ),
+            system_prompt=planner_policy(),
+            callback_handler=None,
+        )
+        result = planner(prompt, structured_output_model=ReportProposal,
+                         limits={"turns": 3, "structured_output_attempts": 1})
+        return result.structured_output.model_dump()
+
 
     handbook = load_handbook()
 
@@ -94,12 +133,7 @@ def build_runtime():
 
     @app.entrypoint
     def invoke(payload, context=None):
-        body = payload if isinstance(payload, dict) else {}
-        prompt = str(body.get("prompt") or body.get("input") or "")
-        # The shell owns every number. The Strands agent remains available for narration.
-        _ = agent
-        _ = context
-        return run_governed(prompt, body)
+        return handle_request(payload, propose_report)
 
     return app, agent
 

@@ -158,3 +158,48 @@ A vendor file whose headers do not match the registry is handled by `production/
 ## Secrets and placeholders
 
 No account id, access key, runtime id, context id, or OIDC client id belongs in this tree. Use `<ACCOUNT_ID>`, `<DEMO_BUCKET>`, `<AGENT_CONTEXT_ID>`, `<CONNECTION_ID>`, and `<GOOGLE_OIDC_CLIENT_ID>`. The contact email in `README.md` and on the demo page is the only personal email.
+
+## Optional synthetic answerability pilot
+
+The default runtime still runs the V1 report shell. Set
+`ANSWERABILITY_PILOT=1` only on a separately named test runtime using the
+repository's synthetic dataset. This is not a tenant-authorization layer.
+Do not point it at customer data or replace the existing endpoint.
+
+The pilot covers net sales and net sales lift for named promotions in the
+catalog, at network scope. Code checks the requested scope against the
+catalog, confirms the Strands proposal, and runs a fixed, read-only query
+for those metrics in Context mode. It checks every eligible store and
+expected day before calculating a result. Promotion-period net sales does
+not require baseline data; lift requires both windows and a positive
+baseline. The checked-in dates, store list, and rules are specific to the
+synthetic example, not a general freshness or cross-source reconciliation
+policy. The metric catalog is authored in the repo; AWS Context executes
+the data query, it does not publish business definitions from the handbook.
+
+Only `ANSWER` returns a workbook preview. `ASK`, `STOP`, and `DENIED` return
+a reason and no writes or charts. The add-ins must use the corresponding
+branch code to recognize these outcomes. The pilot uses a bounded model
+call to propose a catalog request, not a general model-driven SQL loop.
+The conservative scope check intentionally stops some novel phrasings.
+Clear requests, unsupported exposure questions, and stale previews all
+have regression tests. A clarifying response asks the user to resubmit
+with the missing detail; there is no cross-request session state.
+
+Before provisioning anything:
+1. Run the Python and Node tests below on the code you plan to deploy.
+2. Use `--package-only` to inspect the artifact without making an AWS change.
+3. Agree on an isolated runtime name, synthetic Context connection, and
+   least-privilege roles. Verify read-only query and model invocation access.
+4. In a disposable workbook, first preview an answer, then ask an unsupported
+   exposure question. Check that Apply stays disabled and that no old plan is
+   usable. Verify valid and invalid baselines against the test source and record
+   the runtime version, response and workbook state. Local CI is not a live run.
+
+From the repository root, with the test environment activated:
+
+```sh
+python -m pytest -q tests/test_answerability.py
+npm --prefix excel-addin test
+python scripts/deploy_agentcore.py --package-only --zip /tmp/answerability-pilot.zip
+```

@@ -63,6 +63,8 @@ def main() -> None:
     print(f"package={zip_path}")
     if args.package_only:
         return
+    if runtime_env().get("ANSWERABILITY_PILOT") == "1" and not args.name.endswith("_pilot"):
+        parser.error("Use a separate runtime name ending in _pilot when enabling ANSWERABILITY_PILOT.")
     import boto3
 
     aws_region = region()

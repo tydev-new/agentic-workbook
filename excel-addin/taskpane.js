@@ -69,6 +69,7 @@ var PRESETS = [
 ];
 
 var latest = null;
+var previewVersion = 0;
 
 function clampSheetName(name) {
   var text = String(name == null ? "" : name).replace(/[:\\/?*\[\]]/g, " ");
@@ -203,7 +204,13 @@ function chartType(type) {
   return Excel.ChartType.columnClustered;
 }
 
+function canApply(payload) {
+  return !!payload && Array.isArray(payload.writes) && payload.writes.length > 0 &&
+    (!Object.prototype.hasOwnProperty.call(payload, "decision") || payload.decision === "ANSWER");
+}
+
 async function applySheetWrites(payload, meta) {
+  if (!canApply(payload)) throw new Error("No validated workbook preview to apply.");
   if (typeof Excel === "undefined" || !Excel.run) {
     throw new Error("Excel runtime is not available.");
   }
@@ -443,44 +450,53 @@ function bootUi() {
 }
 
 async function onPreview() {
+  var version = ++previewVersion;
+  latest = null;
+  document.getElementById("apply").disabled = true;
+  document.getElementById("diff").textContent = "";
+  renderHighlights([]);
   var prompt = document.getElementById("prompt").value.trim();
   if (!prompt) {
     setStatus("Enter a prompt.", true);
     return;
   }
-  latest = null;
-  document.getElementById("apply").disabled = true;
   setStatus("Running the governed shell...");
   try {
     var payload = await callAgent(prompt);
-    latest = payload;
+    if (version !== previewVersion) return;
+    if (!canApply(payload)) {
+      setStatus((payload && payload.message) || "No workbook preview was created.");
+      return;
+    }
     await Excel.run(async function (context) {
       var sheets = context.workbook.worksheets;
       sheets.load("items/name");
       await context.sync();
-      var names = sheets.items.map(function (sheet) {
-        return sheet.name;
-      });
-      var plan = previewPlan(payload.writes, payload.charts, names);
+      if (version !== previewVersion) return;
+      var names = sheets.items.map(function (sheet) { return sheet.name; });
       renderHighlights(payload.highlights || []);
-      renderPreview(plan);
+      renderPreview(previewPlan(payload.writes, payload.charts, names));
+      latest = payload;
       document.getElementById("apply").disabled = false;
       setStatus("Review the diff, then apply.");
     });
   } catch (error) {
-    fail(error);
+    if (version === previewVersion) fail(error);
   }
 }
 
 async function onApply() {
-  if (!latest) {
+  if (!canApply(latest)) {
     setStatus("Preview a result before applying.", true);
     return;
   }
+  var approved = latest;
+  latest = null;
+  document.getElementById("apply").disabled = true;
   setStatus("Writing the workbook...");
   try {
     var settings = settingsFromForm();
-    await applySheetWrites(latest, {
+    await applySheetWrites(approved, {
       appliedAtUtc: utcNow(),
       userEmail: settings.callerEmail || "",
     });
@@ -552,6 +568,7 @@ if (typeof module !== "undefined" && module.exports) {
     countFormulas: countFormulas,
     previewPlan: previewPlan,
     composeLineageRows: composeLineageRows,
+    canApply: canApply,
     applySheetWrites: applySheetWrites,
     clearDemoTabs: clearDemoTabs,
   };
