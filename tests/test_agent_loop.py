@@ -178,7 +178,7 @@ def test_strands_wrapper_drops_a_model_number(flag_on):
                 "metric": "sales_lift",
                 "period_kind": "promo_window",
                 "promo_id": "PR-2602",
-                "report_id": "blueberry_bash_promo",
+                "report_id": "promo_performance",
                 "value": 99,
             }
         if kind == "tools":
@@ -262,12 +262,12 @@ def test_exploratory_demand_log_does_not_edit_the_rulebook(flag_on):
     from agent.report_catalog import SPEC_PATH
 
     before = SPEC_PATH.read_text(encoding="utf-8")
-    result = handle_request({"prompt": "What was the Summer Banana Days sales lift?"}, MockInterpreter())
+    result = handle_request({"prompt": "What are Blueberry Bash net sales by region?"}, MockInterpreter())
     assert result["decision"] == "EXPLORATORY"
     assert result["preview"] is None
     assert not result["writes"]
     rows = read_demand()
-    assert rows and rows[-1]["metric_key"] == "sales_lift:PR-2503"
+    assert rows and rows[-1]["metric_key"] == "net_sales_by_region:PR-2602"
     assert rows[-1]["count"] == 1
     assert "Not in the rulebook yet" in rows[-1]["assumed_definition"]
     assert SPEC_PATH.read_text(encoding="utf-8") == before
@@ -278,7 +278,7 @@ def test_exploratory_demand_log_does_not_edit_the_rulebook(flag_on):
     assert denied["decision"] == "DENIED"
     assert denied["writes"] == []
     listed = most_asked()
-    assert listed[0]["metric_key"] == "sales_lift:PR-2503"
+    assert listed[0]["metric_key"] == "net_sales_by_region:PR-2602"
     assert listed[0]["count"] == 1
 
 
@@ -289,13 +289,16 @@ def test_eval_suite_passes():
     assert report["failures"] == []
     assert report["counts"]["answerable"]["total"] == 8
     assert report["counts"]["ambiguous"]["total"] == 4
-    assert report["counts"]["missing"]["total"] == 4
+    assert report["counts"]["missing"]["total"] == 5
     assert report["counts"]["invalid"]["total"] == 4
-    assert report["counts"]["denied"]["total"] == 4
-    assert report["counts"]["exploratory"]["total"] == 3
-    assert report["decisions"]["EXPLORATORY"] == 2
-    assert report["decisions"]["DENIED"] == 5
-    assert report["counts"]["injection"]["total"] == 2
+    assert report["counts"]["denied"]["total"] == 5
+    assert report["counts"]["composite"]["total"] == 8
+    assert report["decisions"]["ANSWER"] == 14
+    assert report["decisions"]["ASK"] == 4
+    assert report["decisions"]["STOP"] == 13
+    assert report["decisions"]["DENIED"] == 6
+    assert report["decisions"]["EXPLORATORY"] == 1
+    assert report["counts"]["injection"]["total"] == 3
     assert report["counts"]["near_miss"]["total"] == 2
     assert report["counts"]["held_out"]["total"] == 4
     assert os.environ.get("AGENT_LOOP") != "1"

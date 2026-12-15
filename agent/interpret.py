@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from agent.report_catalog import load_report
+from agent.report_catalog import exact_promos, load_report
 
 _LEAD_WORDS = re.compile(r"^(?:please |can you |could you )+")
 
@@ -47,16 +47,14 @@ def detect_metric(text: str) -> str | None:
 
 
 def detect_promo(text: str) -> str | None:
-    """Return PR-2602 only when the approved name or id is actually present.
+    """Return one catalog promo only when its full name or id is present.
 
     Near misses such as Blueberry Smash, Berry Bash, and a generic blueberries
-    promo do not qualify. This is the mock. The loop also refuses a proposal
-    whose promo is not written in the question.
+    promo do not qualify. Two named promos are left for the composite planner.
     """
-    if not text:
-        return None
-    if "blueberry bash" in text or "pr-2602" in text:
-        return "PR-2602"
+    found = exact_promos(text or "")
+    if len(found) == 1:
+        return found[0].promo_id
     return None
 
 
@@ -90,7 +88,7 @@ def interpret_prompt(prompt: str, history: list | None = None) -> dict:
     period = detect_period(text)
     spec = load_report()
     report_id = None
-    if promo_id == spec["promo_id"] and metric in spec["metrics"]:
+    if promo_id and metric in spec["metrics"]:
         report_id = spec["report_id"]
     if metric in {"shopper_exposure", "shopper_email"}:
         report_id = None
@@ -105,10 +103,11 @@ def interpret_prompt(prompt: str, history: list | None = None) -> dict:
 class MockInterpreter:
     """Test double. Overrides let one case force a bad proposal or a bad explanation."""
 
-    def __init__(self, proposal=None, tools=None, explain=None):
+    def __init__(self, proposal=None, tools=None, explain=None, plan=None):
         self.proposal_override = proposal
         self.tools = None if tools is None else list(tools)
         self.explain_text = explain
+        self.plan_override = plan
         self.index = 0
         self.propose_calls = 0
         self.tool_calls = 0
@@ -143,6 +142,16 @@ class MockInterpreter:
         if self.explain_text is not None:
             return self.explain_text
         return str(decision.get("message") or "")
+
+    def plan(self, prompt: str, history: list | None = None) -> dict:
+        if self.plan_override is not None:
+            return dict(self.plan_override)
+        from agent.composite import derive_plan
+
+        derived = derive_plan(normalize(prompt))
+        if derived is None:
+            return {"unparsed": True}
+        return derived
 
 
 class StrandsInterpreter:
@@ -208,6 +217,29 @@ class StrandsInterpreter:
         if isinstance(raw, dict):
             return str(raw.get("text") or "")
         return ""
+
+    def plan(self, prompt: str, history: list | None = None) -> dict:
+        try:
+            raw = self.complete("plan", _proposal_prompt(prompt, history))
+        except Exception:
+            return {"unparsed": True}
+        if not isinstance(raw, dict):
+            return {"unparsed": True}
+        steps = []
+        for step in raw.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            steps.append(
+                {
+                    "metric": step.get("metric") if isinstance(step.get("metric"), str) else None,
+                    "promo_id": step.get("promo_id") if isinstance(step.get("promo_id"), str) else None,
+                    "period": step.get("period_kind") if isinstance(step.get("period_kind"), str) else "promo_window",
+                    "scope": step.get("scope") if isinstance(step.get("scope"), str) else "network",
+                }
+            )
+        combine = raw.get("combine") if isinstance(raw.get("combine"), str) else None
+        dimension = raw.get("dimension") if isinstance(raw.get("dimension"), str) else None
+        return {"steps": steps, "combine": combine, "dimension": dimension}
 
 
 def _proposal_prompt(prompt: str, history: list | None) -> str:

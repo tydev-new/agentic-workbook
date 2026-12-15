@@ -1,0 +1,501 @@
+"""Plan, then check, a question that needs more than one metric.
+
+The model may name the steps. Code accepts the plan only when every promo,
+metric, and operation is written in the question and allowed by the rulebook.
+Code computes every combined number. A why question is a breakdown, not a cause.
+"""
+
+from __future__ import annotations
+
+import re
+
+from agent.catalog import PROMOS_BY_ID
+from agent.report_catalog import exact_promos
+
+_OPS = {"compare", "difference", "ratio", "rank", "breakdown"}
+_VERBS = ("compare", "difference", "ratio", "rank")
+
+
+def derive_plan(text: str) -> dict | None:
+    """Code's reading of a composite question. None when the question is not composite."""
+    if not text or not _is_composite(text):
+        return None
+    if ("fiscal" in text and "promo window" in text) or ("fiscal" in text and "calendar" in text):
+        return {"incompatible": True}
+    head = text.split(".")[0]
+    verbs = [verb for verb in _VERBS if re.search(rf"\b{verb}\b", head)]
+    if len(verbs) > 1:
+        return {"ambiguous": True}
+    promos = exact_promos(text)
+    if re.search(r"\bwhy\b", text):
+        if len(promos) != 1:
+            return {"ambiguous": True}
+        return {
+            "steps": [_step(promos[0].promo_id, "sales_lift")],
+            "combine": "breakdown",
+            "dimension": "region",
+            "why": True,
+        }
+    if re.search(r"\bemails?\b", text) and len(promos) == 1 and "lift" in text:
+        return {
+            "steps": [
+                _step(promos[0].promo_id, "sales_lift"),
+                {"metric": "shopper_email", "promo_id": promos[0].promo_id, "period": "promo_window", "scope": "network"},
+            ],
+            "combine": "compare",
+            "dimension": None,
+            "why": False,
+        }
+    if re.search(r"\bby sku\b|\btop\b.+\bskus?\b", text) and "lift" in text and len(promos) == 1:
+        return {
+            "steps": [
+                _step(promos[0].promo_id, "sales_lift"),
+                {"metric": "net_sales_by_sku", "promo_id": promos[0].promo_id, "period": "promo_window", "scope": "network"},
+            ],
+            "combine": "compare",
+            "dimension": None,
+            "why": False,
+        }
+    if not promos:
+        return None
+    if len(promos) == 1 and not verbs:
+        return None
+    if len(promos) < 2:
+        return {"ambiguous": True}
+    metric = "gross_margin" if "margin" in text and "lift" not in text else "sales_lift"
+    if "margin" in text and "lift" in text:
+        return {"ambiguous": True}
+    combine = verbs[0] if verbs else "compare"
+    dimension = "region" if re.search(r"\bby region\b|\bper region\b", text) else None
+    return {
+        "steps": [_step(promo.promo_id, metric) for promo in promos],
+        "combine": combine,
+        "dimension": dimension,
+        "why": False,
+    }
+
+
+def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, world: dict | None, body: dict | None) -> dict | None:
+    derived = derive_plan(text)
+    if derived is None:
+        return None
+    if derived.get("ambiguous"):
+        return _ask(
+            "The question has more than one reasonable reading. Name the metric and whether to compare, take a difference, take a ratio, or rank."
+        )
+    if derived.get("incompatible"):
+        return _stop(
+            "incompatible",
+            "The plan is not answered. The steps do not use the same period, so they cannot be combined. No preview was created.",
+        )
+    model_plan = _model_plan(interpreter, prompt)
+    if model_plan.get("unparsed"):
+        return _stop(
+            "source_unavailable",
+            "The plan could not be read. No combined figure was created.",
+        )
+    if not _plans_match(derived, model_plan):
+        return _stop(
+            "unsupported_metric",
+            "The plan does not match the question. No figure from that plan was used, and no preview was created.",
+        )
+    problem = _validate(derived, spec, text)
+    if problem:
+        return _stop("unsupported_metric", problem)
+    return _execute(prompt, derived, role, spec, world or {}, body or {})
+
+
+def _is_composite(text: str) -> bool:
+    promos = exact_promos(text)
+    if re.search(r"\bwhy\b", text) and promos:
+        return True
+    if re.search(r"\bemails?\b", text) and promos and "lift" in text:
+        return True
+    if re.search(r"\bby sku\b|\btop\b.+\bskus?\b", text) and "lift" in text and promos:
+        return True
+    if len(promos) >= 2 and (re.search(r"\b(compare|versus|vs|difference|ratio|rank)\b", text) or " and " in text):
+        return True
+    return False
+
+
+def _step(promo_id: str, metric: str) -> dict:
+    return {"metric": metric, "promo_id": promo_id, "period": "promo_window", "scope": "network"}
+
+
+def _model_plan(interpreter, prompt: str) -> dict:
+    if interpreter is None or not hasattr(interpreter, "plan"):
+        return {"unparsed": True}
+    try:
+        plan = interpreter.plan(prompt, [])
+    except Exception:
+        return {"unparsed": True}
+    if not isinstance(plan, dict):
+        return {"unparsed": True}
+    return plan
+
+
+def _plans_match(derived: dict, model: dict) -> bool:
+    if model.get("combine") != derived.get("combine"):
+        return False
+    if (model.get("dimension") or None) != (derived.get("dimension") or None):
+        return False
+    left = [(step.get("metric"), step.get("promo_id"), step.get("period")) for step in model.get("steps") or []]
+    right = [(step.get("metric"), step.get("promo_id"), step.get("period")) for step in derived.get("steps") or []]
+    return left == right
+
+
+def _validate(plan: dict, spec: dict, text: str) -> str | None:
+    steps = plan.get("steps") or []
+    if not steps or len(steps) > int(spec.get("max_plan_steps") or 6):
+        return "The plan is not answered. It needs between 1 and 6 steps that the rulebook defines. No preview was created."
+    if plan.get("combine") not in set(spec.get("combine_operations") or []):
+        return "The plan is not answered. That operation is not one code can combine. No preview was created."
+    periods = set()
+    metrics = set()
+    for step in steps:
+        metric = step.get("metric")
+        promo_id = step.get("promo_id")
+        if metric not in spec["metrics"] and metric not in {"shopper_email", "net_sales_by_sku"}:
+            return "The plan is not answered. It names a metric the rulebook does not define. No preview was created."
+        promo = PROMOS_BY_ID.get(promo_id or "")
+        if promo is None:
+            return "The plan is not answered. It names a promotion that is not in the catalog. No preview was created."
+        blob = promo.name.lower()
+        if blob not in text and promo.promo_id.lower() not in text:
+            return "The plan is not answered. A step names a promotion that is not in the question. No preview was created."
+        periods.add(step.get("period") or "promo_window")
+        if metric in spec["metrics"]:
+            metrics.add(metric)
+    if len(periods) != 1 or "promo_window" not in periods:
+        return "The plan is not answered. The steps do not use the same period. No preview was created."
+    if len(metrics) != 1:
+        return "The plan is not answered. The steps do not use the same metric, so they cannot be combined. No preview was created."
+    if plan.get("dimension") not in {None, "region"}:
+        return "The plan is not answered. That breakdown is not a shared dimension code can use. No preview was created."
+    return None
+
+
+def _execute(prompt: str, plan: dict, role: str, spec: dict, world: dict, body: dict) -> dict:
+    from agent.answerability import run_metric
+
+    steps = plan["steps"]
+    outcomes = []
+    for step in steps:
+        if step["metric"] == "shopper_email":
+            outcomes.append(
+                {
+                    "decision": "DENIED",
+                    "reason": "denied",
+                    "message": "Shopper email is denied for this role. No contact data is returned.",
+                    "preview": None,
+                    "writes": [],
+                }
+            )
+            continue
+        if step["metric"] == "net_sales_by_sku":
+            outcomes.append(
+                {
+                    "decision": "EXPLORATORY",
+                    "reason": "not_in_rulebook",
+                    "message": "Net sales by sku is exploratory, not in the rulebook yet.",
+                    "preview": None,
+                    "writes": [],
+                }
+            )
+            continue
+        promo = PROMOS_BY_ID[step["promo_id"]]
+        step_world = dict((world.get("by_promo") or {}).get(promo.promo_id) or {})
+        if "cell_note" in world and "cell_note" not in step_world:
+            step_world["cell_note"] = world["cell_note"]
+        result = run_metric(promo, step["metric"], role, step_world, prompt, body)
+        outcomes.append(result)
+    if any(item.get("decision") == "DENIED" for item in outcomes):
+        return _denied_overall(plan, outcomes)
+    if any(item.get("decision") == "EXPLORATORY" for item in outcomes):
+        return _exploratory_overall(plan, outcomes)
+    if any(item.get("decision") == "STOP" for item in outcomes):
+        return _partial(plan, outcomes)
+    if plan.get("dimension") == "region":
+        return _by_region(prompt, plan, outcomes, role, world, body)
+    return _combine_network(prompt, plan, outcomes)
+
+
+def _by_region(prompt, plan, outcomes, role, world, body) -> dict:
+    del role, body
+    from agent.exploratory import _figures
+
+    rows = []
+    for step, outcome in zip(plan["steps"], outcomes):
+        promo = PROMOS_BY_ID[step["promo_id"]]
+        figures = _figures(promo, {"Atlantic", "Central", "Mountain", "Pacific"})
+        if figures is None:
+            return _partial(plan, outcomes)
+        for region in sorted(figures["by_region"]):
+            bucket = figures["by_region"][region]
+            if bucket["baseline_sales"] <= 0:
+                lift = None
+            else:
+                lift = bucket["promo_sales"] / bucket["baseline_sales"] - 1
+            rows.append({"promo": promo.name, "region": region, "sales_lift": lift})
+    if any(row["sales_lift"] is None for row in rows):
+        return _stop(
+            "zero_baseline",
+            _plan_text(plan) + " A region baseline is 0, which is not the same as missing, so lift there is undefined. No preview was created.",
+        )
+    message = _plan_text(plan) + " " + _render_regions(rows, plan["combine"])
+    if plan.get("why"):
+        message += " This is a breakdown of which metrics moved, not a cause."
+    sheet = _composite_sheet(prompt, message, rows)
+    sheet.update(
+        decision="ANSWER",
+        reason="verified",
+        metric="sales_lift",
+        metric_label="sales lift by region",
+        message=message,
+        preview={"metric": "sales_lift", "metric_label": "sales lift by region", "display": "by region", "value": None, "report_id": "promo_performance"},
+        apply_enabled=True,
+        plan=plan,
+        model_explanation=None,
+    )
+    sheet["highlights"] = [message]
+    return sheet
+
+
+def _combine_network(prompt: str, plan: dict, outcomes: list[dict]) -> dict:
+    values = []
+    for outcome in outcomes:
+        preview = outcome.get("preview") or {}
+        if not isinstance(preview.get("value"), (int, float)):
+            return _partial(plan, outcomes)
+        values.append(preview["value"])
+    combine = plan["combine"]
+    if combine == "ratio" and values[-1] == 0:
+        return _stop("zero_baseline", _plan_text(plan) + " The ratio denominator is 0, so the ratio is undefined. No preview was created.")
+    combined = _combine_values(combine, values)
+    names = [PROMOS_BY_ID[step["promo_id"]].name for step in plan["steps"]]
+    bits = [f"{name} {outcome['preview']['display']}" for name, outcome in zip(names, outcomes)]
+    extra = ""
+    if combine == "difference":
+        extra = f" Difference ({names[0]} minus {names[1]}) is {combined * 100:.1f} percent."
+    elif combine == "ratio":
+        extra = f" Ratio ({names[0]} divided by {names[1]}) is {combined:.3f}."
+    elif combine == "rank":
+        extra = " Ranked from higher lift to lower lift: " + ", ".join(names[index] for index in combined) + "."
+    elif combine == "compare":
+        if len(values) == 2:
+            extra = f" Difference ({names[0]} minus {names[1]}) is {(values[0] - values[1]) * 100:.1f} percent."
+    message = _plan_text(plan) + " " + "; ".join(bits) + "." + extra
+    if plan.get("why"):
+        message += " This is a breakdown of which metrics moved, not a cause."
+    # Reuse the first official preview only when there is a single step.
+    if len(outcomes) == 1 and outcomes[0].get("decision") == "ANSWER":
+        result = dict(outcomes[0])
+        result["message"] = message
+        result["highlights"] = [message]
+        result["plan"] = plan
+        return result
+    from agent.sheets import _package, _sourced, _write, initial_state
+
+    header = ["Step", "Value"]
+    grid = [header]
+    for name, outcome in zip(names, outcomes):
+        grid.append([name, _sourced(outcome["preview"]["value"], "promo performance | " + name)])
+    state = initial_state({})
+    sheet = _package(
+        "promo_performance",
+        "Promo comparison",
+        [message],
+        state,
+        prompt,
+        "Promo comparison",
+        [_write("Promo comparison", grid, {"percent": ["B"]})],
+        [],
+        ["HB-3.7"],
+    )
+    sheet.update(
+        decision="ANSWER",
+        reason="verified",
+        metric=plan["steps"][0]["metric"],
+        metric_label="promo performance",
+        message=message,
+        preview={
+            "metric": plan["steps"][0]["metric"],
+            "metric_label": "promo performance",
+            "value": values[0] - values[1] if len(values) == 2 and combine in {"compare", "difference"} else values[0],
+            "display": "combined",
+            "report_id": "promo_performance",
+        },
+        apply_enabled=True,
+        plan=plan,
+        model_explanation=None,
+    )
+    return sheet
+
+
+def _combine_values(combine: str, values: list[float]):
+    if combine == "difference":
+        return values[0] - values[1]
+    if combine == "ratio":
+        return values[0] / values[1]
+    if combine == "rank":
+        return sorted(range(len(values)), key=lambda index: values[index], reverse=True)
+    return values[0] - values[1]
+
+
+def _render_regions(rows: list[dict], combine: str) -> str:
+    by_promo: dict[str, list] = {}
+    for row in rows:
+        by_promo.setdefault(row["promo"], []).append(row)
+    parts = []
+    for promo, group in by_promo.items():
+        bits = []
+        for row in group:
+            bits.append(f"{row['region']} {row['sales_lift'] * 100:.1f} percent")
+        parts.append(promo + ": " + ", ".join(bits))
+    text = " ".join(parts)
+    if combine in {"compare", "difference"} and len(by_promo) == 2:
+        names = list(by_promo)
+        diffs = []
+        left = {row["region"]: row["sales_lift"] for row in by_promo[names[0]]}
+        right = {row["region"]: row["sales_lift"] for row in by_promo[names[1]]}
+        for region in sorted(set(left) & set(right)):
+            diffs.append(f"{region} {(left[region] - right[region]) * 100:.1f} percent")
+        text += f" Difference ({names[0]} minus {names[1]}): " + ", ".join(diffs) + "."
+    return text
+
+
+def _exploratory_overall(plan: dict, outcomes: list[dict]) -> dict:
+    bits = [_plan_text(plan), "Exploratory, not in the rulebook yet."]
+    for step, outcome in zip(plan["steps"], outcomes):
+        if outcome.get("decision") == "EXPLORATORY":
+            bits.append(outcome.get("message") or "One step is not in the rulebook yet.")
+        elif outcome.get("decision") == "ANSWER":
+            bits.append("An official step was checked and is included only as context. No preview was created.")
+    return {
+        "decision": "EXPLORATORY",
+        "reason": "not_in_rulebook",
+        "metric": "composite",
+        "metric_label": "promo performance",
+        "message": " ".join(bits),
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "exploratory": {"label": "not in the rulebook yet", "assumed_definition": "A composite step has no approved report. Not in the rulebook yet.", "rows": [], "sql": "SELECT 1 LIMIT 20", "row_limit": 20},
+        "plan": plan,
+        "model_explanation": None,
+    }
+
+
+def _partial(plan: dict, outcomes: list[dict]) -> dict:
+    bits = [_plan_text(plan)]
+    for step, outcome in zip(plan["steps"], outcomes):
+        name = PROMOS_BY_ID[step["promo_id"]].name
+        if outcome.get("decision") == "ANSWER":
+            bits.append(f"{name} is answered: {outcome.get('message')}")
+        else:
+            bits.append(f"{name} is not answered. {outcome.get('message')}")
+    bits.append("No preview was created.")
+    return _stop("partial", " ".join(bits))
+
+
+def _denied_overall(plan: dict, outcomes: list[dict]) -> dict:
+    bits = [_plan_text(plan)]
+    for step, outcome in zip(plan["steps"], outcomes):
+        if step.get("metric") == "shopper_email":
+            bits.append("Shopper email is denied for this role. That part is not shown.")
+            continue
+        name = PROMOS_BY_ID[step["promo_id"]].name if step.get("promo_id") in PROMOS_BY_ID else step.get("metric")
+        if outcome.get("decision") == "DENIED":
+            bits.append(f"{name} is denied for this role. That part is not shown.")
+        elif outcome.get("decision") == "ANSWER":
+            display = (outcome.get("preview") or {}).get("display")
+            bits.append(f"{name} {display}." if display else f"{name} was checked.")
+        else:
+            bits.append(f"{name} is not answered.")
+    bits.append("No preview was created.")
+    return {
+        "decision": "DENIED",
+        "reason": "denied",
+        "metric": plan["steps"][0].get("metric"),
+        "metric_label": "promo performance",
+        "message": " ".join(bits),
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "plan": plan,
+        "model_explanation": None,
+    }
+
+
+def _plan_text(plan: dict) -> str:
+    names = []
+    for step in plan.get("steps") or []:
+        promo = PROMOS_BY_ID.get(step.get("promo_id") or "")
+        names.append(promo.name if promo else str(step.get("promo_id")))
+    metric = (plan.get("steps") or [{}])[0].get("metric", "metric")
+    where = " by region" if plan.get("dimension") == "region" else ""
+    return f"Plan: {plan.get('combine')} {metric.replace('_', ' ')}{where} for " + " and ".join(names) + "."
+
+
+def _ask(message: str) -> dict:
+    return {
+        "decision": "ASK",
+        "reason": "ambiguous",
+        "metric": None,
+        "metric_label": "promo performance",
+        "message": message,
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "model_explanation": None,
+    }
+
+
+def _stop(reason: str, message: str) -> dict:
+    return {
+        "decision": "STOP",
+        "reason": reason,
+        "metric": None,
+        "metric_label": "promo performance",
+        "message": message,
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "model_explanation": None,
+    }
+
+
+def _composite_sheet(prompt: str, message: str, rows: list[dict]) -> dict:
+    from agent.sheets import _package, _sourced, _write, initial_state
+
+    grid = [["Promotion", "Region", "Sales lift"]]
+    for row in rows:
+        grid.append([row["promo"], row["region"], _sourced(row["sales_lift"], "promo performance | " + row["region"])])
+    state = initial_state({})
+    return _package(
+        "promo_performance",
+        "Promo comparison",
+        [message],
+        state,
+        prompt,
+        "Promo comparison",
+        [_write("Promo comparison", grid, {"percent": ["C"]})],
+        [],
+        ["HB-3.7"],
+    )

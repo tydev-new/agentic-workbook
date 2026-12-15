@@ -103,7 +103,18 @@ def build_runtime():
     class Explanation(BaseModel):
         text: str = ""
 
-    schemas = {"proposal": ReportProposal, "tools": ToolPlan, "explain": Explanation}
+    class PlanStep(BaseModel):
+        metric: str | None = None
+        promo_id: str | None = None
+        period_kind: str | None = None
+        scope: str | None = None
+
+    class CompositePlan(BaseModel):
+        steps: list[PlanStep] = []
+        combine: str | None = None
+        dimension: str | None = None
+
+    schemas = {"proposal": ReportProposal, "tools": ToolPlan, "explain": Explanation, "plan": CompositePlan}
 
     def complete(kind, prompt_text):
         # Fresh planner per call, no conversation state, no data tools, no write tool.

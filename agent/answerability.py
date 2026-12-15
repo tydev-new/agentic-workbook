@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from agent.catalog import AS_OF_UTC, PROMOS_BY_ID, SKUS_BY_ID
 from agent.interpret import detect_metric, normalize
 from agent.metrics import baseline_dates, eligible_stores, iter_daily_facts
-from agent.report_catalog import load_report
+from agent.report_catalog import bind_report, exact_promos, load_report
 from agent.sheets import (
     _chart,
     _emit_trace,
@@ -137,6 +137,11 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             None,
             "Blueberry Bash sales lift",
         )
+    from agent.composite import maybe_composite
+
+    composite = maybe_composite(prompt, text, role, spec, interpreter, world, body)
+    if composite is not None:
+        return composite
     if CONTACT.search(text):
         return _denied(
             "denied",
@@ -145,7 +150,8 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             "Shopper email",
         )
     if EXPOSURE.search(text):
-        label = "Blueberry Bash shopper exposure" if _names_promo(text, spec) else "Shopper exposure"
+        named_here = exact_promos(text)
+        label = f"{named_here[0].name} shopper exposure" if len(named_here) == 1 else "Shopper exposure"
         return _stop(
             "missing_data",
             f"{label} is not answered. Exposure data is missing. No estimate is used.",
@@ -169,6 +175,9 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         for turn in history
         if isinstance(turn, dict) and turn.get("role") == "user"
     ))
+    named = exact_promos(text) or exact_promos(prior)
+    if len(named) == 1:
+        spec = bind_report(named[0])
     stated = detect_metric(text) or detect_metric(prior)
     blob = normalize(text + " " + prior)
     grounded = _names_promo(blob, spec)
@@ -535,7 +544,48 @@ def _resolve_period(text: str) -> dict:
 
 
 def _names_promo(text: str, spec: dict) -> bool:
-    return spec["promo_name"].lower() in text or spec["promo_id"].lower() in text
+    if spec.get("promo_name"):
+        return spec["promo_name"].lower() in text or str(spec.get("promo_id", "")).lower() in text
+    return len(exact_promos(text)) == 1
+
+
+def run_metric(promo, metric_id: str, role: str, world: dict | None, prompt: str, body: dict | None) -> dict:
+    """Run one official metric for one catalog promo. Used by the composite planner."""
+    spec = bind_report(promo)
+    metric = spec["metrics"].get(metric_id)
+    if metric is None:
+        return _stop(
+            "unsupported_metric",
+            f"{metric_id} is not an approved metric. No preview was created.",
+            metric_id,
+            metric_id,
+        )
+    label = metric["label"]
+    if role not in spec["allowed_roles"]:
+        return _denied(
+            "denied",
+            f"{label} is not answered. This role cannot run that report.",
+            metric_id,
+            label,
+        )
+    proposal = {
+        "metric": metric_id,
+        "period": {"kind": "promo_window"},
+        "scope": {"promo_id": promo.promo_id},
+        "report_id": spec["report_id"],
+    }
+
+    class _Need:
+        def next_tool(self, _proposal, used):
+            for name in metric["required_tools"]:
+                if name not in used:
+                    return name
+            return None
+
+    bundle = _Bundle(world or {}, promo)
+    evidence, used, refused = _gather(_Need(), proposal, spec, bundle)
+    loop = {"lookups": len(used), "cap": int(spec["lookup_cap"]), "tools": used, "refused": refused}
+    return _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, body or {})
 
 
 def _near_miss(text: str) -> bool:

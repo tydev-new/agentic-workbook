@@ -33,11 +33,9 @@ def consider_exploratory(prompt: str, text: str, role: str, spec: dict, stated: 
     if promo is None or kind is None:
         return None
     sliced = bool(re.search(r"\bby region\b|\bper region\b|\beach region\b|\bby sku\b|\btop\b.+\bskus?\b", text))
-    official = (
-        promo.promo_id == spec["promo_id"]
-        and not sliced
-        and kind in spec["metrics"]
-    )
+    # Any catalog promo uses the official report when the metric is approved
+    # and the question is not a breakout. Missing data is a stop, decided later.
+    official = (not sliced) and kind in spec["metrics"]
     if official:
         return None
     return _run(prompt, text, role, spec, promo, kind)
