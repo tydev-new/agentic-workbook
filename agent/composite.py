@@ -62,8 +62,16 @@ def derive_plan(text: str) -> dict | None:
         return None
     if len(promos) < 2:
         return {"ambiguous": True}
-    metric = "gross_margin" if "margin" in text and "lift" not in text else "sales_lift"
-    if "margin" in text and "lift" in text:
+    from agent.report_catalog import without_negations
+
+    clean = without_negations(text)
+    if "margin" in clean and "lift" in clean:
+        return {"ambiguous": True}
+    if "margin" in clean and "lift" not in clean:
+        metric = "gross_margin"
+    elif "lift" in clean or "perform" in clean:
+        metric = "sales_lift"
+    else:
         return {"ambiguous": True}
     combine = verbs[0] if verbs else "compare"
     dimension = "region" if re.search(r"\bby region\b|\bper region\b", text) else None
@@ -160,9 +168,12 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
         promo = PROMOS_BY_ID.get(promo_id or "")
         if promo is None:
             return "The plan is not answered. It names a promotion that is not in the catalog. No preview was created."
+        from agent.report_catalog import without_negations
+
+        clean = without_negations(text)
         blob = promo.name.lower()
-        if blob not in text and promo.promo_id.lower() not in text:
-            return "The plan is not answered. A step names a promotion that is not in the question. No preview was created."
+        if blob not in clean and promo.promo_id.lower() not in clean:
+            return "The plan is not answered. A step names a promotion that was excluded or is not in the question. No preview was created."
         periods.add(step.get("period") or "promo_window")
         if metric in spec["metrics"]:
             metrics.add(metric)
@@ -281,9 +292,13 @@ def _combine_network(prompt: str, plan: dict, outcomes: list[dict]) -> dict:
         extra = f" Ratio ({names[0]} divided by {names[1]}) is {combined:.3f}."
     elif combine == "rank":
         extra = " Ranked from higher lift to lower lift: " + ", ".join(names[index] for index in combined) + "."
-    elif combine == "compare":
-        if len(values) == 2:
-            extra = f" Difference ({names[0]} minus {names[1]}) is {(values[0] - values[1]) * 100:.1f} percent."
+    elif combine == "compare" and len(values) == 2:
+        gap = values[0] - values[1]
+        if plan["steps"][0]["metric"] == "sales_lift":
+            extra = f" Difference ({names[0]} minus {names[1]}) is {gap * 100:.1f} percent."
+        else:
+            sign = "-" if gap < 0 else ""
+            extra = f" Difference ({names[0]} minus {names[1]}) is {sign}${abs(gap):,.2f}."
     message = _plan_text(plan) + " " + "; ".join(bits) + "." + extra
     if plan.get("why"):
         message += " This is a breakdown of which metrics moved, not a cause."

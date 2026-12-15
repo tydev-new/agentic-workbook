@@ -102,11 +102,10 @@ def _run_one(case: dict, history: list) -> dict:
         explain=case.get("explain"),
         plan=case.get("plan"),
     )
-    return handle_request(
-        {"prompt": case["prompt"], "role": case.get("role"), "history": history},
-        interpreter,
-        case.get("world"),
-    )
+    payload = {"prompt": case["prompt"], "history": history}
+    if not case.get("omit_role"):
+        payload["role"] = case.get("role") or "merchandising_analyst"
+    return handle_request(payload, interpreter, case.get("world"))
 
 
 def _grade_decision(case: dict, result: dict) -> tuple[list[str], bool]:
@@ -339,7 +338,7 @@ def run_suite() -> dict:
 
 def format_report(report: dict) -> str:
     lines = []
-    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo"]:
+    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo", "negation"]:
         bucket = report["counts"].get(name, {"pass": 0, "total": 0})
         lines.append(f"{name}: {bucket['pass']}/{bucket['total']}")
     for name in ("ANSWER", "ASK", "STOP", "DENIED", "EXPLORATORY"):
@@ -358,7 +357,7 @@ def format_report(report: dict) -> str:
 def main() -> int:
     report = run_suite()
     print(format_report(report))
-    expected = {"answerable": 8, "ambiguous": 4, "missing": 5, "invalid": 4, "denied": 5, "composite": 8}
+    expected = {"answerable": 8, "ambiguous": 4, "missing": 5, "invalid": 4, "denied": 7, "composite": 8, "negation": 8}
     for name, total in expected.items():
         if report["counts"].get(name, {}).get("total") != total:
             print(f"category {name} has {report['counts'].get(name)} cases, expected {total}")

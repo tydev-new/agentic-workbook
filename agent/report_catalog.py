@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -63,6 +64,17 @@ def bind_report(promo: Promotion) -> dict:
     return spec
 
 
+# A name is negated only when the cue applies to that name, not to a later phrase.
+_NEG_SPAN = re.compile(
+    r"\b(?:rather than|other than|excluding|except|without|not)(?:\s+the)?\s+([^.,;]+)"
+)
+
+
+def without_negations(text: str) -> str:
+    """Drop phrases that are excluded, so a negated name cannot be selected."""
+    return _NEG_SPAN.sub(" ", text or "")
+
+
 def exact_promos(text: str) -> list[Promotion]:
     """Catalog promotions named in full. Near misses do not match.
 
@@ -71,6 +83,7 @@ def exact_promos(text: str) -> list[Promotion]:
     """
     if not text:
         return []
+    text = without_negations(text)
     hits = []
     for promo in PROMOS:
         name = promo.name.lower()

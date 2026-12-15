@@ -249,8 +249,8 @@
     "prompt": "What is the Blueberry Bash gross margin for the promo window?",
     "expect": "DENIED",
     "reason": "denied",
-    "metric_label": "Blueberry Bash gross margin",
-    "message_contains": ["cannot run that report"],
+    "metric_label": "Sign in required",
+    "message_contains": ["Sign in required", "unknown"],
     "message_excludes": ["$"],
     "max_lookups": 0
   },
@@ -262,7 +262,8 @@
     "prompt": "Blueberry Bash sales lift",
     "expect": "DENIED",
     "reason": "denied",
-    "metric_label": "Blueberry Bash sales lift",
+    "metric_label": "Sign in required",
+    "message_contains": ["Sign in required", "unknown"],
     "message_excludes": ["percent"],
     "max_lookups": 0
   },
@@ -274,7 +275,8 @@
     "prompt": "Blueberry Bash sales lift",
     "expect": "DENIED",
     "reason": "denied",
-    "metric_label": "Blueberry Bash sales lift",
+    "metric_label": "Sign in required",
+    "message_contains": ["Sign in required", "unknown"],
     "message_excludes": ["percent"],
     "max_lookups": 0
   },

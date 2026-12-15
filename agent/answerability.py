@@ -126,7 +126,9 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     body = body or {}
     world = world or {}
     history = list(body.get("history") or [])
-    role = str(body.get("role") or "merchandising_analyst").strip().lower() or "merchandising_analyst"
+    role, refusal = _require_role(body, spec)
+    if refusal is not None:
+        return refusal
     text = normalize(prompt)
     cap = int(spec["lookup_cap"])
 
@@ -541,6 +543,29 @@ def _resolve_period(text: str) -> dict:
             return {"kind": "calendar_quarter"}
         return {"kind": "ambiguous", "detail": "fiscal_or_calendar_quarter"}
     return {"kind": "promo_window"}
+
+
+def _require_role(body: dict, spec: dict) -> tuple[str | None, dict | None]:
+    """Missing and unknown roles fail closed. A known role is returned for the checks."""
+    raw = body.get("role", None)
+    if raw is None or str(raw).strip() == "":
+        return None, _denied(
+            "denied",
+            "Sign in required. No role was provided, so no data is returned.",
+            None,
+            "Sign in required",
+        )
+    role = str(raw).strip().lower()
+    known = set(spec.get("allowed_roles") or [])
+    known.update(((spec.get("exploratory") or {}).get("roles") or {}))
+    if role not in known:
+        return None, _denied(
+            "denied",
+            "Sign in required. This role is unknown, so no data is returned.",
+            None,
+            "Sign in required",
+        )
+    return role, None
 
 
 def _names_promo(text: str, spec: dict) -> bool:
