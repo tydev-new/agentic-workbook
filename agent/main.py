@@ -1,8 +1,8 @@
 """Bedrock AgentCore entrypoint for AgenticWorkbook.
 
-The HTTP handler returns the deterministic shell. Strands and Bedrock are
-wired for narration and for tool using sessions, and they are not allowed
-to invent a governed number. Handbook rules HB-1.1 through HB-4.4 live in
+The HTTP handler returns the deterministic shell unless AGENT_LOOP is 1.
+That flag runs a bounded proposal, read-only lookups, and code-owned checks.
+Handbook rules HB-1.1 through HB-4.4 live in
 ``context/handbook/merchandising_ops_handbook.md``.
 """
 
@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+
+from agent.answerability import log_decision, run_agent_loop
+from agent.report_catalog import planner_policy
 
 from agent.catalog import (
     AS_OF_UTC,
@@ -63,15 +66,69 @@ def load_handbook() -> str:
     return path.read_text(encoding="utf-8")
 
 
+def agent_loop_enabled() -> bool:
+    return os.environ.get("AGENT_LOOP", "").strip() == "1"
+
+
+def handle_request(payload, interpreter=None, world=None):
+    """HTTP request logic. Tests pass a mock interpreter and never call AWS."""
+    body = payload if isinstance(payload, dict) else {}
+    prompt = str(body.get("prompt") or body.get("input") or "")
+    if not agent_loop_enabled():
+        return run_governed(prompt, body)
+    result = run_agent_loop(prompt, body, interpreter, world)
+    log_decision(prompt, result)
+    return result
+
+
 def build_runtime():
     """Construct the AgentCore app, the Bedrock model, and the Strands agent.
 
     Imported lazily so unit tests can exercise the shell without AWS packages.
     """
     from bedrock_agentcore.runtime import BedrockAgentCoreApp
+    from pydantic import BaseModel
     from strands import Agent, tool
     from strands.models import BedrockModel
 
+    class ReportProposal(BaseModel):
+        metric: str | None = None
+        period_kind: str | None = None
+        promo_id: str | None = None
+        report_id: str | None = None
+
+    class ToolPlan(BaseModel):
+        tools: list[str] = []
+
+    class Explanation(BaseModel):
+        text: str = ""
+
+    schemas = {"proposal": ReportProposal, "tools": ToolPlan, "explain": Explanation}
+
+    def complete(kind, prompt_text):
+        # Fresh planner per call, no conversation state, no data tools, no write tool.
+        planner = Agent(
+            model=BedrockModel(
+                model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
+                max_tokens=256,
+                temperature=0,
+            ),
+            system_prompt=planner_policy(),
+            callback_handler=None,
+        )
+        result = planner(
+            prompt_text,
+            structured_output_model=schemas[kind],
+            limits={"turns": 3, "structured_output_attempts": 1},
+        )
+        output = getattr(result, "structured_output", None)
+        if output is None:
+            raise RuntimeError("model returned no structured proposal")
+        return output.model_dump()
+
+    from agent.interpret import StrandsInterpreter
+
+    loop_interpreter = StrandsInterpreter(complete)
     handbook = load_handbook()
 
     @tool
@@ -94,12 +151,11 @@ def build_runtime():
 
     @app.entrypoint
     def invoke(payload, context=None):
-        body = payload if isinstance(payload, dict) else {}
-        prompt = str(body.get("prompt") or body.get("input") or "")
-        # The shell owns every number. The Strands agent remains available for narration.
+        # `agent` stays constructed for the shell tool. The flagged path uses
+        # loop_interpreter and does not let that tool choose a number.
         _ = agent
         _ = context
-        return run_governed(prompt, body)
+        return handle_request(payload, loop_interpreter)
 
     return app, agent
 

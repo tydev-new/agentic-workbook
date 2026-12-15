@@ -1,0 +1,36 @@
+{
+  "report_id": "blueberry_bash_promo",
+  "title": "Blueberry Bash promo performance",
+  "promo_id": "PR-2602",
+  "promo_name": "Blueberry Bash",
+  "period": {
+    "kind": "promo_window",
+    "start": "2026-06-10",
+    "end": "2026-06-23",
+    "label": "promo window"
+  },
+  "valid_periods": ["promo_window"],
+  "freshness_days": 7,
+  "reconciliation_tolerance": 0.005,
+  "as_of_utc": "2026-06-30T23:59:59Z",
+  "allowed_roles": ["merchandising_analyst", "finance_partner"],
+  "rules": ["HB-2.1", "HB-2.2", "HB-3.3", "HB-3.4", "HB-3.7", "HB-3.8"],
+  "tools": ["promo_sales", "cost_coverage", "baseline_coverage"],
+  "lookup_cap": 4,
+  "metrics": {
+    "sales_lift": {
+      "label": "Blueberry Bash sales lift",
+      "required_inputs": ["promo_sales", "baseline_sales"],
+      "required_tools": ["promo_sales", "baseline_coverage"],
+      "calculation": "sales_lift",
+      "rules": ["HB-2.1", "HB-2.2", "HB-3.7"]
+    },
+    "gross_margin": {
+      "label": "Blueberry Bash gross margin",
+      "required_inputs": ["promo_sales", "promo_units", "unit_cost"],
+      "required_tools": ["promo_sales", "cost_coverage"],
+      "calculation": "gross_margin",
+      "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.8"]
+    }
+  }
+}

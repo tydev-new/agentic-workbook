@@ -5,7 +5,7 @@
   "description": "AgenticWorkbook task pane for Microsoft Excel",
   "scripts": {
     "start": "node dev/server.js",
-    "test": "node test/apply-sheet-writes.test.js"
+    "test": "node test/apply-sheet-writes.test.js && node test/preview-gate.test.js"
   },
   "license": "Apache-2.0",
   "engines": {
