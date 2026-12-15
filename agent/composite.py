@@ -96,12 +96,17 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
             "incompatible",
             "The plan is not answered. The steps do not use the same period, so they cannot be combined. No preview was created.",
         )
-    model_plan = _model_plan(interpreter, prompt)
-    if model_plan.get("unparsed"):
-        return _stop(
-            "source_unavailable",
-            "The plan could not be read. No combined figure was created.",
+    model_plan = _prepare_model_plan(_model_plan(interpreter, prompt), text)
+    if model_plan.get("ambiguous_metrics"):
+        first = model_plan["metrics"][0]
+        return _ask(
+            "One field named more than one metric. Ask again with one metric per step. Seen: "
+            + ", ".join(model_plan["metrics"])
+            + ".",
+            metric=first,
         )
+    if _plan_is_empty(model_plan):
+        return _empty_plan(prompt, text, role, spec)
     if not _plans_match(derived, model_plan):
         return _stop(
             "unsupported_metric",
@@ -143,9 +148,13 @@ def _model_plan(interpreter, prompt: str) -> dict:
 
 
 def _plans_match(derived: dict, model: dict) -> bool:
+    from agent.interpret import normalize_dimension
+
     if model.get("combine") != derived.get("combine"):
         return False
-    if (model.get("dimension") or None) != (derived.get("dimension") or None):
+    model_dim = normalize_dimension(model.get("dimension"))
+    derived_dim = normalize_dimension(derived.get("dimension"))
+    if model_dim != derived_dim and not (model_dim is None and derived_dim == "region"):
         return False
     left = [(step.get("metric"), step.get("promo_id"), step.get("period")) for step in model.get("steps") or []]
     right = [(step.get("metric"), step.get("promo_id"), step.get("period")) for step in derived.get("steps") or []]
@@ -181,9 +190,139 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
         return "The plan is not answered. The steps do not use the same period. No preview was created."
     if len(metrics) != 1:
         return "The plan is not answered. The steps do not use the same metric, so they cannot be combined. No preview was created."
-    if plan.get("dimension") not in {None, "region"}:
+    from agent.interpret import normalize_dimension
+
+    if normalize_dimension(plan.get("dimension")) not in {None, "region"}:
         return "The plan is not answered. That breakdown is not a shared dimension code can use. No preview was created."
     return None
+
+
+def _prepare_model_plan(plan: dict, text: str) -> dict:
+    """Split combined metric fields and map promo/entity off the dimension axis."""
+    from agent.interpret import normalize_dimension, split_metric_field
+    from agent.report_catalog import without_negations
+
+    if not isinstance(plan, dict) or plan.get("unparsed") or plan.get("ambiguous") or plan.get("incompatible"):
+        return plan
+    clean = without_negations(text)
+    asked = set()
+    if "lift" in clean or "perform" in clean:
+        asked.add("sales_lift")
+    if "margin" in clean:
+        asked.add("gross_margin")
+    steps = []
+    for step in plan.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        metrics = split_metric_field(step.get("metric"))
+        if asked:
+            kept = [item for item in metrics if item in asked]
+            if kept:
+                metrics = kept
+        if len(metrics) > 1:
+            return {"ambiguous_metrics": True, "metrics": metrics}
+        if not metrics and isinstance(step.get("metric"), str):
+            raw = step["metric"].strip().lower()
+            if raw in {"shopper_email", "net_sales_by_sku"}:
+                metrics = [raw]
+        metric = metrics[0] if metrics else None
+        period = step.get("period") or step.get("period_kind") or "promo_window"
+        steps.append(
+            {
+                "metric": metric,
+                "promo_id": step.get("promo_id"),
+                "period": period,
+                "scope": step.get("scope") or "network",
+            }
+        )
+    return {
+        "steps": steps,
+        "combine": plan.get("combine"),
+        "dimension": normalize_dimension(plan.get("dimension")),
+        "why": bool(plan.get("why")),
+    }
+
+
+def _plan_is_empty(plan: dict) -> bool:
+    if not isinstance(plan, dict) or plan.get("unparsed"):
+        return True
+    steps = plan.get("steps") or []
+    if not steps:
+        return True
+    return all(not step.get("metric") for step in steps if isinstance(step, dict))
+
+
+def _empty_plan(prompt: str, text: str, role: str, spec: dict) -> dict:
+    if re.search(r"\b(?:e-?mails?|addresses|phone numbers?)\b", text):
+        return {
+            "decision": "DENIED",
+            "reason": "restricted_data",
+            "metric": "shopper_email",
+            "metric_label": "Shopper email",
+            "message": "Shopper email is denied. That data is restricted, so no preview was created.",
+            "evidence": [],
+            "preview": None,
+            "apply_enabled": False,
+            "writes": [],
+            "charts": [],
+            "highlights": [],
+            "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+            "model_explanation": None,
+        }
+    if role not in set(spec.get("allowed_roles") or []):
+        return {
+            "decision": "DENIED",
+            "reason": "denied",
+            "metric": "sales_lift",
+            "metric_label": "sales lift",
+            "message": "This role cannot run that query. No data is returned.",
+            "evidence": [],
+            "preview": None,
+            "apply_enabled": False,
+            "writes": [],
+            "charts": [],
+            "highlights": [],
+            "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+            "model_explanation": None,
+        }
+    metric = "gross_margin" if "margin" in text and "lift" not in text else "sales_lift"
+    definition = metric.replace("_", " ") + " for the promotions named in the question. Not in the rulebook yet."
+    from agent.exploratory import log_unsupported
+
+    log_unsupported(
+        question=prompt,
+        role=role,
+        spec=spec,
+        metric_key="unsupported:plan",
+        assumed_definition=definition,
+    )
+    return {
+        "decision": "EXPLORATORY",
+        "reason": "unsupported_plan",
+        "metric": metric,
+        "metric_label": metric.replace("_", " "),
+        "message": (
+            "Exploratory, not in the rulebook yet. The plan was empty or not supported, "
+            "so this is not an official answer. Assumed definition: "
+            + metric.replace("_", " ")
+            + " for the promotions named in the question. Not in the rulebook yet. No preview was created."
+        ),
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "exploratory": {
+            "label": "not in the rulebook yet",
+            "assumed_definition": definition,
+            "rows": [],
+            "sql": "SELECT 1 LIMIT 20",
+            "row_limit": 20,
+        },
+        "model_explanation": None,
+    }
 
 
 def _execute(prompt: str, plan: dict, role: str, spec: dict, world: dict, body: dict) -> dict:
@@ -460,11 +599,11 @@ def _plan_text(plan: dict) -> str:
     return f"Plan: {plan.get('combine')} {metric.replace('_', ' ')}{where} for " + " and ".join(names) + "."
 
 
-def _ask(message: str) -> dict:
+def _ask(message: str, metric: str | None = None) -> dict:
     return {
         "decision": "ASK",
-        "reason": "ambiguous",
-        "metric": None,
+        "reason": "one_metric" if metric else "ambiguous",
+        "metric": metric,
         "metric_label": "promo performance",
         "message": message,
         "evidence": [],

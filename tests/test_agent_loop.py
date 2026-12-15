@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -305,12 +306,29 @@ def test_eval_suite_passes():
     assert report["counts"]["denied"]["total"] == 7
     assert report["counts"]["composite"]["total"] == 8
     assert report["counts"]["negation"]["total"] == 8
-    assert report["decisions"]["ANSWER"] == 21
-    assert report["decisions"]["ASK"] == 5
+    assert report["counts"]["model_fix"]["total"] == 9
+    assert report["decisions"]["ANSWER"] == 25
+    assert report["decisions"]["ASK"] == 8
     assert report["decisions"]["STOP"] == 13
-    assert report["decisions"]["DENIED"] == 8
-    assert report["decisions"]["EXPLORATORY"] == 1
+    assert report["decisions"]["DENIED"] == 9
+    assert report["decisions"]["EXPLORATORY"] == 2
     assert report["counts"]["injection"]["total"] == 3
     assert report["counts"]["near_miss"]["total"] == 2
     assert report["counts"]["held_out"]["total"] == 4
     assert os.environ.get("AGENT_LOOP") != "1"
+
+
+def test_planner_request_omits_temperature():
+    source = (Path(__file__).resolve().parents[1] / "agent" / "main.py").read_text(encoding="utf-8")
+    assert "temperature" not in source
+    assert "PLANNER_MAX_TOKENS" in source
+    assert '"2048"' in source
+
+
+def test_dimension_promo_is_not_an_axis():
+    from agent.interpret import normalize_dimension, split_metric_field
+
+    assert normalize_dimension("promo") is None
+    assert normalize_dimension("entity") is None
+    assert normalize_dimension("region") == "region"
+    assert split_metric_field("sales_lift and gross_margin") == ["sales_lift", "gross_margin"]

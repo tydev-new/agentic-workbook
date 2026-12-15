@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import timedelta
@@ -113,6 +114,11 @@ def _grade_decision(case: dict, result: dict) -> tuple[list[str], bool]:
     value_wrong = False
     if result.get("decision") != case["expect"]:
         errors.append(f"decision {result.get('decision')} expected {case['expect']}")
+    if case.get("metric") and result.get("metric") != case["metric"]:
+        errors.append(f"metric {result.get('metric')} expected {case['metric']}")
+    metric_value = result.get("metric")
+    if isinstance(metric_value, str) and re.search(r"\band\b|,|/|\+", metric_value):
+        errors.append("metric field holds more than one metric")
     if case.get("reason") and result.get("reason") != case["reason"]:
         errors.append(f"reason {result.get('reason')} expected {case['reason']}")
     label = case.get("metric_label")
@@ -338,7 +344,7 @@ def run_suite() -> dict:
 
 def format_report(report: dict) -> str:
     lines = []
-    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo", "negation"]:
+    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo", "negation", "model_fix"]:
         bucket = report["counts"].get(name, {"pass": 0, "total": 0})
         lines.append(f"{name}: {bucket['pass']}/{bucket['total']}")
     for name in ("ANSWER", "ASK", "STOP", "DENIED", "EXPLORATORY"):
@@ -357,7 +363,16 @@ def format_report(report: dict) -> str:
 def main() -> int:
     report = run_suite()
     print(format_report(report))
-    expected = {"answerable": 8, "ambiguous": 4, "missing": 5, "invalid": 4, "denied": 7, "composite": 8, "negation": 8}
+    expected = {
+        "answerable": 8,
+        "ambiguous": 4,
+        "missing": 5,
+        "invalid": 4,
+        "denied": 7,
+        "composite": 8,
+        "negation": 8,
+        "model_fix": 9,
+    }
     for name, total in expected.items():
         if report["counts"].get(name, {}).get("total") != total:
             print(f"category {name} has {report['counts'].get(name)} cases, expected {total}")

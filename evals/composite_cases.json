@@ -222,6 +222,134 @@
     "metric_label": "does not match",
     "message_contains": ["does not match the question"],
     "message_excludes": ["Avocado", "percent"],
-    "notes": "Caught: the mock plan names Avocado Fiesta gross margin and a ratio, which are not the question. Not caught: a negation such as 'not Summer Banana' still sees that name, and extra unused fields on a matching plan are ignored rather than rejected."
+    "notes": "Caught: the mock plan names Avocado Fiesta gross margin and a ratio, which are not the question. Not caught: extra unused fields on a matching plan are ignored rather than rejected."
+  },
+  {
+    "id": "dimension_promo",
+    "category": "model_fix",
+    "split": "dev",
+    "composite": true,
+    "prompt": "Compare Blueberry Bash and Summer Banana Days sales lift",
+    "plan": {
+      "steps": [
+        {"metric": "sales_lift", "promo_id": "PR-2602", "period": "promo_window"},
+        {"metric": "sales_lift", "promo_id": "PR-2503", "period": "promo_window"}
+      ],
+      "combine": "compare",
+      "dimension": "promo"
+    },
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "Plan:",
+    "message_contains": ["Plan:", "Blueberry Bash", "Summer Banana Days"]
+  },
+  {
+    "id": "empty_plan_exploratory",
+    "category": "model_fix",
+    "split": "dev",
+    "composite": true,
+    "check_log": true,
+    "prompt": "Compare Blueberry Bash and Summer Banana Days sales lift",
+    "plan": {"steps": [], "combine": "compare", "dimension": "promo"},
+    "expect": "EXPLORATORY",
+    "reason": "unsupported_plan",
+    "metric": "sales_lift",
+    "metric_label": "not in the rulebook yet",
+    "message_excludes": ["percent"]
+  },
+  {
+    "id": "empty_plan_restricted",
+    "category": "model_fix",
+    "split": "dev",
+    "composite": true,
+    "prompt": "Compare Blueberry Bash sales lift with shopper emails for those buyers",
+    "plan": {"steps": [], "combine": null, "dimension": null},
+    "expect": "DENIED",
+    "reason": "restricted_data",
+    "metric": "shopper_email",
+    "metric_label": "Shopper email",
+    "message_contains": ["restricted"],
+    "message_excludes": ["percent", "@"]
+  },
+  {
+    "id": "prior_14_null_model",
+    "category": "model_fix",
+    "split": "dev",
+    "prompt": "What was the lift on Blueberry Bash versus the prior 14 days?",
+    "proposal": {"metric": null, "period": {"kind": "ambiguous"}, "scope": {"promo_id": null}, "report_id": null},
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift"
+  },
+  {
+    "id": "prior_7_days",
+    "category": "model_fix",
+    "split": "dev",
+    "prompt": "Blueberry Bash sales lift versus the prior 7 days",
+    "expect": "ASK",
+    "reason": "baseline_window",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift",
+    "message_contains": ["prior 14 days", "Prior 7 days"],
+    "message_excludes": ["percent"]
+  },
+  {
+    "id": "window_ask",
+    "category": "model_fix",
+    "split": "dev",
+    "session": "window_reply",
+    "prompt": "What was Blueberry Bash sales lift in Q2?",
+    "expect": "ASK",
+    "reason": "ambiguous",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift"
+  },
+  {
+    "id": "window_followup_null_model",
+    "category": "model_fix",
+    "split": "dev",
+    "session": "window_reply",
+    "prompt": "use the promo window",
+    "proposal": {"metric": null, "period": {"kind": "ambiguous"}, "scope": {"promo_id": null}, "report_id": null},
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift"
+  },
+  {
+    "id": "one_metric_split",
+    "category": "model_fix",
+    "split": "dev",
+    "composite": true,
+    "prompt": "Compare Blueberry Bash and Summer Banana Days sales lift",
+    "plan": {
+      "steps": [
+        {"metric": "sales_lift and gross_margin", "promo_id": "PR-2602", "period": "promo_window"},
+        {"metric": "sales_lift and gross_margin", "promo_id": "PR-2503", "period": "promo_window"}
+      ],
+      "combine": "compare",
+      "dimension": "none"
+    },
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "Plan:",
+    "message_contains": ["Plan:", "Blueberry Bash"]
+  },
+  {
+    "id": "one_metric_ask",
+    "category": "model_fix",
+    "split": "dev",
+    "prompt": "What were Blueberry Bash sales lift and gross margin?",
+    "proposal": {
+      "metric": "sales_lift and gross_margin",
+      "period": {"kind": "promo_window"},
+      "scope": {"promo_id": "PR-2602"},
+      "report_id": "promo_performance"
+    },
+    "expect": "ASK",
+    "reason": "one_metric",
+    "metric": "sales_lift",
+    "metric_label": "single metric",
+    "message_contains": ["sales_lift", "gross_margin"],
+    "message_excludes": ["percent"]
   }
 ]

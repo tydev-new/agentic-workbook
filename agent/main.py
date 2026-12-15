@@ -81,13 +81,25 @@ def handle_request(payload, interpreter=None, world=None):
     return result
 
 
+def planner_max_tokens() -> int:
+    """Output budget for the planner. Haiku reasons before structured output, so 256 truncates."""
+    raw = os.environ.get("PLANNER_MAX_TOKENS", "2048").strip()
+    try:
+        tokens = int(raw)
+    except ValueError:
+        tokens = 2048
+    if tokens < 1:
+        tokens = 2048
+    return tokens
+
+
 def build_runtime():
     """Construct the AgentCore app, the Bedrock model, and the Strands agent.
 
     Imported lazily so unit tests can exercise the shell without AWS packages.
     """
     from bedrock_agentcore.runtime import BedrockAgentCoreApp
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field, field_validator
     from strands import Agent, tool
     from strands.models import BedrockModel
 
@@ -112,7 +124,19 @@ def build_runtime():
     class CompositePlan(BaseModel):
         steps: list[PlanStep] = []
         combine: str | None = None
-        dimension: str | None = None
+        dimension: str | None = Field(
+            default=None,
+            description="Breakdown axis. Allowed values are region and none. The promotion is the subject and is not a dimension.",
+        )
+
+        @field_validator("dimension", mode="before")
+        @classmethod
+        def _dimension(cls, value):
+            from agent.interpret import normalize_dimension
+
+            if value is None:
+                return None
+            return normalize_dimension(value)
 
     schemas = {"proposal": ReportProposal, "tools": ToolPlan, "explain": Explanation, "plan": CompositePlan}
 
@@ -121,8 +145,7 @@ def build_runtime():
         planner = Agent(
             model=BedrockModel(
                 model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
-                max_tokens=256,
-                temperature=0,
+                max_tokens=planner_max_tokens(),
             ),
             system_prompt=planner_policy(),
             callback_handler=None,

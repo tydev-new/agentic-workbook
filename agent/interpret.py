@@ -12,6 +12,53 @@ import re
 from agent.report_catalog import exact_promos, load_report
 
 _LEAD_WORDS = re.compile(r"^(?:please |can you |could you )+")
+_METRIC_ALIASES = {
+    "sales_lift": "sales_lift",
+    "sales lift": "sales_lift",
+    "lift": "sales_lift",
+    "promo_lift": "sales_lift",
+    "promo lift": "sales_lift",
+    "gross_margin": "gross_margin",
+    "gross margin": "gross_margin",
+    "margin": "gross_margin",
+    "shopper_email": "shopper_email",
+    "shopper email": "shopper_email",
+    "net_sales_by_sku": "net_sales_by_sku",
+}
+_DIMENSION_NONE = {"", "none", "null", "n/a", "na", "promo", "entity", "promotion", "product", "subject"}
+
+
+def split_metric_field(value) -> list[str]:
+    """One metric per field. A combined string becomes separate ids, never one blob."""
+    if not isinstance(value, str):
+        return []
+    parts = re.split(r"\s*(?:,|/|\+|\band\b)\s*", value.strip().lower())
+    found = []
+    for part in parts:
+        token = part.strip()
+        metric = _METRIC_ALIASES.get(token) or _METRIC_ALIASES.get(token.replace(" ", "_"))
+        if metric and metric not in found:
+            found.append(metric)
+    return found
+
+
+def one_metric(value) -> str | None:
+    found = split_metric_field(value) if isinstance(value, str) else []
+    if len(found) == 1:
+        return found[0]
+    return None
+
+
+def normalize_dimension(value) -> str | None:
+    """Region is the only breakdown axis. Promo and entity are subjects, not dimensions."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if text in _DIMENSION_NONE:
+        return None
+    if text in {"region", "by_region", "by region"}:
+        return "region"
+    return None
 
 
 def normalize(prompt: str) -> str:
@@ -116,7 +163,12 @@ class MockInterpreter:
         self.propose_calls += 1
         self.tools_cache_reset()
         if self.proposal_override is not None:
-            return dict(self.proposal_override)
+            data = dict(self.proposal_override)
+            metrics = split_metric_field(data.get("metric")) if isinstance(data.get("metric"), str) else []
+            if len(metrics) > 1:
+                data["metric"] = None
+                data["metrics"] = metrics
+            return data
         return interpret_prompt(prompt, history)
 
     def tools_cache_reset(self) -> None:
@@ -176,7 +228,12 @@ class StrandsInterpreter:
             return {"unparsed": True}
         if not isinstance(raw, dict):
             return {"unparsed": True}
-        metric = raw.get("metric")
+        raw_metric = raw.get("metric")
+        metrics = split_metric_field(raw_metric) if isinstance(raw_metric, str) else []
+        metric = metrics[0] if len(metrics) == 1 else None
+        if len(metrics) > 1:
+            metric = None
+            raw["metrics"] = metrics
         report_id = raw.get("report_id")
         promo_id = raw.get("promo_id")
         kind = raw.get("period_kind") or "promo_window"
@@ -184,12 +241,15 @@ class StrandsInterpreter:
             return {"unparsed": True}
         if kind is not None and not isinstance(kind, str):
             return {"unparsed": True}
-        return {
+        proposal = {
             "metric": metric or None,
             "period": {"kind": kind},
             "scope": {"promo_id": promo_id if isinstance(promo_id, str) else None},
             "report_id": report_id if isinstance(report_id, str) else None,
         }
+        if len(metrics) > 1:
+            proposal["metrics"] = metrics
+        return proposal
 
     def next_tool(self, proposal: dict, used: list[str]):
         del used
@@ -229,17 +289,22 @@ class StrandsInterpreter:
         for step in raw.get("steps") or []:
             if not isinstance(step, dict):
                 continue
-            steps.append(
-                {
-                    "metric": step.get("metric") if isinstance(step.get("metric"), str) else None,
-                    "promo_id": step.get("promo_id") if isinstance(step.get("promo_id"), str) else None,
-                    "period": step.get("period_kind") if isinstance(step.get("period_kind"), str) else "promo_window",
-                    "scope": step.get("scope") if isinstance(step.get("scope"), str) else "network",
-                }
-            )
+            metrics = split_metric_field(step.get("metric"))
+            if not metrics and isinstance(step.get("metric"), str):
+                metrics = [step.get("metric")]
+            if not metrics:
+                metrics = [None]
+            for metric in metrics:
+                steps.append(
+                    {
+                        "metric": metric,
+                        "promo_id": step.get("promo_id") if isinstance(step.get("promo_id"), str) else None,
+                        "period": step.get("period_kind") if isinstance(step.get("period_kind"), str) else "promo_window",
+                        "scope": step.get("scope") if isinstance(step.get("scope"), str) else "network",
+                    }
+                )
         combine = raw.get("combine") if isinstance(raw.get("combine"), str) else None
-        dimension = raw.get("dimension") if isinstance(raw.get("dimension"), str) else None
-        return {"steps": steps, "combine": combine, "dimension": dimension}
+        return {"steps": steps, "combine": combine, "dimension": normalize_dimension(raw.get("dimension"))}
 
 
 def _proposal_prompt(prompt: str, history: list | None) -> str:

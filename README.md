@@ -168,12 +168,12 @@ These are in the repo and need AWS before they do useful work:
 
 These are built, and the default answering path does not call the model:
 
-- Strands and the model client are constructed when the runtime starts. With `AGENT_LOOP` unset, the request handler returns the shell. With `AGENT_LOOP=1`, the handler asks the model for a proposal and a tool list. Tests mock that model. No live Bedrock run of the loop is recorded yet. The checked in report is promo performance for any catalog promotion with complete inputs. An omitted or unknown caller role is refused, because the sheet add-ins do not send a role yet.
+- Strands and the model client are constructed when the runtime starts. With `AGENT_LOOP` unset, the request handler returns the shell. With `AGENT_LOOP=1`, the handler asks the model for a proposal and a tool list. Tests mock that model. The planner call does not send temperature. Its output budget is `PLANNER_MAX_TOKENS`, default 2048. Dimension is `region` or `none`, and a promotion is the subject, not a dimension. An empty plan is exploratory when the question is read only and the role may see it, and denied when the question asks for restricted data such as shopper email. A prior N day baseline is the handbook window when N equals the promo length, and otherwise the reply asks. After an ask, a reply that says to use the promo window keeps the earlier metric. One metric is stored per field. The checked in report is promo performance for any catalog promotion with complete inputs. An omitted or unknown caller role is refused, because the sheet add-ins do not send a role yet.
 - The production add-on in `production/` checks file intake, rulebook intake, role limits, and refusals, and it supplies the saved results behind the interactive demo. [production/README.md](production/README.md) has its own command and extra packages. That command is outside the short local path above. The rulebook model step is tested with a mock. No real Bedrock run of that step is recorded yet.
 
 ## What comes next
 
-- Run `AGENT_LOOP` on a real AgentCore runtime and score the same Blueberry Bash questions with the live model. The checked in eval uses a mock interpreter.
+- Run `AGENT_LOOP` on a real AgentCore runtime and score the same questions again with the live model. A Haiku run found the planner settings, dimension, empty plan, prior window, follow up, and combined metric gaps. Those are fixed in code. The checked in eval still uses a mock interpreter, so the live answer rate is not remeasured here.
 - Send the caller role from the Excel and Google Sheets add-ins. Until a role is present, the flagged path refuses the question.
 - Add report specs beyond Blueberry Bash sales lift and gross margin. Other questions on the flagged path stop.
 - Apply the read-only role limits from the production add-on on the sheet path. The flagged path checks allowed roles for this one report only.

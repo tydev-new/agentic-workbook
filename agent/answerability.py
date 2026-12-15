@@ -18,9 +18,9 @@ import re
 from datetime import date, timedelta
 
 from agent.catalog import AS_OF_UTC, PROMOS_BY_ID, SKUS_BY_ID
-from agent.interpret import detect_metric, normalize
+from agent.interpret import detect_metric, normalize, one_metric, split_metric_field
 from agent.metrics import baseline_dates, eligible_stores, iter_daily_facts
-from agent.report_catalog import bind_report, exact_promos, load_report
+from agent.report_catalog import bind_report, exact_promos, load_report, without_negations
 from agent.sheets import (
     _chart,
     _emit_trace,
@@ -184,7 +184,30 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     blob = normalize(text + " " + prior)
     grounded = _names_promo(blob, spec)
     period = _resolve_period(text)
-    proposed_metric = proposal.get("metric")
+    raw_metric = proposal.get("metric")
+    field_metrics = list(proposal.get("metrics") or [])
+    if isinstance(raw_metric, str):
+        split = split_metric_field(raw_metric)
+        if len(split) > 1:
+            field_metrics = split
+    if len(field_metrics) > 1:
+        positive = without_negations(text + " " + prior)
+        names_both = ("lift" in positive or "perform" in positive) and "margin" in positive
+        if names_both or stated not in field_metrics:
+            return _ask(
+                "one_metric",
+                "The request named more than one metric in one field. Ask again with a single metric. Seen: "
+                + ", ".join(field_metrics)
+                + ".",
+                field_metrics[0],
+                field_metrics[0].replace("_", " "),
+                proposal=_public_proposal(proposal),
+            )
+        proposed_metric = stated
+    else:
+        proposed_metric = one_metric(raw_metric) if isinstance(raw_metric, str) else raw_metric
+    if isinstance(proposed_metric, str) and proposed_metric not in spec["metrics"]:
+        proposed_metric = None
     proposed_promo = (proposal.get("scope") or {}).get("promo_id")
     public = _public_proposal(proposal)
     metric_id = stated if stated in spec["metrics"] else proposed_metric if proposed_metric in spec["metrics"] else None
@@ -244,6 +267,42 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             label,
             proposal=public,
         )
+    prior_days = re.search(r"\bprior\s+(\d+)\s+days\b", text)
+    window_reply = bool(re.search(r"\b(?:use the )?promo(?:tion)? window\b", text))
+    if prior_days and metric_id == "sales_lift" and grounded and spec.get("promo_id"):
+        asked_days = int(prior_days.group(1))
+        length = PROMOS_BY_ID[spec["promo_id"]].length_days
+        if asked_days != length:
+            return _ask(
+                "baseline_window",
+                (
+                    f"{label} is not answered yet. The approved baseline is the prior {length} days, "
+                    f"the same length as the promo. Prior {asked_days} days is a different window. "
+                    "Should I use the promo window?"
+                ),
+                "sales_lift",
+                label,
+                proposal=public,
+            )
+        period = {"kind": "promo_window"}
+    if window_reply and metric_id in spec["metrics"] and grounded and spec.get("promo_id"):
+        period = {"kind": "promo_window"}
+    follow_up = window_reply or (
+        prior_days is not None and period.get("kind") == "promo_window" and metric_id == "sales_lift"
+    )
+    if follow_up and metric_id in spec["metrics"] and spec.get("promo_id"):
+        if proposed_metric not in spec["metrics"]:
+            proposed_metric = metric_id
+        if not proposed_promo:
+            proposed_promo = spec["promo_id"]
+        proposal = dict(proposal)
+        proposal["metric"] = proposed_metric
+        scope = dict(proposal.get("scope") or {})
+        scope["promo_id"] = proposed_promo
+        proposal["scope"] = scope
+        proposal["report_id"] = spec["report_id"]
+        proposal["period"] = {"kind": "promo_window"}
+        public = _public_proposal(proposal)
     if period["kind"] == "ambiguous":
         return _ask(
             "ambiguous",
