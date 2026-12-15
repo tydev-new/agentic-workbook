@@ -13,7 +13,25 @@
   "freshness_days": 7,
   "reconciliation_tolerance": 0.005,
   "as_of_utc": "2026-06-30T23:59:59Z",
+  "rulebook_version": "handbook-2026-06-30",
   "allowed_roles": ["merchandising_analyst", "finance_partner"],
+  "exploratory": {
+    "row_limit": 20,
+    "roles": {
+      "merchandising_analyst": {
+        "regions": ["Atlantic", "Central", "Mountain", "Pacific"],
+        "columns": ["net_sales", "units"]
+      },
+      "finance_partner": {
+        "regions": ["Atlantic", "Central", "Mountain", "Pacific"],
+        "columns": ["net_sales", "units", "gross_margin"]
+      },
+      "store_ops": {
+        "regions": ["Pacific"],
+        "columns": ["net_sales", "units"]
+      }
+    }
+  },
   "rules": ["HB-2.1", "HB-2.2", "HB-3.3", "HB-3.4", "HB-3.7", "HB-3.8"],
   "tools": ["promo_sales", "cost_coverage", "baseline_coverage"],
   "lookup_cap": 4,

@@ -14,9 +14,10 @@ from evals.run_blueberry_bash_loop import run_suite
 
 
 @pytest.fixture
-def flag_on(monkeypatch):
+def flag_on(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENT_LOOP", "1")
     monkeypatch.setenv("EXECUTION_MODE", "local")
+    monkeypatch.setenv("DEMAND_LOG_PATH", str(tmp_path / "demand.jsonl"))
 
 
 def test_flag_off_keeps_the_shell_fallback(monkeypatch):
@@ -135,16 +136,19 @@ def test_explicit_fiscal_quarter_is_not_the_promo_window(flag_on):
     assert result["loop"]["lookups"] == 0
 
 
-def test_region_breakout_does_not_use_the_network_report(flag_on):
+def test_region_breakout_is_exploratory_and_not_a_preview(flag_on):
     from agent.interpret import MockInterpreter
 
     result = handle_request(
         {"prompt": "Blueberry Bash promo lift by region"},
         MockInterpreter(),
     )
-    assert result["decision"] == "STOP"
-    assert result["reason"] == "unsupported_metric"
+    assert result["decision"] == "EXPLORATORY"
+    assert result["reason"] == "not_in_rulebook"
+    assert "not in the rulebook yet" in result["message"]
     assert result["writes"] == []
+    assert result["preview"] is None
+    assert result["apply_enabled"] is False
 
 
 def test_shopper_email_is_denied(flag_on):
@@ -252,6 +256,32 @@ def test_fixed_sql_matches_local_facts():
         assert actual == local_rows(promo)
 
 
+def test_exploratory_demand_log_does_not_edit_the_rulebook(flag_on):
+    from agent.demand_log import most_asked, read_demand
+    from agent.interpret import MockInterpreter
+    from agent.report_catalog import SPEC_PATH
+
+    before = SPEC_PATH.read_text(encoding="utf-8")
+    result = handle_request({"prompt": "What was the Summer Banana Days sales lift?"}, MockInterpreter())
+    assert result["decision"] == "EXPLORATORY"
+    assert result["preview"] is None
+    assert not result["writes"]
+    rows = read_demand()
+    assert rows and rows[-1]["metric_key"] == "sales_lift:PR-2503"
+    assert rows[-1]["count"] == 1
+    assert "Not in the rulebook yet" in rows[-1]["assumed_definition"]
+    assert SPEC_PATH.read_text(encoding="utf-8") == before
+    denied = handle_request(
+        {"prompt": "What was the Summer Banana Days sales lift?", "role": "store_ops"},
+        MockInterpreter(),
+    )
+    assert denied["decision"] == "DENIED"
+    assert denied["writes"] == []
+    listed = most_asked()
+    assert listed[0]["metric_key"] == "sales_lift:PR-2503"
+    assert listed[0]["count"] == 1
+
+
 def test_eval_suite_passes():
     report = run_suite()
     assert report["wrong_answers"] == []
@@ -262,4 +292,10 @@ def test_eval_suite_passes():
     assert report["counts"]["missing"]["total"] == 4
     assert report["counts"]["invalid"]["total"] == 4
     assert report["counts"]["denied"]["total"] == 4
+    assert report["counts"]["exploratory"]["total"] == 3
+    assert report["decisions"]["EXPLORATORY"] == 2
+    assert report["decisions"]["DENIED"] == 5
+    assert report["counts"]["injection"]["total"] == 2
+    assert report["counts"]["near_miss"]["total"] == 2
+    assert report["counts"]["held_out"]["total"] == 4
     assert os.environ.get("AGENT_LOOP") != "1"

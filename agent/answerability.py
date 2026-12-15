@@ -179,7 +179,14 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     metric_id = stated if stated in spec["metrics"] else proposed_metric if proposed_metric in spec["metrics"] else None
     label = spec["metrics"][metric_id]["label"] if metric_id and grounded else _unconfirmed_label(stated, proposed_metric, spec)
 
+    from agent.exploratory import consider_exploratory, log_unsupported
+
+    explored = consider_exploratory(prompt, text, role, spec, stated)
+    if explored is not None:
+        return explored
     if SLICE.search(text) or LAST_YEAR.search(text):
+        assumed = f"{label} was asked for a breakout or period that has no approved report. Recorded as a proposal only. The rulebook was not changed."
+        log_unsupported(question=prompt, role=role, spec=spec, metric_key="unsupported:breakout", assumed_definition=assumed)
         return _stop(
             "unsupported_metric",
             f"{label} is not answered. No approved report covers that breakout or period.",
@@ -196,11 +203,23 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
                 spec["metrics"][metric_id]["label"],
                 proposal=public,
             )
+        short = _unconfirmed_label(stated, proposed_metric, spec)
+        assumed = (
+            f"{short} was asked, but no catalog promotion matches the name. "
+            "Recorded as a proposal only. The rulebook was not changed."
+        )
+        log_unsupported(
+            question=prompt,
+            role=role,
+            spec=spec,
+            metric_key="unsupported:" + (stated or proposed_metric or "unknown"),
+            assumed_definition=assumed,
+        )
         return _stop(
             "unsupported_metric",
-            f"{_unconfirmed_label(stated, proposed_metric, spec)} is not answered. No approved report covers that question, and Blueberry Bash was not substituted.",
+            f"{short} is not answered. No approved report covers that question, and Blueberry Bash was not substituted.",
             stated if isinstance(stated, str) else None,
-            _unconfirmed_label(stated, proposed_metric, spec),
+            short,
             proposal=public,
         )
 
@@ -226,6 +245,18 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             proposal=public,
         )
     if period["kind"] not in spec["valid_periods"]:
+        from agent.exploratory import log_unsupported
+
+        log_unsupported(
+            question=prompt,
+            role=role,
+            spec=spec,
+            metric_key="unsupported:period",
+            assumed_definition=(
+                f"{label} was asked for {period['kind'].replace('_', ' ')}. "
+                "The approved period is the promo window. Recorded as a proposal only. The rulebook was not changed."
+            ),
+        )
         return _stop(
             "unsupported_metric",
             f"{label} is not answered. The approved period is the promo window, not {period['kind'].replace('_', ' ')}.",
@@ -239,6 +270,18 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         and proposed_metric == metric_id
     )
     if not confirmed:
+        from agent.exploratory import log_unsupported
+
+        log_unsupported(
+            question=prompt,
+            role=role,
+            spec=spec,
+            metric_key="unsupported:unconfirmed",
+            assumed_definition=(
+                f"{label} was proposed, but the proposal did not match the approved report. "
+                "Recorded as a proposal only. The rulebook was not changed."
+            ),
+        )
         return _stop(
             "unsupported_metric",
             f"{label} is not answered. The proposal did not match this report, and Blueberry Bash was not substituted.",
