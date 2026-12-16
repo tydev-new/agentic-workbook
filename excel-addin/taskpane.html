@@ -30,12 +30,13 @@
         <button id="saveSettings" type="button">Save settings</button>
       </details>
       <div id="presets"></div>
-      <label for="prompt">Prompt</label>
-      <textarea id="prompt" placeholder="Ask for a promo lift, a margin ranking, or an 18 month trend."></textarea>
-      <button class="action" id="preview" type="button">Preview</button>
-      <div class="chips" id="highlights"></div>
-      <div class="diff" id="diff"></div>
-      <button class="apply" id="apply" type="button" disabled>Apply to Sheet</button>
+      <div id="thread" class="thread" role="log" aria-live="polite"></div>
+      <div class="prompt-row">
+        <label for="prompt">Prompt</label>
+        <button class="quiet small" id="newConversation" type="button">New conversation</button>
+      </div>
+      <textarea id="prompt" placeholder="Ask a question, or answer the one above."></textarea>
+      <button class="action" id="preview" type="button">Send</button>
       <button class="quiet" id="clear" type="button">Clear demo tabs</button>
       <p id="status"></p>
     </main>

@@ -80,6 +80,44 @@ textarea { min-height: 72px; resize: vertical; }
 .preset strong { display: block; }
 .preset span { display: block; color: #5c675f; font-size: 12px; margin-top: 2px; }
 
+.prompt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.prompt-row label { margin: 0; }
+
+.thread {
+  max-height: 340px;
+  overflow: auto;
+  margin-top: 4px;
+}
+
+.turn + .turn { margin-top: 12px; }
+
+.user-line, .reply {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.user-line {
+  margin-bottom: 6px;
+  border-left: 4px solid var(--berry);
+}
+
+.reply { border-left: 4px solid var(--pine); }
+.reply .tag { margin: 0; }
+.reply-text { margin: 6px 0 0; }
+.reply .chips { margin-top: 8px; }
+.reply .apply { margin-top: 8px; }
+
 button.action, button.apply, button.quiet, #saveSettings {
   width: 100%;
   margin-top: 8px;
@@ -94,6 +132,7 @@ button.action, #saveSettings { background: var(--ink); color: #f6f1e7; }
 button.apply { background: var(--pine); color: white; }
 button.apply:disabled { background: #b7c4bc; cursor: default; }
 button.quiet { background: transparent; color: #5c675f; border: 1px solid var(--line); }
+button.quiet.small { width: auto; margin: 0; padding: 4px 8px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 
@@ -102,6 +141,13 @@ button.quiet { background: transparent; color: #5c675f; border: 1px solid var(--
   color: #3d275c;
   border-radius: 999px;
   padding: 4px 8px;
+  font-size: 12px;
+}
+
+button.chip {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
   font-size: 12px;
 }
 

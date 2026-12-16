@@ -83,7 +83,44 @@ function listSheetNames() {
     });
 }
 
-function callAgent(prompt) {
+// Prior turns only. The runtime reads history as {role: "user", content: "..."}
+// and ignores every other role. The current prompt is sent beside that list.
+function recentUserHistory(history) {
+  var cap = 6;
+  var items = [];
+  (history || []).forEach(function (turn) {
+    if (!turn || typeof turn !== "object") {
+      return;
+    }
+    var role = turn.role || (turn.prompt != null ? "user" : "");
+    if (role !== "user") {
+      return;
+    }
+    var content = turn.content != null ? turn.content : turn.prompt;
+    content = String(content == null ? "" : content).trim();
+    if (!content) {
+      return;
+    }
+    items.push({ role: "user", content: content });
+  });
+  if (items.length > cap) {
+    return items.slice(items.length - cap);
+  }
+  return items;
+}
+
+function agentRequestBody(prompt, history, email) {
+  var body = {
+    prompt: String(prompt || ""),
+    history: recentUserHistory(history),
+  };
+  if (email) {
+    body.user_email = email;
+  }
+  return body;
+}
+
+function callAgent(prompt, history) {
   var url = PropertiesService.getScriptProperties().getProperty("AGENT_RUNTIME_URL");
   if (!url) {
     throw new Error("Set script property AGENT_RUNTIME_URL to the AgentCore invocations URL.");
@@ -94,10 +131,7 @@ function callAgent(prompt) {
     contentType: "application/json",
     muteHttpExceptions: true,
     headers: { Authorization: "Bearer " + token },
-    payload: JSON.stringify({
-      prompt: prompt,
-      user_email: identityEmail(),
-    }),
+    payload: JSON.stringify(agentRequestBody(prompt, history, identityEmail())),
   });
   var code = response.getResponseCode();
   if (code < 200 || code >= 300) {
