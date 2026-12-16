@@ -93,6 +93,43 @@ def planner_max_tokens() -> int:
     return tokens
 
 
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def model_provider() -> str:
+    """bedrock (default) or openrouter. Selected with MODEL_PROVIDER."""
+    return os.environ.get("MODEL_PROVIDER", "bedrock").strip().lower() or "bedrock"
+
+
+def build_model(max_tokens=None):
+    """Build the planner or agent model for the selected provider.
+
+    Bedrock stays the default. MODEL_PROVIDER=openrouter uses the OpenAI compatible
+    client with OPENROUTER_API_KEY. The key is read from the environment and never logged.
+    """
+    model_id = os.environ.get("MODEL_ID", "").strip()
+    if model_provider() == "openrouter":
+        from strands.models.openai import OpenAIModel
+
+        if not model_id:
+            raise RuntimeError("MODEL_ID is required when MODEL_PROVIDER is openrouter")
+        key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("OPENROUTER_API_KEY is not set")
+        params = {"max_tokens": max_tokens} if max_tokens else {}
+        return OpenAIModel(
+            client_args={"api_key": key, "base_url": OPENROUTER_BASE_URL},
+            model_id=model_id,
+            params=params,
+        )
+    from strands.models import BedrockModel
+
+    kwargs = {"model_id": model_id or DEFAULT_MODEL_ID}
+    if max_tokens:
+        kwargs["max_tokens"] = max_tokens
+    return BedrockModel(**kwargs)
+
+
 def build_runtime():
     """Construct the AgentCore app, the Bedrock model, and the Strands agent.
 
@@ -143,10 +180,7 @@ def build_runtime():
     def complete(kind, prompt_text):
         # Fresh planner per call, no conversation state, no data tools, no write tool.
         planner = Agent(
-            model=BedrockModel(
-                model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
-                max_tokens=planner_max_tokens(),
-            ),
+            model=build_model(max_tokens=planner_max_tokens()),
             system_prompt=planner_policy(),
             callback_handler=None,
         )
@@ -175,7 +209,7 @@ def build_runtime():
 
         return json.dumps(run_governed(prompt))
 
-    model = BedrockModel(model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID))
+    model = build_model()
     agent = Agent(
         model=model,
         tools=[governed_workbook],
