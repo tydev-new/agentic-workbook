@@ -107,6 +107,10 @@ function callAgent(prompt) {
 }
 
 function applySheetWrites(payload) {
+  if (!payload || !Array.isArray(payload.writes) || payload.writes.length === 0 ||
+      (Object.prototype.hasOwnProperty.call(payload, "decision") && payload.decision !== "ANSWER")) {
+    throw new Error("No validated workbook preview to apply.");
+  }
   var ss = SpreadsheetApp.getActive();
   var meta = {
     appliedAtUtc: utcNow(),

@@ -140,6 +140,7 @@
       ];
 
       var latest = null;
+      var previewVersion = 0;
 
       function boot() {
         var host = document.getElementById("presets");
@@ -163,45 +164,64 @@
         document.getElementById("apply").addEventListener("click", onApply);
       }
 
+      function canApply(payload) {
+        return !!payload && Array.isArray(payload.writes) && payload.writes.length > 0 &&
+          (!Object.prototype.hasOwnProperty.call(payload, "decision") || payload.decision === "ANSWER");
+      }
+
       function onPreview() {
+        var version = ++previewVersion;
+        latest = null;
+        document.getElementById("apply").disabled = true;
+        document.getElementById("diff").textContent = "";
+        renderHighlights([]);
         var prompt = document.getElementById("prompt").value.trim();
         if (!prompt) {
           setStatus("Enter a prompt.", true);
           return;
         }
-        latest = null;
-        document.getElementById("apply").disabled = true;
+        function failCurrent(error) {
+          if (version === previewVersion) fail(error);
+        }
         setStatus("Running the governed shell...");
         google.script.run
           .withSuccessHandler(function (payload) {
-            latest = payload;
+            if (version !== previewVersion) return;
+            if (!canApply(payload)) {
+              setStatus((payload && payload.message) || "No workbook preview was created.");
+              return;
+            }
             google.script.run
               .withSuccessHandler(function (names) {
-                var plan = previewPlan(payload.writes, payload.charts, names);
+                if (version !== previewVersion) return;
                 renderHighlights(payload.highlights || []);
-                renderPreview(plan);
+                renderPreview(previewPlan(payload.writes, payload.charts, names));
+                latest = payload;
                 document.getElementById("apply").disabled = false;
                 setStatus("Review the diff, then apply.");
               })
-              .withFailureHandler(fail)
+              .withFailureHandler(failCurrent)
               .listSheetNames();
           })
-          .withFailureHandler(fail)
+          .withFailureHandler(failCurrent)
           .callAgent(prompt);
       }
 
       function onApply() {
-        if (!latest) {
+        if (!canApply(latest)) {
           setStatus("Preview a result before applying.", true);
           return;
         }
+        var approved = latest;
+        latest = null;
+        document.getElementById("apply").disabled = true;
         setStatus("Writing the sheet...");
         google.script.run
           .withSuccessHandler(function () {
             setStatus("Applied. _lineage was appended.");
           })
           .withFailureHandler(fail)
-          .applySheetWrites(latest);
+          .applySheetWrites(approved);
       }
 
       function previewPlan(writes, charts, existingNames) {

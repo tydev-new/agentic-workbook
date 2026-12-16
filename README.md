@@ -20,9 +20,13 @@ Ask a question in the sheet. The answer lands in the sheet, and each number carr
 
 The shell reads the company handbook, picks the report that fits the question, runs the query, and writes formulas you can audit. When a store is too new for the period, the Exceptions tab says why. The shell does not fill a gap with a guessed number.
 
-Strands Agents is packaged beside that shell. The production shape is a loop: plan the work, run a query, check the result, and continue until the answer is complete. If a query fails, or a result does not add up, that loop should fix the step or say that it cannot. The runtime that ships today returns the shell result directly. A question the shell does not already know is mapped to the closest report it does know.
+That shell is still the default. A question it does not already know is still mapped to the closest report it does know. For an unnamed promo question, that report is Blueberry Bash.
 
-A question the shell already supports needs no new dashboard, no new pipeline, and no code change. A new kind of question still needs a change to the shell. Part 2 of the write-up, taking this to production, is coming. See [What comes next](#what-comes-next).
+Set `AGENT_LOOP` to `1` and the AgentCore entrypoint uses a second path. The model proposes a metric, a period, a scope, and the approved report, or none. A short loop then calls at most four read-only tools: promo sales, cost coverage, and baseline coverage. There is no free SQL tool and no write tool. Code checks the promo performance spec and decides answer, exploratory, ask, stop, or denied. The promo is a parameter, so any catalog promotion with complete inputs can be official. Code computes every number. The model may explain the decision and cannot replace it. A one character typo of exactly one catalog name is corrected, and the reply names that promotion. A near miss that could mean a different promotion, such as Berry Bash or the blueberries promo, is not matched. The spec is `context/handbook/reports/promo_performance.json`, next to the handbook. A question that names more than one step is planned, then checked: every step must be a rulebook metric the role may see, and code combines them with compare, difference, ratio, rank, or a breakdown. The reply restates the plan. A why question is a breakdown, not a cause. The flag defaults off, so the shell behavior above is unchanged. On the flagged path a missing or unknown role is refused and no data is returned. The loop is covered by a code graded eval that uses a mock model and passes an explicit role. It has not been run on a live AgentCore deploy. The public browser demo plays saved results and does not call this path.
+
+A clear question whose data exists, but which has no approved report, comes back labeled exploratory and "not in the rulebook yet", with the assumed definition stated in plain language. That result is a read only governed query with a row limit, scoped to the caller. It never creates a preview and never enables Apply. Missing data and conflicting sources still stop. A query outside the caller's access is denied. Exploratory and unsupported questions are appended to a local demand log (`python3 scripts/demand_log.py` lists the most asked missing metrics). The log does not change the rulebook. Owner approval is still required before a definition is added.
+
+A question the shell already supports needs no new dashboard, no new pipeline, and no code change. Part 2 of the write-up, taking this to production, is coming. See [What comes next](#what-comes-next).
 
 ## Evaluate it
 
@@ -47,8 +51,10 @@ python -m pip install -r scripts/requirements.txt pytest
 python scripts/generate_dataset.py --out build/dataset
 python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
 python -m pytest
+python3 evals/run_blueberry_bash_loop.py
 node --check excel-addin/taskpane.js
 node excel-addin/test/apply-sheet-writes.test.js
+node excel-addin/test/preview-gate.test.js
 ```
 
 These commands were checked on Linux. On Windows, activate with `.venv\Scripts\activate`, then run the `python` and `node` lines.
@@ -113,7 +119,7 @@ Example questions for the same local command:
 - 18 month produce revenue trend
 - year over year shrink
 
-The local shell does not refuse the shopper email question. Those words still return the Blueberry Bash promo lift, because the shell maps them onto a report it already knows. The refusal you can judge in the browser is the saved demo result. The check that executes the rule lives in the production add-on under `production/`, and it was not part of the commands above.
+The local shell does not refuse the shopper email question. Those words still return the Blueberry Bash promo lift, because the shell maps them onto a report it already knows. `ask_local.py` does not set `AGENT_LOOP`. The flagged path stops a shopper exposure question and denies a shopper email question, and it does not return the promo report. The refusal you can judge in the browser is the saved demo result. The check that executes the demo rule lives in the production add-on under `production/`, and it was not part of the commands above.
 
 ## Why the numbers can be checked
 
@@ -126,7 +132,7 @@ The local shell does not refuse the shopper email question. Those words still re
 
 ## Why Amazon Bedrock AgentCore and Strands Agents
 
-A production agent needs more than a model. Amazon Bedrock AgentCore runs in your own AWS account. It provides company sign-in, an isolated session per run, and a trace of every step. Strands Agents connects the model to a tool. That tool returns the shell's numbers, and the shell keeps them. The entrypoint that ships today returns the shell and does not call the model. The wiring is in `agent/main.py`. A trace is attached when the runtime is launched with OpenTelemetry.
+A production agent needs more than a model. Amazon Bedrock AgentCore runs in your own AWS account. It provides company sign-in, an isolated session per run, and a trace of every step. Strands Agents connects the model to a tool. That tool returns the shell's numbers, and the shell keeps them. With `AGENT_LOOP` unset, the entrypoint returns the shell and does not call the model. With the flag set, it calls the model for a proposal and a tool list, then code decides. The wiring is in `agent/main.py`. A trace is attached when the runtime is launched with OpenTelemetry.
 
 ```mermaid
 flowchart LR
@@ -160,15 +166,17 @@ These are in the repo and need AWS before they do useful work:
 - The Google Sheets and Excel add-ins, which call a runtime URL, then preview and write.
 - A step trace, when the runtime process is started under the OpenTelemetry wrapper.
 
-These are built, and they are not on the answering path:
+These are built, and the default answering path does not call the model:
 
-- Strands and the model client are constructed when the runtime starts. The request handler returns the shell.
+- Strands and the model client are constructed when the runtime starts. With `AGENT_LOOP` unset, the request handler returns the shell. With `AGENT_LOOP=1`, the handler asks the model for a proposal and a tool list. Tests mock that model. The planner call does not send temperature. Its output budget is `PLANNER_MAX_TOKENS`, default 2048. Dimension is `region` or `none`, and a promotion is the subject, not a dimension. An empty plan is exploratory when the question is read only and the role may see it, and denied when the question asks for restricted data such as shopper email. A prior N day baseline is the handbook window when N equals the promo length, and otherwise the reply asks. After an ask, a reply that says to use the promo window keeps the earlier metric. One metric is stored per field. The week before means prior 7 days and is not replaced with a longer baseline. A store breakout is exploratory when the role can read it, and it is never the network total. Across regions, by region, and each region are a region breakdown of the official metric. Gross margin percent is gross margin dollars divided by promo window net sales, and it is a different metric from gross margin dollars. A rank of every catalog promotion may use one step per catalog promotion. Any other plan still stops at 6 steps. A question about which promotions to repeat is exploratory: the official lift ranking is evidence, and the recommendation is not an official report. The checked in report is promo performance for any catalog promotion with complete inputs. An omitted or unknown caller role is refused, because the sheet add-ins do not send a role yet.
 - The production add-on in `production/` checks file intake, rulebook intake, role limits, and refusals, and it supplies the saved results behind the interactive demo. [production/README.md](production/README.md) has its own command and extra packages. That command is outside the short local path above. The rulebook model step is tested with a mock. No real Bedrock run of that step is recorded yet.
 
 ## What comes next
 
-- Call the Strands loop on the request path, so a failed query or a result that does not add up is fixed or reported, while the shell still owns the numbers.
-- Apply the read-only role limits on the sheet path, including a refusal for a request the role cannot make.
+- Run `AGENT_LOOP` on a real AgentCore runtime and score the same questions again with the live model. A Haiku run found the planner settings, dimension, empty plan, prior window, follow up, and combined metric gaps. Those are fixed in code. The checked in eval still uses a mock interpreter, so the live answer rate is not remeasured here.
+- Send the caller role from the Excel and Google Sheets add-ins. Until a role is present, the flagged path refuses the question.
+- Add report specs beyond sales lift, gross margin dollars, and gross margin percent. Other questions on the flagged path stop or come back exploratory.
+- Apply the read-only role limits from the production add-on on the sheet path. The flagged path checks allowed roles for this one report only.
 - Part 2 of the write-up, taking this to production, is coming.
 
 ## Quickstart
@@ -182,11 +190,13 @@ python -m pip install -r scripts/requirements.txt pytest
 python scripts/generate_dataset.py --out build/dataset
 python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
 python -m pytest
+python3 evals/run_blueberry_bash_loop.py
 node --check excel-addin/taskpane.js
 node excel-addin/test/apply-sheet-writes.test.js
+node excel-addin/test/preview-gate.test.js
 ```
 
-Cloud deploy needs the AWS CLI v2, model access, and the steps in [docs/deploy.md](docs/deploy.md).
+Cloud deploy needs the AWS CLI v2, model access, and the steps in [docs/deploy.md](docs/deploy.md). `AGENT_LOOP` stays off unless that variable is set to `1` on a runtime whose name ends in `_pilot`. This repository change was not deployed.
 
 ## Try it on your data
 
