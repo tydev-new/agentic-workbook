@@ -1,0 +1,622 @@
+# One template for AgenticWorkbook: storage, data, roles, optional AWS Context,
+# and the Bedrock AgentCore runtime. See docs/deploy.md.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AgenticWorkbook in one stack. Demo bucket with the synthetic dataset, Glue
+  tables, least privilege roles, optional AWS Context, and the AgentCore runtime.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Basics
+        Parameters:
+          - NamePrefix
+          - ModelId
+          - ExecutionMode
+      - Label:
+          default: Sign in (leave empty for IAM SigV4)
+        Parameters:
+          - OidcDiscoveryUrl
+          - OidcAudience
+      - Label:
+          default: Advanced
+        Parameters:
+          - AgentLoop
+          - ReleaseBundleUrl
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: agentic_workbook
+    Description: >-
+      Prefix for the runtime name and the Glue database. Lowercase letters,
+      digits, and underscores. Use a new prefix for each stack in one account.
+    AllowedPattern: "^[a-z][a-z0-9_]{0,30}$"
+  ModelId:
+    Type: String
+    Default: us.anthropic.claude-haiku-5-5
+    Description: Bedrock model or inference profile id. Enable access to it first.
+  ExecutionMode:
+    Type: String
+    Default: local
+    AllowedValues:
+      - local
+      - context
+    Description: >-
+      local evaluates the handbook inside the runtime. context also creates an
+      AWS Context over the Glue tables and runs the numbers through ExecuteSql.
+  OidcDiscoveryUrl:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional OpenID Connect discovery URL, for example
+      https://accounts.google.com/.well-known/openid-configuration. Empty means
+      the runtime accepts IAM SigV4 only.
+    AllowedPattern: "^$|^https://.+$"
+  OidcAudience:
+    Type: String
+    Default: ""
+    Description: >-
+      Allowed token audience. For Google this is the OAuth client id. For
+      Microsoft Entra ID it is the API audience. Required when the discovery URL is set.
+  AgentLoop:
+    Type: String
+    Default: "0"
+    AllowedValues:
+      - "0"
+      - "1"
+    Description: >-
+      1 turns on the model planning loop. The runtime name then ends in _pilot
+      so it never replaces a standard runtime.
+  ReleaseBundleUrl:
+    Type: String
+    Default: https://github.com/tydev-new/agentic-workbook/releases/latest/download/agenticworkbook-bundle.zip
+    Description: >-
+      HTTPS URL of the release bundle built by .github/workflows/release.yml or
+      scripts/build_release_bundle.py. It holds the runtime code, the dataset,
+      and the AWS Context setup function.
+    AllowedPattern: "^https://.+$"
+
+Conditions:
+  UseOidc: !And
+    - !Not [!Equals [!Ref OidcDiscoveryUrl, ""]]
+    - !Not [!Equals [!Ref OidcAudience, ""]]
+  UseContext: !Equals [!Ref ExecutionMode, context]
+  LoopOn: !Equals [!Ref AgentLoop, "1"]
+
+Resources:
+  DemoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      Tags:
+        - Key: Project
+          Value: AgenticWorkbook
+
+  MerchandisingDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "${NamePrefix}_merchandising"
+        Description: AgenticWorkbook produce facts
+
+  DailySalesTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: daily_sales
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/daily_sales/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: sale_date
+              Type: date
+            - Name: store_id
+              Type: string
+            - Name: sku_id
+              Type: string
+            - Name: region
+              Type: string
+            - Name: units
+              Type: double
+            - Name: net_sales
+              Type: double
+            - Name: cogs
+              Type: double
+            - Name: shrink
+              Type: double
+            - Name: promo_id
+              Type: string
+
+  StoresTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: stores
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/stores/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: store_id
+              Type: string
+            - Name: store_name
+              Type: string
+            - Name: region
+              Type: string
+            - Name: city
+              Type: string
+            - Name: opened_on
+              Type: date
+
+  ProductsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: products
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/products/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: sku_id
+              Type: string
+            - Name: sku_name
+              Type: string
+            - Name: unit
+              Type: string
+            - Name: base_price
+              Type: double
+            - Name: unit_cost
+              Type: double
+
+  PromotionsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: promotions
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/promotions/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: promo_id
+              Type: string
+            - Name: promo_name
+              Type: string
+            - Name: sku_id
+              Type: string
+            - Name: start_date
+              Type: date
+            - Name: end_date
+              Type: date
+
+  ShipmentsTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: shipments
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/shipments/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: shipment_date
+              Type: date
+            - Name: store_id
+              Type: string
+            - Name: sku_id
+              Type: string
+            - Name: cases
+              Type: bigint
+            - Name: received_units
+              Type: bigint
+
+  SeedRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: SeedDemoBucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListDemoBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DemoBucket.Arn
+              - Sid: WriteDemoObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "${DemoBucket.Arn}/*"
+
+  SeedFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: >-
+        One time copy of the release bundle into the demo bucket. Empties the
+        bucket when the stack is deleted.
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt SeedRole.Arn
+      Timeout: 600
+      MemorySize: 1024
+      EphemeralStorage:
+        Size: 2048
+      Code:
+        ZipFile: |
+          import os
+          import zipfile
+          import urllib.request
+          import boto3
+          import cfnresponse
+
+          s3 = boto3.resource("s3")
+
+
+          def handler(event, context):
+              bucket = event["ResourceProperties"]["Bucket"]
+              data = {}
+              try:
+                  if event["RequestType"] == "Delete":
+                      s3.Bucket(bucket).objects.all().delete()
+                  else:
+                      path = "/tmp/bundle.zip"
+                      urllib.request.urlretrieve(event["ResourceProperties"]["BundleUrl"], path)
+                      with zipfile.ZipFile(path) as bundle:
+                          runtime = bundle.getinfo("agentcore/deployment.zip")
+                          key = "agentcore/%08x/deployment.zip" % runtime.CRC
+                          for name in bundle.namelist():
+                              if name.endswith("/"):
+                                  continue
+                              target = key if name == "agentcore/deployment.zip" else name
+                              with bundle.open(name) as body:
+                                  s3.Bucket(bucket).upload_fileobj(body, target)
+                      os.remove(path)
+                      data = {"RuntimeKey": key}
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, bucket)
+              except Exception as error:
+                  print(error)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, data, bucket, reason=str(error)[:200])
+
+  SeedBundle:
+    Type: Custom::SeedBundle
+    Properties:
+      ServiceToken: !GetAtt SeedFunction.Arn
+      ServiceTimeout: 900
+      Bucket: !Ref DemoBucket
+      BundleUrl: !Ref ReleaseBundleUrl
+
+  ContextIngestionRole:
+    Type: AWS::IAM::Role
+    Condition: UseContext
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3037
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowGlueAssume
+            Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog/*"
+      Policies:
+        - PolicyName: ContextIngestion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: IngestIntoAgentContext
+                Effect: Allow
+                Action: context:IngestAgentContext
+                Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/*"
+              - Sid: SendCatalogMetadata
+                Effect: Allow
+                Action: glue:SendMetadata
+                Resource: !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+
+  ContextSetupRole:
+    Type: AWS::IAM::Role
+    Condition: UseContext
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: ContextSetup
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ManageAgentContext
+                Effect: Allow
+                Action: context:*
+                Resource: "*"
+              - Sid: PassIngestionRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt ContextIngestionRole.Arn
+              - Sid: ReadCatalog
+                Effect: Allow
+                Action:
+                  - glue:GetCatalog
+                  - glue:GetCatalogs
+                  - glue:GetDatabase
+                  - glue:GetDatabases
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetPartition
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${MerchandisingDatabase}"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${MerchandisingDatabase}/*"
+              - Sid: LakeFormationDataAccess
+                Effect: Allow
+                Action: lakeformation:GetDataAccess
+                Resource: "*"
+
+  ContextSetupFunction:
+    Type: AWS::Lambda::Function
+    Condition: UseContext
+    DependsOn: SeedBundle
+    Properties:
+      Description: >-
+        One time AWS Context setup. CloudFormation has no AWS Context resource
+        types, so this creates the ontology, Glue connection, and agent context,
+        and deletes them with the stack.
+      Runtime: python3.13
+      Handler: context_setup.handler
+      Role: !GetAtt ContextSetupRole.Arn
+      Timeout: 900
+      MemorySize: 512
+      Code:
+        S3Bucket: !Ref DemoBucket
+        S3Key: functions/context_setup.zip
+
+  AgentContext:
+    Type: Custom::AgentContext
+    Condition: UseContext
+    DependsOn:
+      - DailySalesTable
+      - StoresTable
+      - ProductsTable
+      - PromotionsTable
+      - ShipmentsTable
+    Properties:
+      ServiceToken: !GetAtt ContextSetupFunction.Arn
+      ServiceTimeout: 900
+      GlueDatabase: !Ref MerchandisingDatabase
+      IngestionRoleArn: !GetAtt ContextIngestionRole.Arn
+      NamePrefix: !Ref NamePrefix
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAgentCoreAssume
+            Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: AgentCoreRuntime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteRuntimeLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogStreams
+                  - logs:DescribeLogGroups
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*"
+              - Sid: InvokeModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - "arn:aws:bedrock:*::foundation-model/*"
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+              - Sid: ReadDemoBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DemoBucket.Arn
+              - Sid: ReadDemoObjects
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${DemoBucket.Arn}/*"
+              - Sid: ReadMerchandisingCatalog
+                Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetPartition
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${MerchandisingDatabase}"
+                  - !Sub "arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${MerchandisingDatabase}/*"
+              - Sid: EmitTraces
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+
+  RuntimeContextPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: UseContext
+    Properties:
+      RoleName: !Ref RuntimeRole
+      PolicyName: ReadAgentContext
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReadAgentContext
+            Effect: Allow
+            Action:
+              - context:ExecuteSql
+              - context:GetAgentContext
+            Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/${AgentContext.AgentContextId}"
+
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: !If
+        - LoopOn
+        - !Sub "${NamePrefix}_pilot"
+        - !Sub "${NamePrefix}_runtime"
+      Description: AgenticWorkbook runtime
+      RoleArn: !GetAtt RuntimeRole.Arn
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Code:
+            S3:
+              Bucket: !Ref DemoBucket
+              Prefix: !GetAtt SeedBundle.RuntimeKey
+          Runtime: PYTHON_3_13
+          EntryPoint:
+            - main.py
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      AuthorizerConfiguration: !If
+        - UseOidc
+        - CustomJWTAuthorizer:
+            DiscoveryUrl: !Ref OidcDiscoveryUrl
+            AllowedAudience:
+              - !Ref OidcAudience
+        - !Ref AWS::NoValue
+      EnvironmentVariables:
+        MODEL_ID: !Ref ModelId
+        EXECUTION_MODE: !Ref ExecutionMode
+        GLUE_DATABASE: !Ref MerchandisingDatabase
+        DEMO_BUCKET: !Ref DemoBucket
+        AGENT_LOOP: !Ref AgentLoop
+        AWS_ACCOUNT_ID: !If [UseContext, !Ref AWS::AccountId, !Ref AWS::NoValue]
+        AGENT_CONTEXT_ID: !If [UseContext, !GetAtt AgentContext.AgentContextId, !Ref AWS::NoValue]
+        CONNECTION_ID: !If [UseContext, !GetAtt AgentContext.ConnectionId, !Ref AWS::NoValue]
+      Tags:
+        Project: AgenticWorkbook
+
+Outputs:
+  AgentRuntimeArn:
+    Description: Value for AGENT_RUNTIME_ARN (SigV4 calls).
+    Value: !GetAtt Runtime.AgentRuntimeArn
+  AgentRuntimeUrl:
+    Description: Value for AGENT_RUNTIME_URL, the invocations URL the Sheets and Excel clients call.
+    Value: !Sub
+      - "https://bedrock-agentcore.${AWS::Region}.amazonaws.com/runtimes/${Encoded}/invocations?qualifier=DEFAULT"
+      - Encoded: !Join
+          - "%3A"
+          - !Split
+            - ":"
+            - !Join ["%2F", !Split ["/", !GetAtt Runtime.AgentRuntimeArn]]
+  DemoBucketName:
+    Description: Value for DEMO_BUCKET.
+    Value: !Ref DemoBucket
+  GlueDatabaseName:
+    Description: Value for GLUE_DATABASE.
+    Value: !Ref MerchandisingDatabase
+  RuntimeRoleArn:
+    Description: Value for RUNTIME_ROLE_ARN.
+    Value: !GetAtt RuntimeRole.Arn

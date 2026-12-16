@@ -1,0 +1,35 @@
+name: Release bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create or update
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Build and attach the one stack bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build dependencies
+        run: python -m pip install -r scripts/requirements.txt
+      - name: Build the bundle
+        run: python scripts/build_release_bundle.py --out build/release/agenticworkbook-bundle.zip
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Bundle and template for infra/agenticworkbook.yaml. See docs/deploy.md."
+          gh release upload "$TAG" build/release/agenticworkbook-bundle.zip infra/agenticworkbook.yaml --clobber

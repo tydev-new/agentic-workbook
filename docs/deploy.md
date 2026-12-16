@@ -23,14 +23,92 @@ node excel-addin/test/apply-sheet-writes.test.js
 
 `node --check excel-addin/taskpane.js` is a syntax check. `node excel-addin/test/apply-sheet-writes.test.js` checks the preview plan: new, replace, append, formula counts, and chart notes. It does not need `npm install`.
 
-## Prerequisites
+## Deploy with one template
+
+One CloudFormation stack creates everything the runtime needs: the demo bucket with the synthetic dataset, the Glue database and tables, least privilege roles, the Bedrock AgentCore runtime, and, when you pick `context` mode, the AWS Context ontology, Glue connection, and agent context.
+
+### Before you start
+
+1. AWS CLI v2, signed in to an account where you can create IAM roles, S3 buckets, Glue databases, Lambda functions, and AgentCore runtimes. Region `us-east-1` is the tested region.
+2. Bedrock model access for the model id. The default is `us.anthropic.claude-haiku-5-5`. The default answering path does not call the model; the planning loop (`AgentLoop=1`) does.
+3. For sign in from Google Sheets or Excel, create the OAuth client yourself (a Google Cloud OAuth client, or a Microsoft Entra ID app registration). Without one, the runtime accepts IAM SigV4 calls only.
+
+### Deploy
+
+```bash
+aws cloudformation deploy \
+  --template-file infra/agenticworkbook.yaml \
+  --stack-name agentic-workbook \
+  --capabilities CAPABILITY_IAM
+```
+
+That uses every default: SigV4 sign in, `local` mode, Haiku, planning loop off. Add `--parameter-overrides` to change any of these:
+
+| Parameter | Default | What it does |
+| --- | --- | --- |
+| `NamePrefix` | `agentic_workbook` | Runtime name and Glue database prefix. Use a new prefix for a second stack in the same account. |
+| `ModelId` | `us.anthropic.claude-haiku-5-5` | Bedrock model or inference profile id. |
+| `ExecutionMode` | `local` | `local` evaluates the handbook inside the runtime. `context` also creates AWS Context and runs every number through `ExecuteSql`. |
+| `OidcDiscoveryUrl` | empty | OpenID Connect discovery URL. Empty means SigV4 only. Google: `https://accounts.google.com/.well-known/openid-configuration`. Entra ID: `https://login.microsoftonline.com/<TENANT_ID>/v2.0/.well-known/openid-configuration`. |
+| `OidcAudience` | empty | Allowed token audience. Google: the OAuth client id. Entra ID: the API audience. |
+| `AgentLoop` | `0` | `1` turns on the model planning loop. The runtime name then ends in `_pilot`, so it never replaces a standard runtime. |
+| `ReleaseBundleUrl` | latest GitHub release asset | HTTPS URL of the release bundle. See below. |
+
+Example with Google sign in and AWS Context:
+
+```bash
+aws cloudformation deploy \
+  --template-file infra/agenticworkbook.yaml \
+  --stack-name agentic-workbook \
+  --capabilities CAPABILITY_IAM \
+  --parameter-overrides \
+    ExecutionMode=context \
+    OidcDiscoveryUrl=https://accounts.google.com/.well-known/openid-configuration \
+    OidcAudience=<GOOGLE_OAUTH_CLIENT_ID>
+```
+
+The stack outputs `AgentRuntimeArn` for SigV4 calls and `AgentRuntimeUrl` for the Sheets and Excel clients.
+
+### The release bundle
+
+The runtime code is a zip with its Python dependencies, so the stack copies it from a release bundle instead of building it. The bundle holds the runtime zip, the dataset Parquet files, the handbook and memos, and the AWS Context setup function.
+
+1. `.github/workflows/release.yml` builds the bundle and attaches it to a GitHub release when a `v*` tag is pushed. The default `ReleaseBundleUrl` points at the latest release.
+2. To build it yourself (for a fork or a code change), run `python scripts/build_release_bundle.py`, upload `build/release/agenticworkbook-bundle.zip` to any HTTPS location the stack can read (for example `aws s3 presign` on a private object), and pass that URL as `ReleaseBundleUrl`.
+
+To ship new code, update the stack with a new bundle URL. The runtime picks up the new zip because its S3 key follows the zip checksum.
+
+### What is native and what is not
+
+1. Native CloudFormation: the S3 bucket, Glue database and tables, IAM roles, Lambda functions, and the runtime (`AWS::BedrockAgentCore::Runtime`).
+2. Custom resource `SeedBundle`: a small Lambda copies the release bundle into the bucket on create, and empties the bucket on delete so the stack deletes cleanly.
+3. Custom resource `AgentContext` (context mode only): CloudFormation has no AWS Context resource types, so a Lambda creates the ontology, Glue connection, and agent context, passes their ids to the runtime, and deletes them with the stack.
+
+### Call it and remove it
+
+```bash
+export AGENT_RUNTIME_ARN=$(aws cloudformation describe-stacks --stack-name agentic-workbook \
+  --query "Stacks[0].Outputs[?OutputKey=='AgentRuntimeArn'].OutputValue" --output text)
+python scripts/invoke_agentcore.py --auth sigv4 --prompt "Blueberry Bash promo lift"
+aws cloudformation delete-stack --stack-name agentic-workbook
+```
+
+Deleting the stack removes the runtime, the AWS Context resources, the bucket and its objects, the Glue tables, and the roles. CloudWatch log groups stay until you delete them.
+
+The production intake add-on is still a separate, optional stack: [production/infra/README.md](../production/infra/README.md). Its ingestion Lambda needs pandas, pyarrow, and duckdb, which sit near the Lambda size limit, and its team role needs your identity provider, so it is not folded into this template.
+
+## Step by step scripts
+
+The scripts below are the older, longer path. They still work and give finer control, for example two runtimes against one dataset. The one template path above replaces them for a normal deploy.
+
+### Prerequisites
 
 1. AWS CLI v2, configured for an account where you can create IAM roles, S3 buckets, and Glue databases, and where you can call Bedrock.
 2. Model access enabled for the model id in that region. The default is `us.anthropic.claude-haiku-5-5`.
 3. Python 3.11 or newer for the dataset scripts and the local shell. The AgentCore code package itself targets Python 3.13.
 4. Node.js 18 or newer, only if you sideload the Excel add-in.
 
-## Foundation stack
+### Foundation stack
 
 ```bash
 aws cloudformation deploy --template-file infra/cloudformation.yaml --stack-name agentic-workbook-foundation --capabilities CAPABILITY_NAMED_IAM
@@ -44,7 +122,7 @@ AWS Context and Bedrock AgentCore Runtime are not in this template. The scripts 
 
 Fallback: create the same roles by hand from `iam/`. Replace `<ACCOUNT_ID>`, `<REGION>`, `<DEMO_BUCKET>`, and `<AGENT_CONTEXT_ID>` in those JSON files before you attach them. The stack above does that substitution with `${AWS::AccountId}` and `${AWS::Region}`.
 
-## Data, context, and the runtime
+### Data, context, and the runtime
 
 ```bash
 cp .env.example .env
@@ -74,7 +152,7 @@ python scripts/deploy_agentcore_oidc.py --idp entra --client-id "$ENTRA_CLIENT_I
 
 Google Sheets sends `ScriptApp.getIdentityToken()`. Excel sends an Entra ID token from `Office.auth.getAccessToken()`, a pasted dev token, or no bearer token when a proxy adds identity.
 
-## Debug runtime
+### Debug runtime
 
 SigV4 debug runtime, with no JWT authorizer:
 
@@ -135,7 +213,7 @@ apps-script/      Google Sheets add-on
 excel-addin/      Excel Office.js task pane
 context/          Handbook, Turtle ontology, regional memos
 docs/             This deploy guide
-infra/            CloudFormation foundation stack
+infra/            One template stack, its Context setup function, and the older foundation stack
 scripts/          Dataset, Glue, AWS Context, AgentCore deploy, local ask
 iam/              Role JSON fallback, same permissions as the stack
 tests/            pytest for the shell
