@@ -53,6 +53,7 @@ That uses every default: SigV4 sign in, `local` mode, Haiku, planning loop off. 
 | `OidcAudience` | empty | Allowed token audience. Google: the OAuth client id. Entra ID: the API audience. |
 | `AgentLoop` | `0` | `1` turns on the model planning loop. The runtime name then ends in `_pilot`, so it never replaces a standard runtime. |
 | `ReleaseBundleUrl` | latest GitHub release asset | HTTPS URL of the release bundle. See below. |
+| `EnableRulebookAgent` | `false` | `true` adds a separate runtime for the Rulebook Intake Agent. See below. |
 
 Example with Google sign in and AWS Context:
 
@@ -83,6 +84,28 @@ To ship new code, update the stack with a new bundle URL. The runtime picks up t
 1. Native CloudFormation: the S3 bucket, Glue database and tables, IAM roles, Lambda functions, and the runtime (`AWS::BedrockAgentCore::Runtime`).
 2. Custom resource `SeedBundle`: a small Lambda copies the release bundle into the bucket on create, and empties the bucket on delete so the stack deletes cleanly.
 3. Custom resource `AgentContext` (context mode only): CloudFormation has no AWS Context resource types, so a Lambda creates the ontology, Glue connection, and agent context, passes their ids to the runtime, and deletes them with the stack.
+
+### Rulebook Intake Agent (optional)
+
+Add `EnableRulebookAgent=true` to deploy the Rulebook Intake Agent on its own AgentCore runtime, `<NamePrefix>_rulebook_intake`, with IAM SigV4 sign in. With the default `false`, nothing changes.
+
+1. It reads a handbook and proposes a structured rulebook. Plain code checks the proposal and returns a status such as `AWAITING_APPROVAL`, `NEEDS_HUMAN_REVIEW`, `UNCHANGED`, or `REJECTED`.
+2. It never publishes. The runtime has no approval path, it ignores approval fields in a request, and its role can only call the model and write logs. Rule changes always wait for the rulebook owner to approve them outside this runtime.
+3. It needs a release bundle that includes `agentcore/rulebook-intake.zip`. Bundles built by this version do.
+
+```bash
+aws cloudformation deploy \
+  --template-file infra/agenticworkbook.yaml \
+  --stack-name agentic-workbook \
+  --capabilities CAPABILITY_IAM \
+  --parameter-overrides EnableRulebookAgent=true ReleaseBundleUrl=<BUNDLE_URL>
+
+export AGENT_RUNTIME_ARN=$(aws cloudformation describe-stacks --stack-name agentic-workbook \
+  --query "Stacks[0].Outputs[?OutputKey=='RulebookAgentRuntimeArn'].OutputValue" --output text)
+python -c "import boto3, json, uuid; c = boto3.client('bedrock-agentcore', region_name='us-east-1'); import os; r = c.invoke_agent_runtime(agentRuntimeArn=os.environ['AGENT_RUNTIME_ARN'], runtimeSessionId=uuid.uuid4().hex + uuid.uuid4().hex[:8], payload=json.dumps({'handbook': 'HB-2.2'})); print(r['response'].read().decode())"
+```
+
+The response shows `status`, `published`: false, and `auto_publish`: false. Send `{"handbook_text": "...", "handbook_name": "draft.md"}` for a handbook that is not shipped in the repo.
 
 ### Call it and remove it
 

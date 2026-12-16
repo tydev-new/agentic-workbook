@@ -88,7 +88,7 @@ One CloudFormation template deploys the whole runtime: storage, the synthetic da
 aws cloudformation deploy --template-file infra/agenticworkbook.yaml --stack-name agentic-workbook --capabilities CAPABILITY_IAM
 ```
 
-You need the AWS CLI v2 and an account that can create IAM roles, S3, Glue, Lambda, and AgentCore resources. Two steps stay manual: turn on Bedrock model access for the model id, and create your own OAuth client if you want Google or Microsoft sign in (without one the runtime takes IAM SigV4 calls). Parameters, the release bundle, and teardown are in [docs/deploy.md](docs/deploy.md).
+You need the AWS CLI v2 and an account that can create IAM roles, S3, Glue, Lambda, and AgentCore resources. Two steps stay manual: turn on Bedrock model access for the model id, and create your own OAuth client if you want Google or Microsoft sign in (without one the runtime takes IAM SigV4 calls). Parameters, the release bundle, and teardown are in [docs/deploy.md](docs/deploy.md). Add `EnableRulebookAgent=true` to also deploy the Rulebook Intake Agent, which proposes rule changes and never publishes them; every rule change waits for the owner to approve.
 
 ## What to look for when you evaluate
 
