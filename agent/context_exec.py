@@ -25,6 +25,18 @@ def _cell(value: dict):
     return None
 
 
+def _sql_query(client, statement: str, arns: list[str]) -> dict:
+    """Newer boto3 takes tables=[{glueTableArn}]; older boto3 took tableArnList."""
+    try:
+        shape = client.meta.service_model.operation_model("ExecuteSql").input_shape
+        fields = shape.members["query"].members["sql"].members
+    except Exception:
+        fields = {}
+    if "tables" in fields:
+        return {"statement": statement, "tables": [{"glueTableArn": arn} for arn in arns]}
+    return {"statement": statement, "tableArnList": arns}
+
+
 def execute_sql(statement: str, tables: list[str]) -> list[dict]:
     import boto3
 
@@ -35,13 +47,14 @@ def execute_sql(statement: str, tables: list[str]) -> list[dict]:
         statement.replace("<ACCOUNT_ID>", account)
         .replace("<REGION>", region)
         .replace("<DEMO_BUCKET>", os.environ.get("DEMO_BUCKET", ""))
+        .replace(":table/merchandising/", f":table/{database}/")
     )
     arns = [f"arn:aws:glue:{region}:{account}:table/{database}/{name}" for name in tables]
     client = boto3.client("context", region_name=region)
     response = client.execute_sql(
         agentContextId=_required("AGENT_CONTEXT_ID"),
         connectionId=_required("CONNECTION_ID"),
-        query={"sql": {"statement": bound, "tableArnList": arns}},
+        query={"sql": _sql_query(client, bound, arns)},
     )
     columns = [column["name"] for column in response.get("columnMetadata", [])]
     rows = []

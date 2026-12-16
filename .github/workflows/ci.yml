@@ -40,3 +40,16 @@ jobs:
       - name: Run Excel add-in tests
         working-directory: excel-addin
         run: npm test
+
+  cloudformation:
+    name: CloudFormation lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cfn-lint
+        run: python -m pip install cfn-lint
+      - name: Lint the one stack template
+        run: cfn-lint infra/agenticworkbook.yaml

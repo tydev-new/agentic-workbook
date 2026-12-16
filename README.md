@@ -82,11 +82,13 @@ The source note under `Blueberry Bash B2` is a formula. It starts with `=` and c
 
 ### In your AWS account
 
-AWS CLI v2, plus an account that can create IAM roles, an S3 bucket, and a Glue database, plus model access for the model id in the deploy guide. Python 3.11 or newer for the scripts. The AgentCore package itself targets Python 3.13. Node.js 18 or newer only if you sideload the Excel add-in.
+One CloudFormation template deploys the whole runtime: storage, the synthetic dataset, Glue tables, roles, optional AWS Context, and the Bedrock AgentCore runtime.
 
-This path creates cloud resources. It is longer than the local path. It was not run while checking these docs, so no duration is claimed.
+```bash
+aws cloudformation deploy --template-file infra/agenticworkbook.yaml --stack-name agentic-workbook --capabilities CAPABILITY_IAM
+```
 
-Follow [docs/deploy.md](docs/deploy.md).
+You need the AWS CLI v2 and an account that can create IAM roles, S3, Glue, Lambda, and AgentCore resources. Two steps stay manual: turn on Bedrock model access for the model id, and create your own OAuth client if you want Google or Microsoft sign in (without one the runtime takes IAM SigV4 calls). Parameters, the release bundle, and teardown are in [docs/deploy.md](docs/deploy.md).
 
 ## What to look for when you evaluate
 
@@ -161,7 +163,7 @@ You can run these with no account:
 
 These are in the repo and need AWS before they do useful work:
 
-- The foundation stack, the data load, AWS Context setup, and the AgentCore runtime, in [docs/deploy.md](docs/deploy.md).
+- The one template deploy (`infra/agenticworkbook.yaml`): data, AWS Context setup, and the AgentCore runtime, in [docs/deploy.md](docs/deploy.md).
 - Context mode, which runs the query in AWS Context and stops if that call fails.
 - The Google Sheets and Excel add-ins, which call a runtime URL, then preview and write.
 - A step trace, when the runtime process is started under the OpenTelemetry wrapper.
@@ -196,7 +198,7 @@ node excel-addin/test/apply-sheet-writes.test.js
 node excel-addin/test/preview-gate.test.js
 ```
 
-Cloud deploy needs the AWS CLI v2, model access, and the steps in [docs/deploy.md](docs/deploy.md). `AGENT_LOOP` stays off unless that variable is set to `1` on a runtime whose name ends in `_pilot`. This repository change was not deployed.
+Cloud deploy needs the AWS CLI v2, model access, and one template, as described in [docs/deploy.md](docs/deploy.md). `AGENT_LOOP` stays off unless that variable is set to `1` on a runtime whose name ends in `_pilot`. This repository change was not deployed.
 
 ## Try it on your data
 
