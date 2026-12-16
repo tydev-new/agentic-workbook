@@ -349,7 +349,7 @@ def run_suite() -> dict:
 
 def format_report(report: dict) -> str:
     lines = []
-    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo", "negation", "model_fix", "scope_fix"]:
+    for name in list(CORE) + ["near_miss", "session", "held_out", "injection", "composite", "official_promo", "negation", "model_fix", "scope_fix", "scope_fix2"]:
         bucket = report["counts"].get(name, {"pass": 0, "total": 0})
         lines.append(f"{name}: {bucket['pass']}/{bucket['total']}")
     for name in ("ANSWER", "ASK", "STOP", "DENIED", "EXPLORATORY"):
@@ -378,6 +378,7 @@ def main() -> int:
         "negation": 8,
         "model_fix": 9,
         "scope_fix": 12,
+        "scope_fix2": 6,
     }
     for name, total in expected.items():
         if report["counts"].get(name, {}).get("total") != total:

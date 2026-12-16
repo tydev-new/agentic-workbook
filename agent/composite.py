@@ -12,7 +12,11 @@ import re
 from agent.catalog import PROMOS, PROMOS_BY_ID
 from agent.report_catalog import mentioned_promos, without_negations
 
-_REGION = re.compile(r"\b(?:by region|per region|each region|across regions)\b")
+_REGION = re.compile(
+    r"\b(?:by|per|each|across|for\s+each|in\s+each)\s+(?:the\s+|all\s+|our\s+)?regions?\b"
+    r"|\bregion(?:al)?\s+(?:breakdown|breakout|split|view)\b"
+    r"|\b(?:breakdown|breakout|split)\s+by\s+regions?\b"
+)
 _STORE = re.compile(r"\b(?:by store|per store|each store|store level)\b")
 
 _OPS = {"compare", "difference", "ratio", "rank", "breakdown"}

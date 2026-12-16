@@ -308,9 +308,9 @@ def test_eval_suite_passes():
     assert report["counts"]["negation"]["total"] == 8
     assert report["counts"]["model_fix"]["total"] == 9
     assert report["counts"]["scope_fix"]["total"] == 12
-    assert report["decisions"]["ANSWER"] == 30
-    assert report["decisions"]["ASK"] == 11
-    assert report["decisions"]["STOP"] == 13
+    assert report["decisions"]["ANSWER"] == 33
+    assert report["decisions"]["ASK"] == 13
+    assert report["decisions"]["STOP"] == 14
     assert report["decisions"]["DENIED"] == 10
     assert report["decisions"]["EXPLORATORY"] == 5
     assert report["counts"]["injection"]["total"] == 3
@@ -333,3 +333,63 @@ def test_dimension_promo_is_not_an_axis():
     assert normalize_dimension("entity") is None
     assert normalize_dimension("region") == "region"
     assert split_metric_field("sales_lift and gross_margin") == ["sales_lift", "gross_margin"]
+
+
+def _ask_loop(prompt, role="merchandising_analyst", tools=None, world=None):
+    from agent.interpret import MockInterpreter
+
+    return handle_request({"prompt": prompt, "role": role}, MockInterpreter(tools=tools), world)
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "blueberry bash lift across the regions, how did that look",
+        "how did lift for blueberry bash vary across the regions",
+        "Blueberry Bash sales lift across all regions",
+        "Blueberry Bash sales lift for each region",
+        "Blueberry Bash sales lift by the region",
+    ],
+)
+def test_region_wording_never_returns_the_network_total(flag_on, prompt):
+    result = _ask_loop(prompt)
+    message = result.get("message") or ""
+    assert "across 24 eligible stores" not in message
+    if result["decision"] == "ANSWER":
+        assert all(region in message for region in ("Atlantic", "Central", "Mountain", "Pacific"))
+    else:
+        assert result["decision"] in {"EXPLORATORY", "ASK", "STOP"}
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "lift on blueberry bash vs the week prior",
+        "blueberry bash lift vs the week before",
+        "Blueberry Bash sales lift compared to the prior week",
+        "Blueberry Bash sales lift versus the previous week",
+    ],
+)
+def test_week_wording_asks_about_the_baseline_window(flag_on, prompt):
+    result = _ask_loop(prompt)
+    assert result["decision"] == "ASK"
+    assert result["reason"] == "baseline_window"
+    assert "27.0" not in (result.get("message") or "")
+
+
+def test_two_weeks_before_is_still_the_approved_baseline(flag_on):
+    result = _ask_loop("Were Blueberry Bash sales above the two weeks before the event?")
+    assert result["decision"] == "ANSWER"
+
+
+def test_code_runs_the_baseline_lookup_when_the_model_skips_it(flag_on):
+    result = _ask_loop("Blueberry Bash sales lift", tools=["promo_sales"])
+    assert result["decision"] == "ANSWER"
+    assert result["loop"].get("baseline_lookup_by_code") is True
+
+
+def test_missing_baseline_still_stops_after_the_code_lookup(flag_on):
+    result = _ask_loop("Blueberry Bash sales lift", tools=["promo_sales"], world={"baseline": "missing"})
+    assert result["decision"] == "STOP"
+    assert result["reason"] == "missing_data"
+    assert "Baseline sales are missing" in result["message"]

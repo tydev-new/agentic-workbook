@@ -490,5 +490,121 @@
     "metric_label": "gross margin by region",
     "message_contains": ["Atlantic", "$"],
     "message_excludes": ["not in the rulebook", "percent"]
+  },
+  {
+    "id": "lift_across_the_regions",
+    "category": "scope_fix2",
+    "split": "dev",
+    "composite": true,
+    "prompt": "blueberry bash lift across the regions, how did that look",
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "sales lift by region",
+    "message_contains": [
+      "Atlantic",
+      "Central",
+      "Mountain",
+      "Pacific"
+    ],
+    "message_excludes": [
+      "across 24 eligible stores"
+    ]
+  },
+  {
+    "id": "lift_across_the_regions_plan_none",
+    "category": "scope_fix2",
+    "split": "dev",
+    "composite": true,
+    "prompt": "how did lift for blueberry bash vary across the regions",
+    "plan": {
+      "steps": [
+        {
+          "metric": "sales_lift",
+          "promo_id": "PR-2602",
+          "period": "promo_window"
+        }
+      ],
+      "combine": "breakdown",
+      "dimension": "none"
+    },
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "sales lift by region",
+    "message_contains": [
+      "Atlantic",
+      "Central",
+      "Mountain",
+      "Pacific"
+    ],
+    "message_excludes": [
+      "across 24 eligible stores"
+    ]
+  },
+  {
+    "id": "week_prior_wording",
+    "category": "scope_fix2",
+    "split": "dev",
+    "prompt": "lift on blueberry bash vs the week prior",
+    "expect": "ASK",
+    "reason": "baseline_window",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift",
+    "message_contains": [
+      "prior 14 days",
+      "Prior 7 days"
+    ],
+    "message_excludes": [
+      "27.0"
+    ]
+  },
+  {
+    "id": "week_prior_short",
+    "category": "scope_fix2",
+    "split": "dev",
+    "prompt": "Blueberry Bash sales lift compared to the week prior",
+    "expect": "ASK",
+    "reason": "baseline_window",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift",
+    "message_contains": [
+      "prior 14 days",
+      "Prior 7 days"
+    ],
+    "message_excludes": [
+      "27.0"
+    ]
+  },
+  {
+    "id": "baseline_tool_skipped",
+    "category": "scope_fix2",
+    "split": "dev",
+    "prompt": "Blueberry Bash sales lift",
+    "tool_script": [
+      "promo_sales"
+    ],
+    "expect": "ANSWER",
+    "metric": "sales_lift",
+    "metric_label": "Blueberry Bash sales lift"
+  },
+  {
+    "id": "baseline_tool_skipped_missing",
+    "category": "scope_fix2",
+    "split": "dev",
+    "prompt": "Blueberry Bash sales lift",
+    "tool_script": [
+      "promo_sales"
+    ],
+    "world": {
+      "baseline": "missing"
+    },
+    "expect": "STOP",
+    "reason": "missing_data",
+    "metric_label": "Blueberry Bash sales lift",
+    "message_contains": [
+      "Baseline sales are missing"
+    ],
+    "message_excludes": [
+      "percent"
+    ]
   }
 ]

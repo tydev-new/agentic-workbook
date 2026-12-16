@@ -380,7 +380,7 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     bundle = _Bundle(world, PROMOS_BY_ID[spec["promo_id"]])
     evidence, used, refused = _gather(interpreter, proposal, spec, bundle)
     loop = {"lookups": len(used), "cap": cap, "tools": used, "refused": refused}
-    result = _decide(spec, metric_id, metric, label, evidence, loop, public, prompt, body)
+    result = _decide(spec, metric_id, metric, label, evidence, loop, public, prompt, body, bundle)
     if correction and result.get("message"):
         shown = _original_span(prompt, correction[0])
         result["message"] = f"Corrected {shown} to {correction[1]}. " + result["message"]
@@ -413,7 +413,7 @@ def _gather(interpreter, proposal, spec, bundle):
     return evidence, used, refused
 
 
-def _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, body):
+def _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, body, bundle=None):
     by_tool = {}
     for item in evidence:
         if item.get("status") != "refused":
@@ -457,6 +457,14 @@ def _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, bo
 
     if metric_id == "sales_lift":
         base = by_tool.get("baseline_coverage")
+        refused_tools = (loop or {}).get("refused") or []
+        if base is None and bundle is not None and "baseline_coverage" not in refused_tools:
+            # The model left the baseline lookup out of its tool list. Code runs the
+            # read only lookup itself, so a missing baseline is reported only after a check.
+            base = _tool_baseline(bundle)
+            evidence.append(base)
+            if isinstance(loop, dict):
+                loop["baseline_lookup_by_code"] = True
         if base is None or base.get("status") == "missing":
             return _finish_stop(
                 "missing_data",
@@ -716,7 +724,7 @@ def run_metric(promo, metric_id: str, role: str, world: dict | None, prompt: str
     bundle = _Bundle(world or {}, promo)
     evidence, used, refused = _gather(_Need(), proposal, spec, bundle)
     loop = {"lookups": len(used), "cap": int(spec["lookup_cap"]), "tools": used, "refused": refused}
-    return _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, body or {})
+    return _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, body or {}, bundle)
 
 
 def _near_miss(text: str) -> bool:
@@ -747,7 +755,7 @@ def _baseline_days(text: str) -> int | None:
     match = re.search(r"\bprior\s+(\d+)\s+days\b", clean)
     if match:
         return int(match.group(1))
-    if re.search(r"\b(?:the week before|week before|prior week|previous week)\b", clean):
+    if re.search(r"\b(?:(?:the\s+)?week\s+(?:before|prior)|(?:prior|previous|preceding|last)\s+week)\b", clean):
         return 7
     return None
 
