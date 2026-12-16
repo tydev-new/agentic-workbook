@@ -6,6 +6,7 @@ The bundle holds:
   merchandising/<table>/data.parquet   synthetic dataset for the Glue tables
   merchandising/context/...       handbook, ontology, and memos
   functions/context_setup.zip     AWS Context custom resource with a current boto3
+  agentcore/rulebook-intake.zip   Rulebook Intake Agent, used only when EnableRulebookAgent is true
 
 Usage: python scripts/build_release_bundle.py --out build/release/agenticworkbook-bundle.zip
 """
@@ -55,6 +56,24 @@ def build(out: Path) -> Path:
         subprocess.check_call(
             [sys.executable, "-m", "pip", "install", "--quiet", "--target", str(function), "boto3"]
         )
+        rulebook = work / "rulebook"
+        with zipfile.ZipFile(bundle / "agentcore" / "deployment.zip") as runtime:
+            runtime.extractall(rulebook)
+        for name in ("agent", "context", "main.py"):
+            target = rulebook / name
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.exists():
+                target.unlink()
+        for name in ("rulebook_intake.py", "v2_core.py", "rulebook_runtime.py"):
+            shutil.copyfile(ROOT / "production" / name, rulebook / name)
+        shutil.copytree(
+            ROOT / "production" / "rulebooks",
+            rulebook / "rulebooks",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        _zip_dir(rulebook, bundle / "agentcore" / "rulebook-intake.zip")
+
         (bundle / "functions").mkdir()
         _zip_dir(function, bundle / "functions" / "context_setup.zip")
 

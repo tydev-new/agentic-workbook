@@ -24,6 +24,7 @@ Metadata:
         Parameters:
           - AgentLoop
           - ReleaseBundleUrl
+          - EnableRulebookAgent
 
 Parameters:
   NamePrefix:
@@ -78,12 +79,24 @@ Parameters:
       and the AWS Context setup function.
     AllowedPattern: "^https://.+$"
 
+  EnableRulebookAgent:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "false"
+      - "true"
+    Description: >-
+      true adds a separate AgentCore runtime for the Rulebook Intake Agent. It
+      only proposes rule changes. Every rule change waits for the owner to
+      approve, and the runtime cannot publish. false leaves the base deploy as is.
+
 Conditions:
   UseOidc: !And
     - !Not [!Equals [!Ref OidcDiscoveryUrl, ""]]
     - !Not [!Equals [!Ref OidcAudience, ""]]
   UseContext: !Equals [!Ref ExecutionMode, context]
   LoopOn: !Equals [!Ref AgentLoop, "1"]
+  RulebookAgent: !Equals [!Ref EnableRulebookAgent, "true"]
 
 Resources:
   DemoBucket:
@@ -341,14 +354,20 @@ Resources:
                       with zipfile.ZipFile(path) as bundle:
                           runtime = bundle.getinfo("agentcore/deployment.zip")
                           key = "agentcore/%08x/deployment.zip" % runtime.CRC
-                          for name in bundle.namelist():
+                          names = bundle.namelist()
+                          rulebook_key = ""
+                          if "agentcore/rulebook-intake.zip" in names:
+                              rulebook = bundle.getinfo("agentcore/rulebook-intake.zip")
+                              rulebook_key = "agentcore/rulebook-%08x.zip" % rulebook.CRC
+                          moved = {"agentcore/deployment.zip": key, "agentcore/rulebook-intake.zip": rulebook_key}
+                          for name in names:
                               if name.endswith("/"):
                                   continue
-                              target = key if name == "agentcore/deployment.zip" else name
+                              target = moved.get(name) or name
                               with bundle.open(name) as body:
                                   s3.Bucket(bucket).upload_fileobj(body, target)
                       os.remove(path)
-                      data = {"RuntimeKey": key}
+                      data = {"RuntimeKey": key, "RulebookRuntimeKey": rulebook_key}
                   cfnresponse.send(event, context, cfnresponse.SUCCESS, data, bucket)
               except Exception as error:
                   print(error)
@@ -598,6 +617,73 @@ Resources:
       Tags:
         Project: AgenticWorkbook
 
+  RulebookAgentRole:
+    Type: AWS::IAM::Role
+    Condition: RulebookAgent
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAgentCoreAssume
+            Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: RulebookIntake
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteRuntimeLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogStreams
+                  - logs:DescribeLogGroups
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*"
+              - Sid: InvokeModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - "arn:aws:bedrock:*::foundation-model/*"
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+              - Sid: EmitTraces
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+
+  RulebookRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: RulebookAgent
+    Properties:
+      AgentRuntimeName: !Sub "${NamePrefix}_rulebook_intake"
+      Description: Rulebook Intake Agent. Proposes rule changes only. Publishing waits for owner approval.
+      RoleArn: !GetAtt RulebookAgentRole.Arn
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Code:
+            S3:
+              Bucket: !Ref DemoBucket
+              Prefix: !GetAtt SeedBundle.RulebookRuntimeKey
+          Runtime: PYTHON_3_13
+          EntryPoint:
+            - rulebook_runtime.py
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      EnvironmentVariables:
+        MODEL_ID: !Ref ModelId
+      Tags:
+        Project: AgenticWorkbook
+
 Outputs:
   AgentRuntimeArn:
     Description: Value for AGENT_RUNTIME_ARN (SigV4 calls).
@@ -620,3 +706,7 @@ Outputs:
   RuntimeRoleArn:
     Description: Value for RUNTIME_ROLE_ARN.
     Value: !GetAtt RuntimeRole.Arn
+  RulebookAgentRuntimeArn:
+    Condition: RulebookAgent
+    Description: Runtime ARN of the Rulebook Intake Agent (SigV4 calls).
+    Value: !GetAtt RulebookRuntime.AgentRuntimeArn
