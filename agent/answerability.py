@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from agent.catalog import AS_OF_UTC, PROMOS_BY_ID, SKUS_BY_ID
 from agent.interpret import detect_metric, normalize, one_metric, split_metric_field
 from agent.metrics import baseline_dates, eligible_stores, iter_daily_facts
-from agent.report_catalog import bind_report, exact_promos, load_report, without_negations
+from agent.report_catalog import bind_report, exact_promos, load_report, mentioned_promos, without_negations
 from agent.sheets import (
     _chart,
     _emit_trace,
@@ -140,7 +140,11 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             "Blueberry Bash sales lift",
         )
     from agent.composite import maybe_composite
+    from agent.exploratory import consider_store
 
+    store = consider_store(prompt, text, role, spec)
+    if store is not None:
+        return store
     composite = maybe_composite(prompt, text, role, spec, interpreter, world, body)
     if composite is not None:
         return composite
@@ -177,12 +181,25 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         for turn in history
         if isinstance(turn, dict) and turn.get("role") == "user"
     ))
-    named = exact_promos(text) or exact_promos(prior)
+    named, promo_status, typed = mentioned_promos(text)
+    if promo_status == "ambiguous" or (not named and mentioned_promos(prior)[1] == "ambiguous"):
+        seen = ", ".join(promo.name for promo in named) or "more than one catalog promotion"
+        return _ask(
+            "ambiguous_promo",
+            "Two promotions are close to that wording. Which catalog promotion should I use for sales lift? Seen: " + seen + ".",
+            "sales_lift" if "lift" in text else None,
+            "sales lift",
+        )
+    if not named:
+        named, promo_status, typed = mentioned_promos(prior)
+    correction = None
     if len(named) == 1:
         spec = bind_report(named[0])
+        if typed:
+            correction = (typed, named[0].name)
     stated = detect_metric(text) or detect_metric(prior)
     blob = normalize(text + " " + prior)
-    grounded = _names_promo(blob, spec)
+    grounded = _names_promo(blob, spec) or correction is not None
     period = _resolve_period(text)
     raw_metric = proposal.get("metric")
     field_metrics = list(proposal.get("metrics") or [])
@@ -267,10 +284,10 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             label,
             proposal=public,
         )
-    prior_days = re.search(r"\bprior\s+(\d+)\s+days\b", text)
+    prior_days = _baseline_days(text)
     window_reply = bool(re.search(r"\b(?:use the )?promo(?:tion)? window\b", text))
-    if prior_days and metric_id == "sales_lift" and grounded and spec.get("promo_id"):
-        asked_days = int(prior_days.group(1))
+    if prior_days is not None and metric_id == "sales_lift" and grounded and spec.get("promo_id"):
+        asked_days = prior_days
         length = PROMOS_BY_ID[spec["promo_id"]].length_days
         if asked_days != length:
             return _ask(
@@ -287,7 +304,7 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         period = {"kind": "promo_window"}
     if window_reply and metric_id in spec["metrics"] and grounded and spec.get("promo_id"):
         period = {"kind": "promo_window"}
-    follow_up = window_reply or (
+    follow_up = window_reply or bool(correction) or (
         prior_days is not None and period.get("kind") == "promo_window" and metric_id == "sales_lift"
     )
     if follow_up and metric_id in spec["metrics"] and spec.get("promo_id"):
@@ -364,6 +381,10 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     evidence, used, refused = _gather(interpreter, proposal, spec, bundle)
     loop = {"lookups": len(used), "cap": cap, "tools": used, "refused": refused}
     result = _decide(spec, metric_id, metric, label, evidence, loop, public, prompt, body)
+    if correction and result.get("message"):
+        shown = _original_span(prompt, correction[0])
+        result["message"] = f"Corrected {shown} to {correction[1]}. " + result["message"]
+        result["highlights"] = [result["message"]]
     return _with_explanation(result, interpreter)
 
 
@@ -484,9 +505,33 @@ def _decide(spec, metric_id, metric, label, evidence, loop, proposal, prompt, bo
             )
         if cost.get("status") == "unavailable":
             return _finish_stop("source_unavailable", f"{label} is not answered. Unit cost is unavailable. No margin is calculated.", metric_id, label, evidence, loop, proposal)
-        value = round(promo_ev["daily_sales"] - promo_ev["promo_units"] * cost["unit_cost"], 2)
-        display = _dollars(value)
-        message = f"{label} is {display} across {promo_ev['store_count']} eligible stores for the promo window."
+        dollars = round(promo_ev["daily_sales"] - promo_ev["promo_units"] * cost["unit_cost"], 2)
+        if metric.get("calculation") == "gross_margin_percent":
+            sales = promo_ev["daily_sales"]
+            if not isinstance(sales, (int, float)) or sales == 0:
+                return _finish_stop(
+                    "zero_baseline",
+                    f"{label} is not answered. Promo window net sales are 0, so gross margin percent is undefined.",
+                    metric_id,
+                    label,
+                    evidence,
+                    loop,
+                    proposal,
+                )
+            value = dollars / sales
+            display = _percent(value)
+            message = (
+                f"{label} is {display} across {promo_ev['store_count']} eligible stores for the promo window. "
+                "Gross margin percent is gross margin dollars divided by promo window net sales. "
+                "It is not gross margin dollars."
+            )
+        else:
+            value = dollars
+            display = _dollars(value)
+            message = (
+                f"{label} is {display} across {promo_ev['store_count']} eligible stores for the promo window. "
+                "These are gross margin dollars, not a percent of sales."
+            )
         preview_inputs = {
             "promo_sales": promo_ev["daily_sales"],
             "promo_units": promo_ev["promo_units"],
@@ -547,7 +592,9 @@ def _preview_sheet(spec, metric_id, metric, message, inputs, prompt, body) -> di
                 "=B2-C2*D2",
             ],
         ]
-        formats = {"currency": ["B", "D", "E"], "number": ["C"]}
+        formula = "=(B2-C2*D2)/B2" if metric.get("calculation") == "gross_margin_percent" else "=B2-C2*D2"
+        formats = {"currency": ["B", "D"], "number": ["C"], "percent": ["E"]} if metric.get("calculation") == "gross_margin_percent" else {"currency": ["B", "D", "E"], "number": ["C"]}
+        values[1][4] = formula
         charts = [_chart(sheet, "COLUMN", "Gross margin inputs", "A1:B2", "G2")]
     state = initial_state(body)
     _remember(
@@ -685,7 +732,31 @@ def _unconfirmed_label(stated, proposed, spec) -> str:
         return "Sales lift"
     if metric == "gross_margin":
         return "Gross margin"
+    if metric == "gross_margin_percent":
+        return "Gross margin percent"
     return "That metric"
+
+
+def _baseline_days(text: str) -> int | None:
+    """Prior N days, or 7 when the question says the week before.
+
+    A negated phrase such as 'not the prior week' is ignored.
+    'two weeks before' is not the same as 'the week before'.
+    """
+    clean = without_negations(text or "")
+    match = re.search(r"\bprior\s+(\d+)\s+days\b", clean)
+    if match:
+        return int(match.group(1))
+    if re.search(r"\b(?:the week before|week before|prior week|previous week)\b", clean):
+        return 7
+    return None
+
+
+def _original_span(prompt: str, typed: str) -> str:
+    match = re.search(re.escape(typed), prompt or "", flags=re.IGNORECASE)
+    if match:
+        return match.group(0)
+    return typed
 
 
 def _fresh(as_of: str, spec: dict) -> bool:

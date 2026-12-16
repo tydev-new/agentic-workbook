@@ -10,7 +10,7 @@
   "freshness_days": 7,
   "reconciliation_tolerance": 0.005,
   "as_of_utc": "2026-06-30T23:59:59Z",
-  "rulebook_version": "handbook-2026-06-30",
+  "rulebook_version": "handbook-2026-12-15",
   "allowed_roles": ["merchandising_analyst", "finance_partner"],
   "exploratory": {
     "row_limit": 20,
@@ -33,6 +33,7 @@
   "tools": ["promo_sales", "cost_coverage", "baseline_coverage"],
   "lookup_cap": 4,
   "max_plan_steps": 6,
+  "plan_cap_rule": "Most plans stop at 6 steps. A rank of every catalog promotion may use one step per catalog promotion and cannot add a promotion that is not in the catalog.",
   "combine_operations": ["compare", "difference", "ratio", "rank", "breakdown"],
   "metrics": {
     "sales_lift": {
@@ -48,6 +49,14 @@
       "required_tools": ["promo_sales", "cost_coverage"],
       "calculation": "gross_margin",
       "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.8"]
+    },
+    "gross_margin_percent": {
+      "label": "{promo_name} gross margin percent",
+      "required_inputs": ["promo_sales", "promo_units", "unit_cost"],
+      "required_tools": ["promo_sales", "cost_coverage"],
+      "calculation": "gross_margin_percent",
+      "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.8"],
+      "definition": "Gross margin dollars divided by net sales for the promo window. This is not gross margin dollars."
     }
   }
 }

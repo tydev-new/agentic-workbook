@@ -18,6 +18,9 @@ _METRIC_ALIASES = {
     "lift": "sales_lift",
     "promo_lift": "sales_lift",
     "promo lift": "sales_lift",
+    "gross_margin_percent": "gross_margin_percent",
+    "gross margin percent": "gross_margin_percent",
+    "margin percent": "gross_margin_percent",
     "gross_margin": "gross_margin",
     "gross margin": "gross_margin",
     "margin": "gross_margin",
@@ -73,6 +76,8 @@ def detect_metric(text: str) -> str | None:
         return "shopper_email"
     if re.search(r"\b(?:saw|viewed|impressions?|exposure|reach)\b", text):
         return "shopper_exposure"
+    if re.search(r"\bmargin\b", text) and re.search(r"\bpercent\b|percent of sales|as a percent", text):
+        return "gross_margin_percent"
     if "margin" in text:
         return "gross_margin"
     if any(

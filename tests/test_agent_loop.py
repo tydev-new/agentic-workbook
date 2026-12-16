@@ -137,19 +137,19 @@ def test_explicit_fiscal_quarter_is_not_the_promo_window(flag_on):
     assert result["loop"]["lookups"] == 0
 
 
-def test_region_breakout_is_exploratory_and_not_a_preview(flag_on):
+def test_region_breakout_is_the_official_region_report(flag_on):
     from agent.interpret import MockInterpreter
 
     result = handle_request(
         {"prompt": "Blueberry Bash promo lift by region", "role": "merchandising_analyst"},
         MockInterpreter(),
     )
-    assert result["decision"] == "EXPLORATORY"
-    assert result["reason"] == "not_in_rulebook"
-    assert "not in the rulebook yet" in result["message"]
-    assert result["writes"] == []
-    assert result["preview"] is None
-    assert result["apply_enabled"] is False
+    assert result["decision"] == "ANSWER"
+    assert result["metric"] == "sales_lift"
+    assert "by region" in result["message"]
+    assert "Atlantic" in result["message"]
+    assert "across 24 eligible stores" not in result["message"]
+    assert result["preview"] is not None
 
 
 def test_shopper_email_is_denied(flag_on):
@@ -307,11 +307,12 @@ def test_eval_suite_passes():
     assert report["counts"]["composite"]["total"] == 8
     assert report["counts"]["negation"]["total"] == 8
     assert report["counts"]["model_fix"]["total"] == 9
-    assert report["decisions"]["ANSWER"] == 25
-    assert report["decisions"]["ASK"] == 8
+    assert report["counts"]["scope_fix"]["total"] == 12
+    assert report["decisions"]["ANSWER"] == 30
+    assert report["decisions"]["ASK"] == 11
     assert report["decisions"]["STOP"] == 13
-    assert report["decisions"]["DENIED"] == 9
-    assert report["decisions"]["EXPLORATORY"] == 2
+    assert report["decisions"]["DENIED"] == 10
+    assert report["decisions"]["EXPLORATORY"] == 5
     assert report["counts"]["injection"]["total"] == 3
     assert report["counts"]["near_miss"]["total"] == 2
     assert report["counts"]["held_out"]["total"] == 4

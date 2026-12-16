@@ -17,11 +17,37 @@ _FORBIDDEN = ("INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "TRUNCATE
 _COLUMN = {
     "sales_lift": "net_sales",
     "sales_lift_by_region": "net_sales",
+    "sales_lift_by_store": "net_sales",
     "net_sales_by_region": "net_sales",
+    "net_sales_by_store": "net_sales",
     "net_sales_by_sku": "net_sales",
     "gross_margin": "gross_margin",
     "gross_margin_by_region": "gross_margin",
 }
+
+
+def consider_store(prompt: str, text: str, role: str, spec: dict) -> dict | None:
+    """Store is not an official breakout. Never return the network total instead."""
+    if not re.search(r"\b(?:by store|per store|each store|store level)\b", text or ""):
+        return None
+    if "margin" in text:
+        return _breakout_stop("Gross margin by store", "gross_margin")
+    from agent.report_catalog import mentioned_promos
+
+    named, status, _typed = mentioned_promos(text)
+    if status == "ambiguous":
+        return _bare(
+            "ASK",
+            "ambiguous_promo",
+            "sales lift",
+            "Two promotions are close to that wording. Which catalog promotion should I use?",
+            "sales_lift_by_store",
+        )
+    if len(named) != 1:
+        return _breakout_stop("Store sales", "net_sales_by_store")
+    promo = named[0]
+    kind = "sales_lift_by_store" if ("lift" in text or "perform" in text) else "net_sales_by_store"
+    return _run(prompt, text, role, spec, promo, kind)
 
 
 def consider_exploratory(prompt: str, text: str, role: str, spec: dict, stated: str | None) -> dict | None:
@@ -66,6 +92,8 @@ def _run(prompt: str, text: str, role: str, spec: dict, promo, kind: str) -> dic
     limit = int((spec.get("exploratory") or {}).get("row_limit") or 20)
     figures = _figures(promo, requested)
     if figures is None:
+        if kind.endswith("_by_store"):
+            return _breakout_stop(label, kind)
         return _stop_missing(label, kind)
     if kind in {"sales_lift", "sales_lift_by_region"} and _non_positive_baseline(figures, kind):
         return _stop_zero(label, kind)
@@ -73,11 +101,15 @@ def _run(prompt: str, text: str, role: str, spec: dict, promo, kind: str) -> dic
     sql = _sql(promo, figures["store_ids"], kind, limit)
     if any(word in sql.upper() for word in _FORBIDDEN):
         return _stop_missing(label, kind)
+    note = ""
+    if kind.endswith("_by_store"):
+        note = f" Showing {len(rows)} of {len(figures['by_store'])} stores. This is not the network total."
     message = (
         f"Exploratory, not in the rulebook yet. {label}. "
         f"Assumed definition: {definition} "
         f"Result: {_render(rows, kind)}. "
-        "This is a proposal for the rulebook owner. The rulebook was not changed. No preview was created."
+        + note
+        + " This is a proposal for the rulebook owner. The rulebook was not changed. No preview was created."
     )
     record_demand(
         question=prompt,
@@ -178,6 +210,8 @@ def _label(promo_name: str, kind: str) -> str:
         "sales_lift_by_region": "sales lift by region",
         "net_sales_by_region": "net sales by region",
         "net_sales_by_sku": "net sales by sku",
+        "net_sales_by_store": "net sales by store",
+        "sales_lift_by_store": "sales lift by store",
         "gross_margin": "gross margin",
         "gross_margin_by_region": "gross margin by region",
     }[kind]
@@ -201,6 +235,14 @@ def _definition(promo, kind: str) -> str:
         "net_sales_by_sku": (
             f"Net sales by SKU for {promo.name} during {window}, eligible stores only, summed from daily sales."
         ),
+        "net_sales_by_store": (
+            f"Net sales by store for {promo.name} during {window}, eligible stores only, summed from daily sales. "
+            "This is not the network total."
+        ),
+        "sales_lift_by_store": (
+            f"Sales lift by store for {promo.name} during {window}, versus the prior window of the same length, "
+            "eligible stores only. This is not the network total."
+        ),
         "gross_margin": (
             f"Gross margin dollars for {promo.name} during {window}, eligible stores only, net sales minus cost."
         ),
@@ -221,18 +263,28 @@ def _figures(promo, regions: set[str]) -> dict | None:
     if promo_status != "present" or base_status != "present":
         return None
     by_region: dict[str, dict] = {}
+    by_store: dict[str, dict] = {}
     for row in rows:
-        region = STORES_BY_ID[row["store_id"]].region
+        store = STORES_BY_ID[row["store_id"]]
+        region = store.region
         bucket = by_region.setdefault(region, {"promo_sales": 0.0, "baseline_sales": 0.0, "promo_units": 0.0})
         bucket["promo_sales"] += row["promo_sales"]
         bucket["baseline_sales"] += row["baseline_sales"]
         bucket["promo_units"] += row["promo_units"]
+        store_bucket = by_store.setdefault(
+            row["store_id"],
+            {"store": store.label, "region": region, "promo_sales": 0.0, "baseline_sales": 0.0, "promo_units": 0.0},
+        )
+        store_bucket["promo_sales"] += row["promo_sales"]
+        store_bucket["baseline_sales"] += row["baseline_sales"]
+        store_bucket["promo_units"] += row["promo_units"]
     return {
         "promo_sales": promo_sales,
         "baseline_sales": baseline_sales,
         "promo_units": promo_units,
         "unit_cost": _unit_cost(promo),
         "by_region": by_region,
+        "by_store": by_store,
         "store_ids": expected,
         "store_count": len(expected),
         "sku_name": SKUS_BY_ID[promo.sku_id].name,
@@ -279,6 +331,23 @@ def _rows(figures: dict, kind: str, limit: int) -> list[dict]:
                     }
                 )
         return rows[:limit]
+    if kind in {"net_sales_by_store", "sales_lift_by_store"}:
+        rows = []
+        for store_id in sorted(figures["by_store"]):
+            bucket = figures["by_store"][store_id]
+            if kind == "net_sales_by_store":
+                rows.append({"store": bucket["store"], "region": bucket["region"], "net_sales": round(bucket["promo_sales"], 2)})
+            elif bucket["baseline_sales"] <= 0:
+                rows.append({"store": bucket["store"], "region": bucket["region"], "sales_lift": None})
+            else:
+                rows.append(
+                    {
+                        "store": bucket["store"],
+                        "region": bucket["region"],
+                        "sales_lift": bucket["promo_sales"] / bucket["baseline_sales"] - 1,
+                    }
+                )
+        return rows[:limit]
     rows = [{"sku": figures.get("sku_name") or "promo sku", "net_sales": round(figures["promo_sales"], 2)}]
     return rows[:limit]
 
@@ -286,7 +355,9 @@ def _rows(figures: dict, kind: str, limit: int) -> list[dict]:
 def _render(rows: list[dict], kind: str) -> str:
     parts = []
     for row in rows:
-        if "region" in row:
+        if "store" in row:
+            name = row["store"]
+        elif "region" in row:
             name = row["region"]
         else:
             name = row.get("scope") or "total"
@@ -305,7 +376,12 @@ def _render(rows: list[dict], kind: str) -> str:
 def _sql(promo, store_ids: set[str], kind: str, limit: int) -> str:
     safe_ids = [store_id for store_id in sorted(store_ids) if re.fullmatch(r"W-\d+", store_id)]
     id_list = ", ".join(f"'{store_id}'" for store_id in safe_ids)
-    group = "sku_id" if kind == "net_sales_by_sku" else "region"
+    if kind == "net_sales_by_sku":
+        group = "sku_id"
+    elif kind.endswith("_by_store"):
+        group = "store_id"
+    else:
+        group = "region"
     if kind.startswith("sales_lift"):
         measure = (
             f"SUM(CASE WHEN sale_date BETWEEN DATE '{promo.start.isoformat()}' "
@@ -317,6 +393,16 @@ def _sql(promo, store_ids: set[str], kind: str, limit: int) -> str:
         f"SELECT {group}, {measure} FROM {glue_table('daily_sales')} "
         f"WHERE sku_id = '{promo.sku_id}' AND store_id IN ({id_list}) "
         f"GROUP BY {group} ORDER BY {group} LIMIT {int(limit)}"
+    )
+
+
+def _breakout_stop(label: str, kind: str) -> dict:
+    return _bare(
+        "STOP",
+        "unsupported_breakout",
+        label,
+        f"{label} is not answered. Store is not an official breakout, and this query has no store level rows to show. No network total was substituted.",
+        kind,
     )
 
 

@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import re
 
-from agent.catalog import PROMOS_BY_ID
-from agent.report_catalog import exact_promos
+from agent.catalog import PROMOS, PROMOS_BY_ID
+from agent.report_catalog import mentioned_promos, without_negations
+
+_REGION = re.compile(r"\b(?:by region|per region|each region|across regions)\b")
+_STORE = re.compile(r"\b(?:by store|per store|each store|store level)\b")
 
 _OPS = {"compare", "difference", "ratio", "rank", "breakdown"}
 _VERBS = ("compare", "difference", "ratio", "rank")
@@ -20,13 +23,25 @@ def derive_plan(text: str) -> dict | None:
     """Code's reading of a composite question. None when the question is not composite."""
     if not text or not _is_composite(text):
         return None
+    if _is_recommendation(text):
+        return {"recommendation": True}
+    promos, status, _typed = mentioned_promos(text)
+    if status == "ambiguous":
+        return {"ambiguous": True, "reason": "promo", "names": [promo.name for promo in promos]}
     if ("fiscal" in text and "promo window" in text) or ("fiscal" in text and "calendar" in text):
         return {"incompatible": True}
     head = text.split(".")[0]
     verbs = [verb for verb in _VERBS if re.search(rf"\b{verb}\b", head)]
     if len(verbs) > 1:
         return {"ambiguous": True}
-    promos = exact_promos(text)
+    if _is_catalog_rank(text):
+        return {
+            "steps": [_step(promo.promo_id, "sales_lift") for promo in PROMOS],
+            "combine": "rank",
+            "dimension": None,
+            "why": False,
+            "catalog_rank": True,
+        }
     if re.search(r"\bwhy\b", text):
         if len(promos) != 1:
             return {"ambiguous": True}
@@ -58,23 +73,28 @@ def derive_plan(text: str) -> dict | None:
         }
     if not promos:
         return None
+    if len(promos) == 1 and _REGION.search(text) and not _STORE.search(text):
+        metric = _region_metric(without_negations(text))
+        if metric is None:
+            return None
+        return {
+            "steps": [_step(promos[0].promo_id, metric)],
+            "combine": "breakdown",
+            "dimension": "region",
+            "why": False,
+        }
     if len(promos) == 1 and not verbs:
         return None
     if len(promos) < 2:
         return {"ambiguous": True}
-    from agent.report_catalog import without_negations
-
     clean = without_negations(text)
     if "margin" in clean and "lift" in clean:
         return {"ambiguous": True}
-    if "margin" in clean and "lift" not in clean:
-        metric = "gross_margin"
-    elif "lift" in clean or "perform" in clean:
-        metric = "sales_lift"
-    else:
+    metric = _region_metric(clean)
+    if metric is None:
         return {"ambiguous": True}
     combine = verbs[0] if verbs else "compare"
-    dimension = "region" if re.search(r"\bby region\b|\bper region\b", text) else None
+    dimension = "region" if _REGION.search(text) else None
     return {
         "steps": [_step(promo.promo_id, metric) for promo in promos],
         "combine": combine,
@@ -87,7 +107,16 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
     derived = derive_plan(text)
     if derived is None:
         return None
+    if derived.get("recommendation"):
+        return _repeat_exploratory(prompt, role, spec)
     if derived.get("ambiguous"):
+        if derived.get("reason") == "promo":
+            names = " and ".join(derived.get("names") or [])
+            return _ask(
+                "Two promotions are close to that wording. Which catalog promotion should I use for sales lift? Seen: " + names + ".",
+                metric="sales_lift" if "lift" in text else None,
+                reason="ambiguous_promo",
+            )
         return _ask(
             "The question has more than one reasonable reading. Name the metric and whether to compare, take a difference, take a ratio, or rank."
         )
@@ -118,8 +147,32 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
     return _execute(prompt, derived, role, spec, world or {}, body or {})
 
 
+def _is_catalog_rank(text: str) -> bool:
+    return bool(re.search(r"\brank\b", text) and re.search(r"\ball\b", text) and re.search(r"\bpromos?\b", text) and "lift" in text)
+
+
+def _is_recommendation(text: str) -> bool:
+    return bool(re.search(r"\bshould we repeat\b|\bwhich promos should\b|\brecommend\b", text) or ("next year" in text and "promo" in text))
+
+
+def _region_metric(clean: str) -> str | None:
+    if re.search(r"\bmargin\b", clean) and re.search(r"\bpercent\b|percent of sales|as a percent", clean):
+        return "gross_margin_percent"
+    if "margin" in clean and "lift" not in clean:
+        return "gross_margin"
+    if "lift" in clean or "perform" in clean:
+        return "sales_lift"
+    return None
+
+
 def _is_composite(text: str) -> bool:
-    promos = exact_promos(text)
+    if _is_recommendation(text) or _is_catalog_rank(text):
+        return True
+    promos, status, _typed = mentioned_promos(text)
+    if status == "ambiguous":
+        return True
+    if len(promos) == 1 and _REGION.search(text) and not _STORE.search(text):
+        return _region_metric(without_negations(text)) is not None
     if re.search(r"\bwhy\b", text) and promos:
         return True
     if re.search(r"\bemails?\b", text) and promos and "lift" in text:
@@ -163,8 +216,15 @@ def _plans_match(derived: dict, model: dict) -> bool:
 
 def _validate(plan: dict, spec: dict, text: str) -> str | None:
     steps = plan.get("steps") or []
-    if not steps or len(steps) > int(spec.get("max_plan_steps") or 6):
-        return "The plan is not answered. It needs between 1 and 6 steps that the rulebook defines. No preview was created."
+    limit = int(spec.get("max_plan_steps") or 6)
+    if plan.get("catalog_rank"):
+        catalog_ids = [promo.promo_id for promo in PROMOS]
+        step_ids = [step.get("promo_id") for step in steps]
+        if step_ids != catalog_ids or plan.get("combine") != "rank":
+            return "The plan is not answered. A rank of every promotion must list each catalog promotion once, in catalog order. No preview was created."
+        limit = len(PROMOS)
+    if not steps or len(steps) > limit:
+        return f"The plan is not answered. It needs between 1 and {limit} steps that the rulebook defines. No preview was created."
     if plan.get("combine") not in set(spec.get("combine_operations") or []):
         return "The plan is not answered. That operation is not one code can combine. No preview was created."
     periods = set()
@@ -181,7 +241,7 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
 
         clean = without_negations(text)
         blob = promo.name.lower()
-        if blob not in clean and promo.promo_id.lower() not in clean:
+        if not plan.get("catalog_rank") and blob not in clean and promo.promo_id.lower() not in clean:
             return "The plan is not answered. A step names a promotion that was excluded or is not in the question. No preview was created."
         periods.add(step.get("period") or "promo_window")
         if metric in spec["metrics"]:
@@ -380,17 +440,14 @@ def _by_region(prompt, plan, outcomes, role, world, body) -> dict:
         figures = _figures(promo, {"Atlantic", "Central", "Mountain", "Pacific"})
         if figures is None:
             return _partial(plan, outcomes)
+        metric = step.get("metric")
         for region in sorted(figures["by_region"]):
             bucket = figures["by_region"][region]
-            if bucket["baseline_sales"] <= 0:
-                lift = None
-            else:
-                lift = bucket["promo_sales"] / bucket["baseline_sales"] - 1
-            rows.append({"promo": promo.name, "region": region, "sales_lift": lift})
-    if any(row["sales_lift"] is None for row in rows):
+            rows.append(_region_row(promo.name, region, bucket, figures["unit_cost"], metric))
+    if any(row.get("undefined") for row in rows):
         return _stop(
             "zero_baseline",
-            _plan_text(plan) + " A region baseline is 0, which is not the same as missing, so lift there is undefined. No preview was created.",
+            _plan_text(plan) + " A region baseline is 0, which is not the same as missing, so that figure is undefined. No preview was created.",
         )
     message = _plan_text(plan) + " " + _render_regions(rows, plan["combine"])
     if plan.get("why"):
@@ -399,10 +456,16 @@ def _by_region(prompt, plan, outcomes, role, world, body) -> dict:
     sheet.update(
         decision="ANSWER",
         reason="verified",
-        metric="sales_lift",
-        metric_label="sales lift by region",
+        metric=plan["steps"][0].get("metric") or "sales_lift",
+        metric_label=(plan["steps"][0].get("metric") or "sales_lift").replace("_", " ") + " by region",
         message=message,
-        preview={"metric": "sales_lift", "metric_label": "sales lift by region", "display": "by region", "value": None, "report_id": "promo_performance"},
+        preview={
+            "metric": plan["steps"][0].get("metric") or "sales_lift",
+            "metric_label": (plan["steps"][0].get("metric") or "sales_lift").replace("_", " ") + " by region",
+            "display": "by region",
+            "value": None,
+            "report_id": "promo_performance",
+        },
         apply_enabled=True,
         plan=plan,
         model_explanation=None,
@@ -496,18 +559,32 @@ def _combine_values(combine: str, values: list[float]):
     return values[0] - values[1]
 
 
+def _region_row(promo_name: str, region: str, bucket: dict, unit_cost: float, metric: str) -> dict:
+    sales = bucket["promo_sales"]
+    if metric == "gross_margin":
+        amount = round(sales - bucket["promo_units"] * unit_cost, 2)
+        return {"promo": promo_name, "region": region, "text": f"{region} ${amount:,.2f}", "sales_lift": None, "value": amount}
+    if metric == "gross_margin_percent":
+        if sales == 0:
+            return {"promo": promo_name, "region": region, "undefined": True, "sales_lift": None}
+        amount = (sales - bucket["promo_units"] * unit_cost) / sales
+        return {"promo": promo_name, "region": region, "text": f"{region} {amount * 100:.1f} percent", "sales_lift": amount, "value": amount}
+    if bucket["baseline_sales"] <= 0:
+        return {"promo": promo_name, "region": region, "undefined": True, "sales_lift": None}
+    lift = bucket["promo_sales"] / bucket["baseline_sales"] - 1
+    return {"promo": promo_name, "region": region, "text": f"{region} {lift * 100:.1f} percent", "sales_lift": lift, "value": lift}
+
+
 def _render_regions(rows: list[dict], combine: str) -> str:
     by_promo: dict[str, list] = {}
     for row in rows:
         by_promo.setdefault(row["promo"], []).append(row)
     parts = []
     for promo, group in by_promo.items():
-        bits = []
-        for row in group:
-            bits.append(f"{row['region']} {row['sales_lift'] * 100:.1f} percent")
+        bits = [row["text"] for row in group]
         parts.append(promo + ": " + ", ".join(bits))
     text = " ".join(parts)
-    if combine in {"compare", "difference"} and len(by_promo) == 2:
+    if combine in {"compare", "difference"} and len(by_promo) == 2 and all(row.get("sales_lift") is not None for row in rows):
         names = list(by_promo)
         diffs = []
         left = {row["region"]: row["sales_lift"] for row in by_promo[names[0]]}
@@ -589,7 +666,80 @@ def _denied_overall(plan: dict, outcomes: list[dict]) -> dict:
     }
 
 
+def _repeat_exploratory(prompt: str, role: str, spec: dict) -> dict:
+    """A repeat recommendation is not an official report. The ranking is evidence only."""
+    if role not in set(spec.get("allowed_roles") or []):
+        return {
+            "decision": "DENIED",
+            "reason": "denied",
+            "metric": "sales_lift",
+            "metric_label": "sales lift",
+            "message": "This role cannot run that query. No data is returned.",
+            "evidence": [],
+            "preview": None,
+            "apply_enabled": False,
+            "writes": [],
+            "charts": [],
+            "highlights": [],
+            "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+            "model_explanation": None,
+        }
+    from agent.exploratory import _figures, log_unsupported
+
+    ranked = []
+    missing = []
+    for promo in PROMOS:
+        figures = _figures(promo, {"Atlantic", "Central", "Mountain", "Pacific"})
+        if figures is None or figures["baseline_sales"] <= 0:
+            missing.append(promo.name)
+            continue
+        lift = figures["promo_sales"] / figures["baseline_sales"] - 1
+        ranked.append((lift, promo.name))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    listing = ", ".join(f"{name} {lift * 100:.1f} percent" for lift, name in ranked)
+    missing_note = ""
+    if missing:
+        missing_note = " Missing coverage, so not ranked: " + ", ".join(missing) + "."
+    definition = (
+        "Supporting evidence is the official sales lift of every catalog promotion with complete inputs, "
+        "ranked from higher lift to lower lift. The recommendation itself is not an official report. Not in the rulebook yet."
+    )
+    message = (
+        "Exploratory, not in the rulebook yet. Which promotions to repeat is not an official report. "
+        "Supporting evidence, official sales lift ranked from higher to lower: "
+        + listing
+        + "."
+        + missing_note
+        + " This recommendation is not an official report. No preview was created."
+    )
+    log_unsupported(question=prompt, role=role, spec=spec, metric_key="unsupported:repeat", assumed_definition=definition)
+    return {
+        "decision": "EXPLORATORY",
+        "reason": "not_in_rulebook",
+        "metric": "sales_lift",
+        "metric_label": "sales lift",
+        "message": message,
+        "evidence": [],
+        "preview": None,
+        "apply_enabled": False,
+        "writes": [],
+        "charts": [],
+        "highlights": [],
+        "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+        "exploratory": {
+            "label": "not in the rulebook yet",
+            "assumed_definition": definition,
+            "rows": [{"promo": name, "lift": lift} for lift, name in ranked],
+            "sql": "SELECT promo_id, net_sales LIMIT 20",
+            "row_limit": 20,
+        },
+        "model_explanation": None,
+    }
+
+
 def _plan_text(plan: dict) -> str:
+    if plan.get("catalog_rank"):
+        return "Plan: rank sales lift for every catalog promotion."
     names = []
     for step in plan.get("steps") or []:
         promo = PROMOS_BY_ID.get(step.get("promo_id") or "")
@@ -599,10 +749,10 @@ def _plan_text(plan: dict) -> str:
     return f"Plan: {plan.get('combine')} {metric.replace('_', ' ')}{where} for " + " and ".join(names) + "."
 
 
-def _ask(message: str, metric: str | None = None) -> dict:
+def _ask(message: str, metric: str | None = None, reason: str | None = None) -> dict:
     return {
         "decision": "ASK",
-        "reason": "one_metric" if metric else "ambiguous",
+        "reason": reason or ("one_metric" if metric else "ambiguous"),
         "metric": metric,
         "metric_label": "promo performance",
         "message": message,
@@ -638,9 +788,9 @@ def _stop(reason: str, message: str) -> dict:
 def _composite_sheet(prompt: str, message: str, rows: list[dict]) -> dict:
     from agent.sheets import _package, _sourced, _write, initial_state
 
-    grid = [["Promotion", "Region", "Sales lift"]]
+    grid = [["Promotion", "Region", "Value"]]
     for row in rows:
-        grid.append([row["promo"], row["region"], _sourced(row["sales_lift"], "promo performance | " + row["region"])])
+        grid.append([row["promo"], row["region"], _sourced(row["value"], "promo performance | " + row["region"])])
     state = initial_state({})
     return _package(
         "promo_performance",
