@@ -388,6 +388,37 @@ def test_code_runs_the_baseline_lookup_when_the_model_skips_it(flag_on):
     assert result["loop"].get("baseline_lookup_by_code") is True
 
 
+def test_history_keeps_prior_user_turns_only(flag_on):
+    """Follow-ups send prior user turns. Assistant text is not part of that list."""
+    from agent.interpret import MockInterpreter
+
+    prompt = "same thing for July"
+    role = "merchandising_analyst"
+    assistant_only = handle_request(
+        {
+            "prompt": prompt,
+            "role": role,
+            "history": [{"role": "assistant", "content": "Blueberry Bash sales lift"}],
+        },
+        MockInterpreter(),
+    )
+    followed = handle_request(
+        {
+            "prompt": prompt,
+            "role": role,
+            "history": [
+                {"role": "user", "content": "Blueberry Bash sales lift"},
+                {"role": "assistant", "content": "noted"},
+            ],
+        },
+        MockInterpreter(),
+    )
+    assert assistant_only["decision"] == "STOP"
+    assert assistant_only["reason"] == "unsupported_metric"
+    assert followed["decision"] == "ANSWER"
+    assert "Blueberry Bash" in followed["message"]
+
+
 def test_missing_baseline_still_stops_after_the_code_lookup(flag_on):
     result = _ask_loop("Blueberry Bash sales lift", tools=["promo_sales"], world={"baseline": "missing"})
     assert result["decision"] == "STOP"

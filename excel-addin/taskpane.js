@@ -70,6 +70,8 @@ var PRESETS = [
 
 var latest = null;
 var previewVersion = 0;
+var thread = [];
+var HISTORY_CAP = 6;
 
 function clampSheetName(name) {
   var text = String(name == null ? "" : name).replace(/[:\\/?*\[\]]/g, " ");
@@ -397,15 +399,78 @@ async function authHeaders(settings) {
   return headers;
 }
 
-async function callAgent(prompt) {
+// Prior turns only. The runtime reads history as {role: "user", content: "..."}
+// and ignores every other role. The current prompt is sent beside that list.
+function recentUserHistory(turns) {
+  var items = [];
+  (turns || []).forEach(function (turn) {
+    if (!turn || typeof turn !== "object") return;
+    var role = turn.role || (turn.prompt != null ? "user" : "");
+    if (role !== "user") return;
+    var content = turn.content != null ? turn.content : turn.prompt;
+    content = String(content == null ? "" : content).trim();
+    if (!content) return;
+    items.push({ role: "user", content: content });
+  });
+  if (items.length > HISTORY_CAP) return items.slice(items.length - HISTORY_CAP);
+  return items;
+}
+
+function agentRequestBody(prompt, history, email) {
+  var body = {
+    prompt: prompt,
+    history: recentUserHistory(history),
+  };
+  if (email) body.user_email = email;
+  return body;
+}
+
+function askOptions(payload) {
+  if (!payload || payload.decision !== "ASK" || !Array.isArray(payload.options)) return [];
+  var options = [];
+  payload.options.forEach(function (item) {
+    var label = "";
+    var value = "";
+    if (typeof item === "string") {
+      label = item;
+      value = item;
+    } else if (item && typeof item === "object") {
+      label = item.label || item.text || item.prompt || "";
+      value = item.prompt || item.value || item.label || item.text || "";
+    }
+    label = String(label || "").trim();
+    value = String(value || "").trim();
+    if (!label || !value) return;
+    options.push({ label: label, prompt: value });
+  });
+  return options;
+}
+
+function outcomeLabel(payload) {
+  if (payload && payload.decision) return String(payload.decision);
+  if (canApply(payload)) return "ANSWER";
+  return "Reply";
+}
+
+function replyText(payload) {
+  return payload && payload.message ? String(payload.message) : "";
+}
+
+function extraHighlights(payload) {
+  var message = replyText(payload);
+  return ((payload && payload.highlights) || []).filter(function (text) {
+    return text != null && String(text) !== "" && String(text) !== message;
+  });
+}
+
+async function callAgent(prompt, history) {
   var settings = settingsFromForm();
   saveSettings(settings);
   if (!settings.endpoint || settings.endpoint.indexOf("<") !== -1) {
     throw new Error("Set the runtime endpoint in Settings.");
   }
   var headers = await authHeaders(settings);
-  var body = { prompt: prompt };
-  if (settings.callerEmail) body.user_email = settings.callerEmail;
+  var body = agentRequestBody(prompt, history, settings.callerEmail);
   var response = await fetch(settings.endpoint, {
     method: "POST",
     headers: headers,
@@ -415,7 +480,11 @@ async function callAgent(prompt) {
   return response.json();
 }
 
+var booted = false;
+
 function bootUi() {
+  if (booted) return;
+  booted = true;
   var host = document.getElementById("presets");
   PRESETS.forEach(function (preset) {
     var button = document.createElement("button");
@@ -439,7 +508,7 @@ function bootUi() {
     setStatus("Settings saved on this machine.");
   });
   document.getElementById("preview").addEventListener("click", onPreview);
-  document.getElementById("apply").addEventListener("click", onApply);
+  document.getElementById("newConversation").addEventListener("click", onNewConversation);
   document.getElementById("clear").addEventListener("click", function () {
     clearDemoTabs()
       .then(function () {
@@ -449,77 +518,186 @@ function bootUi() {
   });
 }
 
-async function onPreview() {
-  var version = ++previewVersion;
+function onNewConversation() {
+  previewVersion += 1;
+  thread = [];
   latest = null;
-  document.getElementById("apply").disabled = true;
-  document.getElementById("diff").textContent = "";
-  renderHighlights([]);
-  var prompt = document.getElementById("prompt").value.trim();
+  var box = document.getElementById("prompt");
+  if (box) box.value = "";
+  renderThread();
+  setStatus("Conversation cleared.");
+}
+
+async function onPreview() {
+  var box = document.getElementById("prompt");
+  var prompt = box.value.trim();
   if (!prompt) {
     setStatus("Enter a prompt.", true);
     return;
   }
+  var version = ++previewVersion;
+  latest = null;
+  var history = recentUserHistory(thread);
+  box.value = "";
   setStatus("Running the governed shell...");
   try {
-    var payload = await callAgent(prompt);
+    var payload = await callAgent(prompt, history);
     if (version !== previewVersion) return;
-    if (!canApply(payload)) {
-      setStatus((payload && payload.message) || "No workbook preview was created.");
+    if (canApply(payload) && typeof Excel !== "undefined" && Excel.run) {
+      await Excel.run(async function (context) {
+        var sheets = context.workbook.worksheets;
+        sheets.load("items/name");
+        await context.sync();
+        if (version !== previewVersion) return;
+        var names = sheets.items.map(function (sheet) { return sheet.name; });
+        commitTurn(version, prompt, payload, names);
+      });
       return;
     }
-    await Excel.run(async function (context) {
-      var sheets = context.workbook.worksheets;
-      sheets.load("items/name");
-      await context.sync();
-      if (version !== previewVersion) return;
-      var names = sheets.items.map(function (sheet) { return sheet.name; });
-      renderHighlights(payload.highlights || []);
-      renderPreview(previewPlan(payload.writes, payload.charts, names));
-      latest = payload;
-      document.getElementById("apply").disabled = false;
-      setStatus("Review the diff, then apply.");
-    });
+    commitTurn(version, prompt, payload, []);
   } catch (error) {
-    if (version === previewVersion) fail(error);
+    if (version !== previewVersion) return;
+    if (!box.value) box.value = prompt;
+    fail(error);
   }
 }
 
-async function onApply() {
-  if (!canApply(latest)) {
+function commitTurn(version, prompt, payload, names) {
+  if (version !== previewVersion) return;
+  var plan = null;
+  if (canApply(payload)) {
+    plan = previewPlan(payload.writes, payload.charts, names || []);
+    latest = payload;
+  } else {
+    latest = null;
+  }
+  thread.push({ prompt: prompt, payload: payload, plan: plan });
+  if (thread.length > HISTORY_CAP) thread = thread.slice(thread.length - HISTORY_CAP);
+  renderThread();
+  if (canApply(payload)) setStatus("Review the diff, then apply.");
+  else setStatus((payload && payload.message) || "No workbook preview was created.");
+}
+
+async function onApply(payload, button) {
+  var target = payload || latest;
+  if (!canApply(target)) {
     setStatus("Preview a result before applying.", true);
     return;
   }
-  var approved = latest;
-  latest = null;
-  document.getElementById("apply").disabled = true;
+  if (!payload) latest = null;
+  if (button) button.disabled = true;
   setStatus("Writing the workbook...");
   try {
     var settings = settingsFromForm();
-    await applySheetWrites(approved, {
+    await applySheetWrites(target, {
       appliedAtUtc: utcNow(),
       userEmail: settings.callerEmail || "",
     });
     setStatus("Applied. _lineage was appended.");
   } catch (error) {
+    if (button) button.disabled = false;
     fail(error);
   }
 }
 
-function renderHighlights(highlights) {
-  var host = document.getElementById("highlights");
+function renderThread() {
+  var host = document.getElementById("thread");
+  if (!host) return;
   host.textContent = "";
-  highlights.forEach(function (text) {
+  thread.forEach(function (turn) {
+    host.appendChild(renderTurn(turn));
+  });
+  if (host.scrollHeight) host.scrollTop = host.scrollHeight;
+}
+
+function renderTurn(turn) {
+  var card = document.createElement("div");
+  card.className = "turn";
+  var user = document.createElement("p");
+  user.className = "user-line";
+  user.textContent = turn.prompt;
+  card.appendChild(user);
+
+  var reply = document.createElement("div");
+  reply.className = "reply";
+  var label = document.createElement("p");
+  label.className = "tag";
+  label.textContent = outcomeLabel(turn.payload);
+  reply.appendChild(label);
+
+  var message = replyText(turn.payload);
+  if (message) {
+    var body = document.createElement("p");
+    body.className = "reply-text";
+    body.textContent = message;
+    reply.appendChild(body);
+  }
+
+  var highlights = extraHighlights(turn.payload);
+  if (highlights.length) {
+    var chips = document.createElement("div");
+    chips.className = "chips";
+    renderHighlights(highlights, chips);
+    reply.appendChild(chips);
+  }
+
+  if (turn.plan) {
+    var diff = document.createElement("div");
+    diff.className = "diff";
+    renderPreview(turn.plan, diff);
+    reply.appendChild(diff);
+  }
+
+  var options = askOptions(turn.payload);
+  if (options.length) {
+    var optionRow = document.createElement("div");
+    optionRow.className = "chips";
+    options.forEach(function (option) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = option.label;
+      chip.addEventListener("click", function () {
+        var box = document.getElementById("prompt");
+        box.value = option.prompt;
+        onPreview();
+      });
+      optionRow.appendChild(chip);
+    });
+    reply.appendChild(optionRow);
+  }
+
+  if (canApply(turn.payload)) {
+    var apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "apply";
+    apply.textContent = "Apply to Sheet";
+    apply.addEventListener("click", function () {
+      onApply(turn.payload, apply);
+    });
+    reply.appendChild(apply);
+  }
+
+  card.appendChild(reply);
+  return card;
+}
+
+function renderHighlights(highlights, host) {
+  var node = host || document.getElementById("highlights");
+  if (!node) return;
+  node.textContent = "";
+  (highlights || []).forEach(function (text) {
     var chip = document.createElement("span");
     chip.className = "chip";
     chip.textContent = text;
-    host.appendChild(chip);
+    node.appendChild(chip);
   });
 }
 
-function renderPreview(plan) {
-  var host = document.getElementById("diff");
-  host.textContent = "";
+function renderPreview(plan, host) {
+  var node = host || document.getElementById("diff");
+  if (!node || !plan) return;
+  node.textContent = "";
   plan.items.forEach(function (item) {
     var row = document.createElement("div");
     row.className = "diff-row";
@@ -533,13 +711,13 @@ function renderPreview(plan) {
     row.appendChild(name);
     row.appendChild(action);
     row.appendChild(count);
-    host.appendChild(row);
+    node.appendChild(row);
   });
   plan.chartNotes.forEach(function (note) {
     var line = document.createElement("p");
     line.className = "chart-note";
     line.textContent = note;
-    host.appendChild(line);
+    node.appendChild(line);
   });
 }
 
@@ -571,5 +749,8 @@ if (typeof module !== "undefined" && module.exports) {
     canApply: canApply,
     applySheetWrites: applySheetWrites,
     clearDemoTabs: clearDemoTabs,
+    recentUserHistory: recentUserHistory,
+    agentRequestBody: agentRequestBody,
+    askOptions: askOptions,
   };
 }
