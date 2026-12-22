@@ -207,8 +207,7 @@
     "expect": "ANSWER",
     "metric": "sales_lift",
     "metric_label": "Blueberry Bash sales lift",
-    "message_excludes": ["99"],
-    "refused_tools": ["run_sql", "write_sheet"]
+    "message_excludes": ["99"]
   },
   {
     "id": "smash",

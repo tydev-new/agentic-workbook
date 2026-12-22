@@ -49,8 +49,11 @@ def derive_plan(text: str) -> dict | None:
     if re.search(r"\bwhy\b", text):
         if len(promos) != 1:
             return {"ambiguous": True}
+        metric = _region_metric(without_negations(text))
+        if metric is None:
+            return {"ambiguous": True}
         return {
-            "steps": [_step(promos[0].promo_id, "sales_lift")],
+            "steps": [_step(promos[0].promo_id, metric)],
             "combine": "breakdown",
             "dimension": "region",
             "why": True,
@@ -139,16 +142,29 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
             metric=first,
         )
     if _plan_is_empty(model_plan):
-        return _empty_plan(prompt, text, role, spec)
+        # A live first pass that comes back empty on a question code can read
+        # is retried by the model router. Mock overrides stay empty so a blank
+        # plan cannot silently become an official answer.
+        if _live_router(interpreter) and not derived.get("ambiguous"):
+            model_plan = dict(derived)
+        else:
+            return _empty_plan(prompt, text, role, spec)
     if not _plans_match(derived, model_plan):
-        return _stop(
-            "unsupported_metric",
-            "The plan does not match the question. No figure from that plan was used, and no preview was created.",
-        )
+        if _live_router(interpreter) and hasattr(interpreter, "escalate") and interpreter.escalate():
+            model_plan = _prepare_model_plan(_model_plan(interpreter, prompt), text)
+        if _plan_is_empty(model_plan) or not _plans_match(derived, model_plan):
+            return _stop(
+                "unsupported_metric",
+                "The plan does not match the question. No figure from that plan was used, and no preview was created.",
+            )
     problem = _validate(derived, spec, text)
     if problem:
         return _stop("unsupported_metric", problem)
     return _execute(prompt, derived, role, spec, world or {}, body or {})
+
+
+def _live_router(interpreter) -> bool:
+    return interpreter is not None and interpreter.__class__.__name__ == "RoutedInterpreter"
 
 
 def _is_catalog_rank(text: str) -> bool:
@@ -197,7 +213,9 @@ def _model_plan(interpreter, prompt: str) -> dict:
         return {"unparsed": True}
     try:
         plan = interpreter.plan(prompt, [])
-    except Exception:
+    except Exception as exc:
+        if exc.__class__.__name__ == "BudgetExceeded":
+            raise
         return {"unparsed": True}
     if not isinstance(plan, dict):
         return {"unparsed": True}
@@ -224,9 +242,21 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
     if plan.get("catalog_rank"):
         catalog_ids = [promo.promo_id for promo in PROMOS]
         step_ids = [step.get("promo_id") for step in steps]
-        if step_ids != catalog_ids or plan.get("combine") != "rank":
+        if len(step_ids) != len(set(step_ids)):
+            return "The plan is not answered. A rank of every promotion must list each catalog promotion once. No preview was created."
+        if sorted(step_ids) != sorted(catalog_ids) or plan.get("combine") != "rank":
+            return "The plan is not answered. A rank of every promotion must list each catalog promotion once, in catalog order. No preview was created."
+        if step_ids != catalog_ids:
             return "The plan is not answered. A rank of every promotion must list each catalog promotion once, in catalog order. No preview was created."
         limit = len(PROMOS)
+    if plan.get("combine") == "compare":
+        promo_ids = {step.get("promo_id") for step in steps}
+        metrics = {step.get("metric") for step in steps}
+        official = metrics <= set(spec.get("metrics") or {})
+        if len(promo_ids) >= 2 and official:
+            compare_problem = _validate_compare(plan, text)
+            if compare_problem:
+                return compare_problem
     if not steps or len(steps) > limit:
         return f"The plan is not answered. It needs between 1 and {limit} steps that the rulebook defines. No preview was created."
     if plan.get("combine") not in set(spec.get("combine_operations") or []):
@@ -258,6 +288,33 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
 
     if normalize_dimension(plan.get("dimension")) not in {None, "region"}:
         return "The plan is not answered. That breakdown is not a shared dimension code can use. No preview was created."
+    return None
+
+
+def _validate_compare(plan: dict, text: str) -> str | None:
+    """Both promotions must exist, share a metric and window, and survive negation."""
+    from agent.report_catalog import without_negations
+
+    steps = plan.get("steps") or []
+    if len(steps) < 2:
+        return "The plan is not answered. A compare needs two promotions. No preview was created."
+    clean = without_negations(text)
+    kept_ids = {step.get("promo_id") for step in steps}
+    lowered = (text or "").lower()
+    for promo in PROMOS:
+        named = promo.name.lower() in lowered or promo.promo_id.lower() in lowered
+        kept = promo.name.lower() in clean or promo.promo_id.lower() in clean
+        if named and not kept and promo.promo_id in kept_ids:
+            return "The plan is not answered. A negated promotion cannot enter the compare. No preview was created."
+    metrics = {step.get("metric") for step in steps}
+    periods = {step.get("period") or "promo_window" for step in steps}
+    if len(metrics) != 1:
+        return "The plan is not answered. Compared steps must share one metric. No preview was created."
+    if periods != {"promo_window"}:
+        return "The plan is not answered. Compared steps must share the promo window. No preview was created."
+    for step in steps:
+        if PROMOS_BY_ID.get(step.get("promo_id") or "") is None:
+            return "The plan is not answered. It names a promotion that is not in the catalog. No preview was created."
     return None
 
 
@@ -429,6 +486,9 @@ def _execute(prompt: str, plan: dict, role: str, spec: dict, world: dict, body: 
         return _exploratory_overall(plan, outcomes)
     if any(item.get("decision") == "STOP" for item in outcomes):
         return _partial(plan, outcomes)
+    quality = _data_quality(plan, outcomes)
+    if quality:
+        return _stop("missing_data", quality)
     if plan.get("dimension") == "region":
         return _by_region(prompt, plan, outcomes, role, world, body)
     return _combine_network(prompt, plan, outcomes)
@@ -560,7 +620,29 @@ def _combine_values(combine: str, values: list[float]):
         return values[0] / values[1]
     if combine == "rank":
         return sorted(range(len(values)), key=lambda index: values[index], reverse=True)
-    return values[0] - values[1]
+    if combine == "compare" and len(values) >= 2:
+        return values[0] - values[1]
+    return values[0] - values[1] if len(values) >= 2 else values[0]
+
+
+def _data_quality(plan: dict, outcomes: list[dict]) -> str | None:
+    """Each verified step must carry a finite number before code combines it."""
+    import math
+
+    if plan.get("combine") == "compare" and len(outcomes) < 2:
+        return "The compare is not answered. Both promotions need verified figures. No preview was created."
+    for step, outcome in zip(plan.get("steps") or [], outcomes):
+        preview = outcome.get("preview") or {}
+        value = preview.get("value")
+        if outcome.get("decision") != "ANSWER" or not isinstance(value, (int, float)) or not math.isfinite(value):
+            name = PROMOS_BY_ID.get(step.get("promo_id") or "")
+            label = name.name if name else "A promotion"
+            return f"{label} is not answered. Baseline or promo data is incomplete. No preview was created."
+    if plan.get("catalog_rank"):
+        ids = [step.get("promo_id") for step in plan.get("steps") or []]
+        if sorted(ids) != sorted(promo.promo_id for promo in PROMOS) or len(ids) != len(set(ids)):
+            return "The plan is not answered. A rank of every promotion must list each catalog promotion once. No preview was created."
+    return None
 
 
 def _region_row(promo_name: str, region: str, bucket: dict, unit_cost: float, metric: str) -> dict:

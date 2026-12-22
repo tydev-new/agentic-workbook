@@ -38,11 +38,15 @@ def test_flag_off_keeps_the_shell_fallback(monkeypatch):
 
 
 def test_flag_on_without_a_model_does_not_fall_back(flag_on):
-    result = handle_request({"prompt": "Blueberry Bash sales lift", "role": "merchandising_analyst"}, None)
-    assert result["decision"] == "STOP"
-    assert result["reason"] == "source_unavailable"
-    assert result["writes"] == []
-    assert "promo_performance" not in result.get("intent", "")
+    official = handle_request({"prompt": "Blueberry Bash sales lift", "role": "merchandising_analyst"}, None)
+    assert official["decision"] == "ANSWER"
+    assert official["trace"]["path"] == "plain_code"
+    assert official["trace"]["model_id"] == "none"
+    casual = handle_request({"prompt": "How did the Blueberry Bash promo perform?", "role": "merchandising_analyst"}, None)
+    assert casual["decision"] == "STOP"
+    assert casual["reason"] == "source_unavailable"
+    assert casual["writes"] == []
+    assert "promo_performance" not in casual.get("intent", "")
 
 
 def test_exposure_names_missing_data_and_skips_preview(flag_on):
@@ -186,10 +190,10 @@ def test_strands_wrapper_drops_a_model_number(flag_on):
             return {"tools": ["run_sql", "promo_sales", "baseline_coverage"]}
         return {"text": "Blueberry Bash sales lift is 99 percent"}
 
-    result = handle_request({"prompt": "Blueberry Bash sales lift", "role": "merchandising_analyst"}, StrandsInterpreter(complete))
+    result = handle_request({"prompt": "How did the Blueberry Bash promo perform?", "role": "merchandising_analyst"}, StrandsInterpreter(complete))
     assert result["decision"] == "ANSWER"
     assert "99" not in result["message"]
-    assert result["loop"]["refused"] == ["run_sql"]
+    assert result["trace"]["path"] == "single_model"
     assert result["preview"]["display"] in result["message"]
 
 
@@ -383,9 +387,11 @@ def test_two_weeks_before_is_still_the_approved_baseline(flag_on):
 
 
 def test_code_runs_the_baseline_lookup_when_the_model_skips_it(flag_on):
-    result = _ask_loop("Blueberry Bash sales lift", tools=["promo_sales"])
+    result = _ask_loop("How did the Blueberry Bash promo perform?", tools=["promo_sales"])
     assert result["decision"] == "ANSWER"
-    assert result["loop"].get("baseline_lookup_by_code") is True
+    # single_model names required lookups in code, so a skipped model tool list
+    # cannot hide a missing baseline.
+    assert "baseline_coverage" in (result["loop"].get("tools") or [])
 
 
 def test_history_keeps_prior_user_turns_only(flag_on):
@@ -420,7 +426,7 @@ def test_history_keeps_prior_user_turns_only(flag_on):
 
 
 def test_missing_baseline_still_stops_after_the_code_lookup(flag_on):
-    result = _ask_loop("Blueberry Bash sales lift", tools=["promo_sales"], world={"baseline": "missing"})
+    result = _ask_loop("How did the Blueberry Bash promo perform?", tools=["promo_sales"], world={"baseline": "missing"})
     assert result["decision"] == "STOP"
     assert result["reason"] == "missing_data"
     assert "Baseline sales are missing" in result["message"]

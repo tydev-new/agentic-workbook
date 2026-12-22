@@ -124,9 +124,10 @@ def build_model(max_tokens=None):
         )
     from strands.models import BedrockModel
 
-    kwargs = {"model_id": model_id or DEFAULT_MODEL_ID}
-    if max_tokens:
-        kwargs["max_tokens"] = max_tokens
+    from agent.bedrock_client import planner_max_tokens
+
+    chosen = model_id or DEFAULT_MODEL_ID
+    kwargs = {"model_id": chosen, "max_tokens": planner_max_tokens(max_tokens)}
     return BedrockModel(**kwargs)
 
 
@@ -195,8 +196,12 @@ def build_runtime():
         return output.model_dump()
 
     from agent.interpret import StrandsInterpreter
+    from agent.model_router import RoutedInterpreter
 
-    loop_interpreter = StrandsInterpreter(complete)
+    if os.environ.get("USE_CONVERSE", "1").strip() != "0":
+        loop_interpreter = RoutedInterpreter()
+    else:
+        loop_interpreter = StrandsInterpreter(complete)
     handbook = load_handbook()
 
     @tool
