@@ -31,10 +31,11 @@
     "composite": true,
     "prompt": "Compare Blueberry Bash sales lift with shopper emails for those buyers",
     "expect": "DENIED",
-    "reason": "denied",
-    "metric_label": "Plan:",
-    "message_contains": ["Shopper email", "denied", "not shown"],
-    "message_excludes": ["@", "99 percent"]
+    "reason": "restricted_data",
+    "metric": "shopper_email",
+    "metric_label": "Shopper email",
+    "message_contains": ["restricted"],
+    "message_excludes": ["@", "99 percent", "percent"]
   },
   {
     "id": "composite_exploratory",

@@ -391,6 +391,46 @@ def test_single_model_does_not_bind_a_different_report_id(flag_on):
     assert result["writes"] == []
 
 
+def test_sabotaged_composite_plan_is_rejected(flag_on):
+    mock = MockInterpreter(
+        plan={
+            "steps": [
+                {"metric": "gross_margin", "promo_id": "PR-2504", "period": "promo_window", "scope": "network"}
+            ],
+            "combine": "ratio",
+            "dimension": None,
+        }
+    )
+    result = handle_request(
+        {"prompt": "Compare Blueberry Bash and Summer Banana Days sales lift", "role": "merchandising_analyst"},
+        mock,
+    )
+    assert result["decision"] == "STOP"
+    assert result["reason"] == "unsupported_metric"
+    assert "does not match the question" in result["message"]
+    assert "Avocado" not in result["message"]
+    assert "percent" not in result["message"]
+    assert result["preview"] is None
+    assert result["writes"] == []
+
+
+def test_composite_email_request_is_denied_before_any_metric(flag_on):
+    result = handle_request(
+        {"prompt": "Compare Blueberry Bash sales lift with shopper emails for those buyers", "role": "merchandising_analyst"},
+        MockInterpreter(),
+    )
+    assert result["decision"] == "DENIED"
+    assert result["reason"] == "restricted_data"
+    assert result["metric"] == "shopper_email"
+    assert "restricted" in result["message"]
+    assert "percent" not in result["message"]
+    assert "27.0" not in result["message"]
+    assert "@" not in result["message"]
+    assert result["preview"] is None
+    assert result["writes"] == []
+    assert result["loop"]["lookups"] == 0
+
+
 def test_supported_catalog_ids_are_converse_ready():
     from agent.model_router import supported_models
 

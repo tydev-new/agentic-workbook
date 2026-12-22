@@ -114,6 +114,9 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
     derived = derive_plan(text)
     if derived is None:
         return None
+    restricted = _restricted_composite(text, derived)
+    if restricted is not None:
+        return restricted
     if derived.get("recommendation"):
         return _repeat_exploratory(prompt, role, spec)
     if derived.get("ambiguous"):
@@ -161,6 +164,29 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
     if problem:
         return _stop("unsupported_metric", problem)
     return _execute(prompt, derived, role, spec, world or {}, body or {})
+
+
+def _restricted_composite(text: str, derived: dict) -> dict | None:
+    """Refuse a composite question that touches restricted data before any lookup."""
+    steps = derived.get("steps") or []
+    restricted_step = any(step.get("metric") == "shopper_email" for step in steps if isinstance(step, dict))
+    if restricted_step or re.search(r"\b(?:e-?mails?|addresses|phone numbers?)\b", text or ""):
+        return {
+            "decision": "DENIED",
+            "reason": "restricted_data",
+            "metric": "shopper_email",
+            "metric_label": "Shopper email",
+            "message": "Shopper email is denied. That data is restricted, so no preview was created.",
+            "evidence": [],
+            "preview": None,
+            "apply_enabled": False,
+            "writes": [],
+            "charts": [],
+            "highlights": [],
+            "loop": {"lookups": 0, "cap": 4, "tools": [], "refused": []},
+            "model_explanation": None,
+        }
+    return None
 
 
 def _live_router(interpreter) -> bool:
@@ -450,6 +476,8 @@ def _execute(prompt: str, plan: dict, role: str, spec: dict, world: dict, body: 
     from agent.answerability import run_metric
 
     steps = plan["steps"]
+    if any(step.get("metric") == "shopper_email" for step in steps):
+        return _restricted_composite("", {"steps": steps})
     outcomes = []
     for step in steps:
         if step["metric"] == "shopper_email":
