@@ -126,6 +126,8 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     from agent.trace import RunTrace, attach_trace
 
     trace = RunTrace()
+    if interpreter is not None and hasattr(interpreter, "begin_request"):
+        interpreter.begin_request(trace)
     try:
         result = _run_agent_loop(prompt, body, interpreter, world, trace)
     except BudgetExceeded as exc:
@@ -245,6 +247,8 @@ def _run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | N
     from agent.path_router import _named_metrics
 
     stated = detect_metric(text) or detect_metric(prior)
+    if trace.path == "single_model":
+        proposal = _bind_single_model_report(proposal, spec, named, stated)
     named_metrics = _named_metrics(text) or _named_metrics(prior)
     if len(named_metrics) > 1:
         return _ask(
@@ -694,6 +698,44 @@ def _propose(interpreter, prompt, history) -> dict:
     if not isinstance(proposal, dict):
         return {"unparsed": True}
     return proposal
+
+
+def _canonical_report_id(value, spec: dict) -> str | None:
+    """Map a report id onto the active spec when the spelling is the same report."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = " ".join(value.strip().lower().replace("-", " ").replace("_", " ").split())
+    wanted = " ".join(str(spec.get("report_id") or "").replace("_", " ").split())
+    if text == wanted:
+        return spec["report_id"]
+    return value.strip()
+
+
+def _bind_single_model_report(proposal: dict, spec: dict, named: list, stated: str | None) -> dict:
+    """Bind report_id when the single-model path already knows the active report.
+
+    Promo and metric still have to match. A different report id is left unchanged
+    so the confirmation check can refuse it.
+    """
+    if not isinstance(proposal, dict) or proposal.get("unparsed"):
+        return proposal
+    if len(named) != 1 or stated not in (spec.get("metrics") or {}):
+        return proposal
+    proposed_promo = (proposal.get("scope") or {}).get("promo_id")
+    if proposed_promo not in {None, spec.get("promo_id")}:
+        return proposal
+    proposed_metric = proposal.get("metric")
+    if isinstance(proposed_metric, str):
+        proposed_metric = one_metric(proposed_metric) or proposed_metric
+    if proposed_metric not in {None, stated}:
+        return proposal
+    raw_report = proposal.get("report_id")
+    canonical = _canonical_report_id(raw_report, spec)
+    if raw_report not in {None, ""} and canonical != spec.get("report_id"):
+        return proposal
+    bound = dict(proposal)
+    bound["report_id"] = spec["report_id"]
+    return bound
 
 
 def _public_proposal(proposal: dict) -> dict:

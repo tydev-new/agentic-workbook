@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from agent.bedrock_client import CATALOG, BedrockConverseClient, planner_max_tokens
 from agent.interpret import StrandsInterpreter, normalize_dimension, split_metric_field
 from agent.pricing import estimate_usd
-from agent.report_catalog import planner_policy
+from agent.report_catalog import load_report, planner_policy
 
 DEFAULT_FAST_MODEL = "global.openai.gpt-6-luna"
 DEFAULT_ESCALATION_MODEL = "global.anthropic.claude-sonnet-5"
@@ -168,12 +168,29 @@ class RoutedInterpreter:
         self.client = client or BedrockConverseClient()
         self.default_model = default_model or default_model_id()
         self.escalation_model = escalation_model or escalation_model_id()
-        self.budget = budget or BudgetState.from_env()
+        self._budget_template = budget or BudgetState.from_env()
+        self.budget = self._budget_template
         self.trace = trace
         self.current_model = self.default_model
         self._tools = None
         self._index = 0
         self._system = planner_policy()
+
+    def _fresh_budget(self) -> BudgetState:
+        template = self._budget_template
+        return BudgetState(
+            max_model_calls=template.max_model_calls,
+            max_tokens=template.max_tokens,
+            max_usd=template.max_usd,
+        )
+
+    def begin_request(self, trace=None) -> None:
+        """Clear per-request counters so a long-lived interpreter is safe to reuse."""
+        self.budget = self._fresh_budget()
+        self.current_model = self.default_model
+        self._tools = None
+        self._index = 0
+        self.trace = trace
 
     def _guard(self) -> None:
         cap = self.budget.would_exceed()
@@ -183,8 +200,15 @@ class RoutedInterpreter:
 
     def _call(self, kind: str, prompt: str) -> dict:
         self._guard()
+        spec = load_report()
         schema_hint = {
-            "proposal": "Return JSON with keys metric, period_kind, promo_id, report_id.",
+            "proposal": (
+                "Return JSON with keys metric, period_kind, promo_id, report_id. "
+                f"report_id must be exactly {spec['report_id']!r} when the question maps to that report. "
+                "Allowed metric values: sales_lift, gross_margin, gross_margin_percent. "
+                "Allowed period_kind values: promo_window, fiscal_quarter, calendar_quarter, ambiguous. "
+                "promo_id must be a catalog id such as PR-2602. Use null when the catalog cannot represent the question."
+            ),
             "tools": "Return JSON with key tools, a list of read-only tool names.",
             "explain": "Return JSON with key text.",
             "plan": "Return JSON with keys steps, combine, dimension.",

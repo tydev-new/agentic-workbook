@@ -87,7 +87,6 @@ def run_suite(
     passed = 0
     total = 0
     try:
-        interpreter = _interpreter(live, routed, model, default_model, escalation_model)
         for _repeat in range(max(int(repeats), 1)):
             for case in CASES:
                 total += 1
@@ -95,6 +94,7 @@ def run_suite(
                 zone_stats.setdefault(zone, {"pass": 0, "total": 0})
                 zone_stats[zone]["total"] += 1
                 started = time.perf_counter()
+                interpreter = _interpreter(live, routed, model, default_model, escalation_model)
                 result = _run_one(case, interpreter)
                 elapsed_ms = (time.perf_counter() - started) * 1000
                 trace = result.get("trace") or {}

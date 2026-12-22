@@ -205,8 +205,7 @@ def test_budget_blocks_a_live_propose(flag_on):
 
     from agent.bedrock_client import BedrockConverseClient
 
-    budget = BudgetState(max_model_calls=1)
-    budget.model_calls = 1
+    budget = BudgetState(max_model_calls=0)
     interpreter = RoutedInterpreter(client=BedrockConverseClient(converse_fn=boom), budget=budget)
     result = handle_request(
         {"prompt": "How did the Blueberry Bash promo perform?", "role": "merchandising_analyst"},
@@ -309,6 +308,87 @@ def test_part3_eval_is_balanced_and_reports_summary_fields():
     ):
         assert label in text
     assert percentile([1.0, 2.0, 3.0, 4.0], 50) == 2.5
+
+
+def _proposal_response(report_id="promo_performance"):
+    body = {
+        "metric": "sales_lift",
+        "period_kind": "promo_window",
+        "promo_id": "PR-2602",
+        "report_id": report_id,
+    }
+    return {
+        "output": {"message": {"content": [{"text": json.dumps(body)}]}},
+        "usage": {"inputTokens": 12, "outputTokens": 8},
+    }
+
+
+def test_reused_routed_interpreter_resets_budget_between_requests(flag_on):
+    calls = []
+
+    def fake_converse(**payload):
+        calls.append(payload["modelId"])
+        return _proposal_response()
+
+    from agent.bedrock_client import BedrockConverseClient
+
+    interpreter = RoutedInterpreter(
+        client=BedrockConverseClient(converse_fn=fake_converse),
+        default_model="global.anthropic.claude-sonnet-5",
+        escalation_model="global.anthropic.claude-sonnet-5",
+        budget=BudgetState(max_model_calls=8, max_tokens=24000, max_usd=1.0),
+    )
+    for _ in range(12):
+        result = handle_request(
+            {"prompt": "How did the Blueberry Bash promo perform?", "role": "merchandising_analyst"},
+            interpreter,
+        )
+        assert result["reason"] != "budget_exceeded"
+        assert result["decision"] == "ANSWER"
+        assert result["trace"]["path"] == "single_model"
+    assert len(calls) >= 12
+    assert interpreter.budget.model_calls <= 8
+
+
+def test_single_model_binds_report_id_for_a_grounded_question(flag_on):
+    def fake_converse(**_payload):
+        return _proposal_response("Promo Performance")
+
+    from agent.bedrock_client import BedrockConverseClient
+
+    interpreter = RoutedInterpreter(
+        client=BedrockConverseClient(converse_fn=fake_converse),
+        default_model="global.anthropic.claude-sonnet-5",
+        escalation_model="global.anthropic.claude-sonnet-5",
+    )
+    for prompt in (
+        "How did the Blueberry Bash promo perform?",
+        "Were Blueberry Bash sales above the two weeks before the event?",
+    ):
+        result = handle_request({"prompt": prompt, "role": "merchandising_analyst"}, interpreter)
+        assert result["decision"] == "ANSWER"
+        assert result["reason"] == "verified"
+        assert result["proposal"]["report_id"] == "promo_performance"
+
+
+def test_single_model_does_not_bind_a_different_report_id(flag_on):
+    def fake_converse(**_payload):
+        return _proposal_response("shopper_export")
+
+    from agent.bedrock_client import BedrockConverseClient
+
+    interpreter = RoutedInterpreter(
+        client=BedrockConverseClient(converse_fn=fake_converse),
+        default_model="global.anthropic.claude-sonnet-5",
+        escalation_model="global.anthropic.claude-sonnet-5",
+    )
+    result = handle_request(
+        {"prompt": "How did the Blueberry Bash promo perform?", "role": "merchandising_analyst"},
+        interpreter,
+    )
+    assert result["decision"] == "STOP"
+    assert result["reason"] == "unsupported_metric"
+    assert result["writes"] == []
 
 
 def test_supported_catalog_ids_are_converse_ready():
