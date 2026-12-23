@@ -122,6 +122,7 @@ def local_rows(promo) -> list[dict]:
 
 
 def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | None = None) -> dict:
+    from agent.jev_router import jev_enabled, oos_stop_threshold, out_of_scope_stop, should_stop_out_of_scope
     from agent.model_router import BudgetExceeded, budget_outcome
     from agent.trace import RunTrace, attach_trace
 
@@ -132,11 +133,19 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         result = _run_agent_loop(prompt, body, interpreter, world, trace)
     except BudgetExceeded as exc:
         result = budget_outcome(exc.cap)
+    if (
+        jev_enabled()
+        and isinstance(result, dict)
+        and result.get("decision") == "ANSWER"
+        and should_stop_out_of_scope(getattr(trace, "jev", None), oos_stop_threshold())
+    ):
+        result = out_of_scope_stop()
     return attach_trace(result, trace)
 
 
 def _run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | None, trace) -> dict:
-    from agent.path_router import CodeInterpreter, SingleModelInterpreter, code_proposal, route_path
+    from agent.jev_router import decide_path, jev_enabled, oos_stop_threshold, out_of_scope_stop, should_stop_out_of_scope
+    from agent.path_router import CodeInterpreter, SingleModelInterpreter, code_proposal
 
     spec = load_report()
     body = body or {}
@@ -150,9 +159,11 @@ def _run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | N
     text = normalize(prompt)
     cap = int(spec["lookup_cap"])
     trace.start("routing")
-    decision = route_path(prompt, history)
+    decision, jev_result = decide_path(prompt, history)
     trace.stop("routing")
     trace.path = decision.path
+    if jev_result is not None:
+        trace.record_jev(jev_result)
     if decision.path == "plain_code":
         interpreter = CodeInterpreter(code_proposal(decision))
         trace.model_id = "none"

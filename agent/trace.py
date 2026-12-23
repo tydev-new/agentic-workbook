@@ -22,6 +22,7 @@ class RunTrace:
         self.cached_tokens = 0
         self.model_calls = 0
         self.escalated = False
+        self.jev = None
         self.latency_ms = {name: 0.0 for name in NODES}
         self.latency_ms["total"] = 0.0
         self._started = time.perf_counter()
@@ -36,6 +37,10 @@ class RunTrace:
             return
         elapsed = (time.perf_counter() - began) * 1000
         self.latency_ms[node] = round(self.latency_ms.get(node, 0.0) + elapsed, 3)
+
+    def record_jev(self, result: dict | None) -> None:
+        if isinstance(result, dict):
+            self.jev = result
 
     def add_usage(
         self,
@@ -74,6 +79,12 @@ class RunTrace:
             "decision": None if result is None else result.get("decision"),
             "reason": None if result is None else result.get("reason"),
         }
+        if isinstance(self.jev, dict):
+            payload["jev_latency_ms"] = self.jev.get("latency_ms")
+            payload["jev_cost_usd"] = self.jev.get("cost_usd")
+            payload["jev_has_out_of_scope"] = self.jev.get("has_out_of_scope")
+            payload["jev_has_negation"] = self.jev.get("has_negation")
+            payload["jev_path_confidence"] = self.jev.get("path_confidence")
         return payload
 
 
