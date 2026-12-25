@@ -35,6 +35,14 @@ OPERATIONS = (
     "out_of_scope",
     "ambiguous",
 )
+COMPOSITE_OPERATIONS = {
+    "compare",
+    "difference",
+    "ratio",
+    "rank_all",
+    "breakdown",
+    "why_breakdown",
+}
 Transport = Callable[[str, str, dict, float], dict]
 
 
@@ -364,11 +372,37 @@ def _fallback_plan(prompt: str) -> dict | None:
     return derive_plan(normalize(prompt))
 
 
+def _promo_grounded(promo_id: str, blob: str) -> bool:
+    promo = PROMOS_BY_ID.get(promo_id)
+    if promo is None:
+        return False
+    return promo.name.lower() in blob or promo.promo_id.lower() in blob
+
+
+def _plan_grounded(plan: dict, prompt: str, history: list | None) -> bool:
+    """Targeted steps must name promotions that appear in the question or history.
+
+    A catalog rank needs no named promotion. A rank with exclusions needs only
+    the excluded names to be grounded, because the remaining steps come from
+    the catalog rather than from the wording.
+    """
+    blob = _history_blob(prompt, history)
+    if plan.get("catalog_rank"):
+        return True
+    if plan.get("combine") == "rank" and plan.get("excluded_promos"):
+        return all(_promo_grounded(promo_id, blob) for promo_id in plan.get("excluded_promos") or [])
+    for step in plan.get("steps") or []:
+        if not _promo_grounded(step.get("promo_id") or "", blob):
+            return False
+    return True
+
+
 def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dict) -> dict | None | str:
     """Turn calibrated choices into a derived plan.
 
-    Returns a plan dict, None for a single lookup, or the string "fallback"
-    when confidence is too low to trust the choices.
+    The planner may accept an executable composite plan or a recommendation.
+    Boundary decisions such as out of scope, ambiguous, restricted single
+    queries, and ungrounded promotion names fall back to the deterministic path.
     """
     threshold = planner_confidence()
     operation = parsed.get("operation")
@@ -381,32 +415,25 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
     window_choice, window_confidence = parsed.get("incompatible_window") or (None, 0.0)
     approved = set(spec.get("metrics") or {})
 
+    if operation_confidence < threshold:
+        return "fallback"
+    if operation in {"single_lookup", "ambiguous", "out_of_scope"}:
+        return "fallback"
+    if operation == "recommendation":
+        return {"recommendation": True}
+    if operation not in COMPOSITE_OPERATIONS:
+        return "fallback"
+    if metric == "ambiguous":
+        return "fallback"
+
     restricted = (
         (restricted_choice == "yes" and restricted_confidence >= threshold)
         or (metric == "restricted_shopper_email" and metric_confidence >= threshold)
     )
     if restricted:
         return {"restricted": True}
-
-    oos_score = float(parsed.get("has_out_of_scope") or 0.0)
-    oos_cutoff = oos_stop_threshold()
-    if (
-        oos_score >= oos_cutoff
-        or (operation == "out_of_scope" and operation_confidence >= oos_cutoff)
-        or (dimension == "store_unsupported" and dimension_confidence >= threshold)
-        or (metric == "unsupported_metric" and metric_confidence >= threshold)
-    ):
-        return {"out_of_scope": True}
-
     if window_choice == "yes" and window_confidence >= incompatible_window_threshold():
         return {"incompatible": True}
-
-    if operation_confidence < threshold:
-        return "fallback"
-    if operation == "recommendation":
-        return {"recommendation": True}
-    if operation in {"single_lookup", "ambiguous"} or metric == "ambiguous":
-        return "fallback"
     if metric_confidence < threshold or metric not in approved:
         return "fallback"
 
@@ -422,6 +449,7 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
             excluded.append(promo.promo_id)
     included = [promo_id for promo_id in included if promo_id not in set(excluded)]
 
+    plan = None
     if operation == "rank_all":
         remaining = [promo.promo_id for promo in PROMOS if promo.promo_id not in set(excluded)]
         if len(remaining) < 2:
@@ -437,34 +465,32 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
         else:
             plan["catalog_rank"] = True
             plan["steps"] = [_step(promo.promo_id, metric) for promo in PROMOS]
-        return plan
-
-    if operation in {"compare", "difference", "ratio"}:
+    elif operation in {"compare", "difference", "ratio"}:
         if len(included) < 2:
             return "fallback"
         wide_rank = _wide_compare_rank(operation, included, excluded, metric, spec)
         if wide_rank is not None:
-            return wide_rank
-        ordered = _ordered_ids(included, prompt, history)
-        plan = {
-            "steps": [_step(promo_id, metric) for promo_id in ordered],
-            "combine": operation,
-            "dimension": "region" if dimension == "region" and dimension_confidence >= threshold else None,
-            "why": False,
-        }
-        return plan
-
-    if operation in {"breakdown", "why_breakdown"}:
+            plan = wide_rank
+        else:
+            ordered = _ordered_ids(included, prompt, history)
+            plan = {
+                "steps": [_step(promo_id, metric) for promo_id in ordered],
+                "combine": operation,
+                "dimension": "region" if dimension == "region" and dimension_confidence >= threshold else None,
+                "why": False,
+            }
+    elif operation in {"breakdown", "why_breakdown"}:
         if len(included) != 1:
             return "fallback"
-        return {
+        plan = {
             "steps": [_step(included[0], metric)],
             "combine": "breakdown",
             "dimension": "region",
             "why": operation == "why_breakdown",
         }
-
-    return "fallback"
+    if plan is None or not _plan_grounded(plan, prompt, history):
+        return "fallback"
+    return plan
 
 
 def _wide_compare_rank(operation: str, included: list[str], excluded: list[str], metric: str, spec: dict) -> dict | None:
