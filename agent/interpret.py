@@ -229,7 +229,9 @@ class StrandsInterpreter:
         self._index = 0
         try:
             raw = self.complete("proposal", _proposal_prompt(prompt, history))
-        except Exception:
+        except Exception as exc:
+            if exc.__class__.__name__ == "BudgetExceeded":
+                raise
             return {"unparsed": True}
         if not isinstance(raw, dict):
             return {"unparsed": True}
@@ -286,7 +288,9 @@ class StrandsInterpreter:
     def plan(self, prompt: str, history: list | None = None) -> dict:
         try:
             raw = self.complete("plan", _proposal_prompt(prompt, history))
-        except Exception:
+        except Exception as exc:
+            if exc.__class__.__name__ == "BudgetExceeded":
+                raise
             return {"unparsed": True}
         if not isinstance(raw, dict):
             return {"unparsed": True}

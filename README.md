@@ -52,6 +52,7 @@ python scripts/generate_dataset.py --out build/dataset
 python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
 python -m pytest
 python3 evals/run_blueberry_bash_loop.py
+python3 evals/run_part3_eval.py
 node --check excel-addin/taskpane.js
 node excel-addin/test/apply-sheet-writes.test.js
 node excel-addin/test/preview-gate.test.js
@@ -181,6 +182,31 @@ These are built, and the default answering path does not call the model:
 - Apply the read-only role limits from the production add-on on the sheet path. The flagged path checks allowed roles for this one report only.
 - Part 2 of the write-up, taking this to production, is coming.
 
+## Part 3 optimizations
+
+The flagged path now records a structured trace on every run: `path` (`plain_code`, `single_model`, or `full_loop`), per-node latency, `model_id`, token counts, estimated USD cost, and the decision. A deterministic router sends an unambiguous official question down `plain_code` with no model call. Casual wording uses one structured model call. Compare, why, rank, and region questions stay on `full_loop`. Every official answer still goes through the Policy Check Script.
+
+The Bedrock client calls the catalog through converse: Claude Haiku 5.5, Claude Sonnet 5, `global.openai.gpt-6-luna`, `global.amazon.ergo-1.0`, and `global.xai.grok-4.7`. Reasoning models keep `maxTokens` at 2048 or higher, and the client reads only `text` blocks. `DEFAULT_MODEL_ID` and `ESCALATION_MODEL_ID` choose the fast model and the stronger model. The router escalates only when the plan is composite with a negation or breakdown, or when a first pass is empty or fails validation. `MAX_MODEL_CALLS`, `MAX_RUN_TOKENS`, and `MAX_RUN_USD` stop a run with `ASK` or `STOP` before another model call.
+
+The 60-case eval is balanced: 20 questions inside the rulebook, 20 next to it, and 20 outside it. Offline:
+
+```bash
+python3 evals/run_part3_eval.py
+```
+
+Live Bedrock 300-run benchmark, five repeats of the 60 cases. These commands need AWS credentials and model access. They are not part of the local check.
+
+```bash
+python3 evals/run_part3_eval.py --live --model global.anthropic.claude-haiku-5-5 --repeats 5
+python3 evals/run_part3_eval.py --live --model global.anthropic.claude-sonnet-5 --repeats 5
+python3 evals/run_part3_eval.py --live --model global.openai.gpt-6-luna --repeats 5
+python3 evals/run_part3_eval.py --live --model global.amazon.ergo-1.0 --repeats 5
+python3 evals/run_part3_eval.py --live --model global.xai.grok-4.7 --repeats 5
+python3 evals/run_part3_eval.py --live --routed --default-model global.openai.gpt-6-luna --escalation-model global.anthropic.claude-sonnet-5 --repeats 5
+```
+
+The summary reports wrong answers, overall coverage, per-zone coverage, p50 latency, p95 latency, total USD cost, path split, and model escalation rate.
+
 ## Quickstart
 
 Local run, no AWS account. Python 3.11 or newer. On Debian or Ubuntu, install `python3-venv` first. Node.js 18 or newer for the Node checks. From the repository root:
@@ -193,6 +219,7 @@ python scripts/generate_dataset.py --out build/dataset
 python scripts/ask_local.py "How did the Blueberry Bash promo perform?"
 python -m pytest
 python3 evals/run_blueberry_bash_loop.py
+python3 evals/run_part3_eval.py
 node --check excel-addin/taskpane.js
 node excel-addin/test/apply-sheet-writes.test.js
 node excel-addin/test/preview-gate.test.js

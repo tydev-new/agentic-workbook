@@ -26,6 +26,8 @@ jobs:
         run: python -m pytest -q
       - name: Run Blueberry Bash agent loop eval
         run: python3 evals/run_blueberry_bash_loop.py
+      - name: Run Part 3 60-case eval
+        run: python3 evals/run_part3_eval.py
       - name: Run production harness
         run: python3 production/run_v2_harness.py
 

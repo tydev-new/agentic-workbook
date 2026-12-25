@@ -38,6 +38,7 @@ def test_bedrock_is_the_default(fake_modules):
     model = main.build_model(max_tokens=2048)
     assert isinstance(model, FakeBedrock)
     assert model.kwargs == {"model_id": main.DEFAULT_MODEL_ID, "max_tokens": 2048}
+    assert "temperature" not in model.kwargs
 
 
 def test_openrouter_uses_the_openai_compatible_client(fake_modules, monkeypatch):

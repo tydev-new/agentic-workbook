@@ -190,6 +190,7 @@ def planner_policy() -> str:
     ops = ", ".join(spec["combine_operations"])
     return f"""Propose a structured request for the promo performance report.
 Report id: {spec["report_id"]}
+The only valid report_id is the exact string {spec["report_id"]}. Return that string when the question maps to this report.
 The promo is a parameter. Use only an exact catalog promotion:
 {promos}
 Valid period: promo_window (the promotion's own dates)

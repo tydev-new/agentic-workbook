@@ -122,15 +122,67 @@ def local_rows(promo) -> list[dict]:
 
 
 def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | None = None) -> dict:
+    from agent.jev_router import jev_enabled, oos_stop_threshold, out_of_scope_stop, should_stop_out_of_scope
+    from agent.model_router import BudgetExceeded, budget_outcome
+    from agent.trace import RunTrace, attach_trace
+
+    trace = RunTrace()
+    if interpreter is not None and hasattr(interpreter, "begin_request"):
+        interpreter.begin_request(trace)
+    try:
+        result = _run_agent_loop(prompt, body, interpreter, world, trace)
+    except BudgetExceeded as exc:
+        result = budget_outcome(exc.cap)
+    if (
+        jev_enabled()
+        and isinstance(result, dict)
+        and result.get("decision") == "ANSWER"
+        and should_stop_out_of_scope(getattr(trace, "jev", None), oos_stop_threshold())
+    ):
+        result = out_of_scope_stop()
+    return attach_trace(result, trace)
+
+
+def _run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | None, trace) -> dict:
+    from agent.jev_router import decide_path, jev_enabled, oos_stop_threshold, out_of_scope_stop, should_stop_out_of_scope
+    from agent.path_router import CodeInterpreter, SingleModelInterpreter, code_proposal
+
     spec = load_report()
     body = body or {}
     world = world or {}
     history = list(body.get("history") or [])
     role, refusal = _require_role(body, spec)
     if refusal is not None:
+        trace.path = "plain_code"
+        trace.model_id = "none"
         return refusal
     text = normalize(prompt)
     cap = int(spec["lookup_cap"])
+    trace.start("routing")
+    decision, jev_result = decide_path(prompt, history)
+    trace.stop("routing")
+    trace.path = decision.path
+    if jev_result is not None:
+        trace.record_jev(jev_result)
+    if decision.path == "plain_code":
+        interpreter = CodeInterpreter(code_proposal(decision))
+        trace.model_id = "none"
+    elif decision.path == "single_model":
+        interpreter = SingleModelInterpreter(interpreter)
+        if getattr(interpreter.inner, "current_model", None):
+            trace.model_id = interpreter.inner.current_model
+        elif interpreter.inner is None:
+            trace.model_id = "none"
+    else:
+        if getattr(interpreter, "current_model", None):
+            trace.model_id = interpreter.current_model
+        elif interpreter is None:
+            trace.model_id = "none"
+    if getattr(interpreter, "trace", None) is None and hasattr(interpreter, "trace"):
+        interpreter.trace = trace
+    inner = getattr(interpreter, "inner", interpreter)
+    if getattr(inner, "trace", None) is None and hasattr(inner, "trace"):
+        inner.trace = trace
 
     if not text or len(prompt) > 500:
         return _ask(
@@ -145,8 +197,12 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
     store = consider_store(prompt, text, role, spec)
     if store is not None:
         return store
+    trace.start("planning")
     composite = maybe_composite(prompt, text, role, spec, interpreter, world, body)
+    trace.stop("planning")
     if composite is not None:
+        trace.start("policy_check")
+        trace.stop("policy_check")
         return composite
     if CONTACT.search(text):
         return _denied(
@@ -166,7 +222,9 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
             evidence=[{"input": "shopper_exposure", "status": "missing", "detail": "No exposure data is on the approved report."}],
         )
 
+    trace.start("planning")
     proposal = _propose(interpreter, prompt, history)
+    trace.stop("planning")
     if proposal.get("unparsed"):
         return _stop(
             "source_unavailable",
@@ -197,7 +255,21 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         spec = bind_report(named[0])
         if typed:
             correction = (typed, named[0].name)
+    from agent.path_router import _named_metrics
+
     stated = detect_metric(text) or detect_metric(prior)
+    if trace.path == "single_model":
+        proposal = _bind_single_model_report(proposal, spec, named, stated)
+    named_metrics = _named_metrics(text) or _named_metrics(prior)
+    if len(named_metrics) > 1:
+        return _ask(
+            "one_metric",
+            "The request named more than one metric. Ask again with a single metric. Seen: "
+            + ", ".join(sorted(named_metrics))
+            + ".",
+            "sales_lift" if "sales_lift" in named_metrics else sorted(named_metrics)[0],
+            "single metric",
+        )
     blob = normalize(text + " " + prior)
     grounded = _names_promo(blob, spec) or correction is not None
     period = _resolve_period(text)
@@ -378,9 +450,13 @@ def run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | No
         )
 
     bundle = _Bundle(world, PROMOS_BY_ID[spec["promo_id"]])
+    trace.start("lookups")
     evidence, used, refused = _gather(interpreter, proposal, spec, bundle)
+    trace.stop("lookups")
     loop = {"lookups": len(used), "cap": cap, "tools": used, "refused": refused}
+    trace.start("policy_check")
     result = _decide(spec, metric_id, metric, label, evidence, loop, public, prompt, body, bundle)
+    trace.stop("policy_check")
     if correction and result.get("message"):
         shown = _original_span(prompt, correction[0])
         result["message"] = f"Corrected {shown} to {correction[1]}. " + result["message"]
@@ -399,7 +475,9 @@ def _gather(interpreter, proposal, spec, bundle):
     while len(used) < cap:
         try:
             name = interpreter.next_tool(proposal, used)
-        except Exception:
+        except Exception as exc:
+            if exc.__class__.__name__ == "BudgetExceeded":
+                raise
             logger.warning("agent loop: tool plan unavailable")
             break
         if not name or name == "done":
@@ -623,12 +701,52 @@ def _propose(interpreter, prompt, history) -> dict:
         return {"unparsed": True}
     try:
         proposal = interpreter.propose(prompt, history)
-    except Exception:
+    except Exception as exc:
+        if exc.__class__.__name__ == "BudgetExceeded":
+            raise
         logger.warning("agent loop: planner unavailable")
         return {"unparsed": True}
     if not isinstance(proposal, dict):
         return {"unparsed": True}
     return proposal
+
+
+def _canonical_report_id(value, spec: dict) -> str | None:
+    """Map a report id onto the active spec when the spelling is the same report."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = " ".join(value.strip().lower().replace("-", " ").replace("_", " ").split())
+    wanted = " ".join(str(spec.get("report_id") or "").replace("_", " ").split())
+    if text == wanted:
+        return spec["report_id"]
+    return value.strip()
+
+
+def _bind_single_model_report(proposal: dict, spec: dict, named: list, stated: str | None) -> dict:
+    """Bind report_id when the single-model path already knows the active report.
+
+    Promo and metric still have to match. A different report id is left unchanged
+    so the confirmation check can refuse it.
+    """
+    if not isinstance(proposal, dict) or proposal.get("unparsed"):
+        return proposal
+    if len(named) != 1 or stated not in (spec.get("metrics") or {}):
+        return proposal
+    proposed_promo = (proposal.get("scope") or {}).get("promo_id")
+    if proposed_promo not in {None, spec.get("promo_id")}:
+        return proposal
+    proposed_metric = proposal.get("metric")
+    if isinstance(proposed_metric, str):
+        proposed_metric = one_metric(proposed_metric) or proposed_metric
+    if proposed_metric not in {None, stated}:
+        return proposal
+    raw_report = proposal.get("report_id")
+    canonical = _canonical_report_id(raw_report, spec)
+    if raw_report not in {None, ""} and canonical != spec.get("report_id"):
+        return proposal
+    bound = dict(proposal)
+    bound["report_id"] = spec["report_id"]
+    return bound
 
 
 def _public_proposal(proposal: dict) -> dict:
