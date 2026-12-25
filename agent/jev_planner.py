@@ -20,6 +20,7 @@ DEFAULT_MODEL = "typesafe/jev-1.16"
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_PLANNER_CONFIDENCE = 0.85
 DEFAULT_OOS_STOP_THRESHOLD = 0.90
+DEFAULT_INCOMPATIBLE_WINDOW_THRESHOLD = 0.60
 DEFAULT_TIMEOUT_SECONDS = 8.0
 
 OPERATIONS = (
@@ -65,6 +66,10 @@ def planner_confidence() -> float:
 
 def oos_stop_threshold() -> float:
     return _float_env("JEV_OOS_STOP_THRESHOLD", DEFAULT_OOS_STOP_THRESHOLD)
+
+
+def incompatible_window_threshold() -> float:
+    return _float_env("JEV_INCOMPATIBLE_WINDOW_THRESHOLD", DEFAULT_INCOMPATIBLE_WINDOW_THRESHOLD)
 
 
 def _history_turns(history: list | None) -> list[dict]:
@@ -301,8 +306,37 @@ def parse_result(payload: dict, latency_ms: float) -> dict:
     }
 
 
+def _compact_choices(parsed: dict | None) -> dict:
+    source = parsed if isinstance(parsed, dict) else {}
+    included = []
+    excluded = []
+    for promo_id, mark in (source.get("promos") or {}).items():
+        if not isinstance(mark, dict):
+            continue
+        if mark.get("choice") == "included":
+            included.append(promo_id)
+        elif mark.get("choice") == "excluded":
+            excluded.append(promo_id)
+    window_choice, window_confidence = source.get("incompatible_window") or (None, 0.0)
+    restricted_choice, restricted_confidence = source.get("mentions_restricted_data") or (None, 0.0)
+    return {
+        "operation": {"choice": source.get("operation"), "confidence": source.get("operation_confidence")},
+        "metric": {"choice": source.get("metric"), "confidence": source.get("metric_confidence")},
+        "dimension": {"choice": source.get("dimension"), "confidence": source.get("dimension_confidence")},
+        "incompatible_window": {"choice": window_choice, "confidence": window_confidence},
+        "mentions_restricted_data": {"choice": restricted_choice, "confidence": restricted_confidence},
+        "has_out_of_scope": {
+            "choice": source.get("has_out_of_scope_choice"),
+            "score": source.get("has_out_of_scope"),
+        },
+        "included": included,
+        "excluded": excluded,
+    }
+
+
 def _telemetry(parsed: dict | None, *, used: bool, fallback: bool, operation: str | None = None, confidence: float = 0.0) -> dict:
     source = parsed if isinstance(parsed, dict) else {}
+    error = source.get("error", False)
     return {
         "latency_ms": source.get("latency_ms", 0.0),
         "tokens": source.get("tokens", 0),
@@ -313,7 +347,8 @@ def _telemetry(parsed: dict | None, *, used: bool, fallback: bool, operation: st
         "operation": operation if operation is not None else source.get("operation"),
         "confidence": confidence if confidence else float(source.get("operation_confidence") or 0.0),
         "fallback": fallback,
-        "error": bool(source.get("error")),
+        "error": error if isinstance(error, (bool, str)) else bool(error),
+        "choices": _compact_choices(source),
     }
 
 
@@ -354,25 +389,24 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
         return {"restricted": True}
 
     oos_score = float(parsed.get("has_out_of_scope") or 0.0)
+    oos_cutoff = oos_stop_threshold()
     if (
-        oos_score >= oos_stop_threshold()
-        or operation == "out_of_scope"
+        oos_score >= oos_cutoff
+        or (operation == "out_of_scope" and operation_confidence >= oos_cutoff)
         or (dimension == "store_unsupported" and dimension_confidence >= threshold)
         or (metric == "unsupported_metric" and metric_confidence >= threshold)
     ):
         return {"out_of_scope": True}
 
-    if window_choice == "yes" and window_confidence >= threshold:
+    if window_choice == "yes" and window_confidence >= incompatible_window_threshold():
         return {"incompatible": True}
 
     if operation_confidence < threshold:
         return "fallback"
-    if operation == "ambiguous" or metric == "ambiguous":
-        return {"ambiguous": True}
     if operation == "recommendation":
         return {"recommendation": True}
-    if operation == "single_lookup":
-        return None
+    if operation in {"single_lookup", "ambiguous"} or metric == "ambiguous":
+        return "fallback"
     if metric_confidence < threshold or metric not in approved:
         return "fallback"
 
@@ -408,6 +442,9 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
     if operation in {"compare", "difference", "ratio"}:
         if len(included) < 2:
             return "fallback"
+        wide_rank = _wide_compare_rank(operation, included, excluded, metric, spec)
+        if wide_rank is not None:
+            return wide_rank
         ordered = _ordered_ids(included, prompt, history)
         plan = {
             "steps": [_step(promo_id, metric) for promo_id in ordered],
@@ -428,6 +465,30 @@ def convert_decisions(parsed: dict, prompt: str, history: list | None, spec: dic
         }
 
     return "fallback"
+
+
+def _wide_compare_rank(operation: str, included: list[str], excluded: list[str], metric: str, spec: dict) -> dict | None:
+    """Turn a compare that exceeds the step cap into a rank of the remaining catalog."""
+    if operation != "compare":
+        return None
+    step_cap = int(spec.get("max_plan_steps") or 6)
+    catalog_ids = [promo.promo_id for promo in PROMOS]
+    excluded_ids = [promo_id for promo_id in excluded if promo_id in PROMOS_BY_ID]
+    if not excluded_ids and len(included) == len(PROMOS) - 1:
+        excluded_ids = [promo_id for promo_id in catalog_ids if promo_id not in set(included)]
+    remaining = [promo_id for promo_id in catalog_ids if promo_id not in set(excluded_ids)]
+    covers_remaining = bool(excluded_ids) and len(included) >= len(PROMOS) - len(excluded_ids)
+    if not excluded_ids or len(remaining) < 2:
+        return None
+    if len(included) <= step_cap and not covers_remaining:
+        return None
+    return {
+        "steps": [_step(promo_id, metric) for promo_id in remaining],
+        "combine": "rank",
+        "dimension": None,
+        "why": False,
+        "excluded_promos": excluded_ids,
+    }
 
 
 def derive_plan_with_jev(
@@ -481,7 +542,7 @@ def derive_plan_with_jev(
             ),
         )
         return converted
-    except Exception:
+    except Exception as exc:
         latency = (time.perf_counter() - started) * 1000
         failed = {
             "operation": None,
@@ -491,7 +552,8 @@ def derive_plan_with_jev(
             "input_tokens": 0,
             "output_tokens": 0,
             "estimated_usd": 0.0,
-            "error": True,
+            "error": exc.__class__.__name__,
+            "promos": {},
         }
         plan = _fallback_plan(prompt)
         _record(trace, _telemetry(failed, used=False, fallback=True, operation=None, confidence=0.0))

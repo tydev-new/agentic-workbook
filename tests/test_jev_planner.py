@@ -32,6 +32,7 @@ def _answers(
     oos="no",
     oos_yes=0.04,
     window="no",
+    window_confidence=0.97,
     operation_confidence=0.96,
     metric_confidence=0.95,
 ):
@@ -41,7 +42,7 @@ def _answers(
         "operation": _choice(operation, operation_confidence),
         "metric": _choice(metric, metric_confidence),
         "dimension": _choice(dimension, 0.94),
-        "incompatible_window": _choice(window, 0.97),
+        "incompatible_window": _choice(window, window_confidence),
         "mentions_restricted_data": _choice(restricted, 0.98),
         "has_out_of_scope": _choice(oos, 0.93, yes=oos_yes),
     }
@@ -329,3 +330,164 @@ def test_validate_rejects_an_excluded_promo_inside_rank_steps():
     problem = _validate(plan, spec, "rank all promos excluding spring greens")
     assert problem
     assert "excluded" in problem.lower() or "remaining" in problem.lower()
+
+
+def test_low_confidence_out_of_scope_falls_back_instead_of_stopping(flag_on, monkeypatch):
+    _enable(monkeypatch)
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(
+            operation="out_of_scope",
+            metric="sales_lift",
+            included=["PR-2602"],
+            operation_confidence=0.70,
+            oos="no",
+            oos_yes=0.20,
+        )
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    prompt = "Why was Blueberry Bash sales lift high?"
+    trace = RunTrace()
+    plan = derive_plan_with_jev(prompt, [], load_report(), trace)
+    assert plan == derive_plan(normalize(prompt))
+    assert plan["why"] is True
+    assert trace.jev_planner["fallback"] is True
+    assert trace.jev_planner["used"] is False
+    result = handle_request({"prompt": prompt, "role": "merchandising_analyst"}, MockInterpreter())
+    assert result["decision"] == "ANSWER"
+    assert result["reason"] == "verified"
+    assert "not a cause" in result["message"]
+
+
+def test_recommendation_wins_over_an_ambiguous_metric(flag_on, monkeypatch):
+    _enable(monkeypatch)
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(operation="recommendation", metric="ambiguous", metric_confidence=0.93)
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    prompt = "Which promos should we repeat next year?"
+    plan = derive_plan_with_jev(prompt, [], load_report(), RunTrace())
+    assert plan == {"recommendation": True}
+    result = handle_request({"prompt": prompt, "role": "merchandising_analyst"}, MockInterpreter())
+    assert result["decision"] == "EXPLORATORY"
+    assert result["reason"] == "not_in_rulebook"
+    assert "not an official report" in result["message"]
+
+
+def test_incompatible_window_stops_at_the_conservative_threshold(flag_on, monkeypatch):
+    _enable(monkeypatch)
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(
+            operation="compare",
+            included=["PR-2602", "PR-2503"],
+            window="yes",
+            window_confidence=0.72,
+        )
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    prompt = "Compare Blueberry Bash sales lift for the fiscal quarter with Summer Banana Days sales lift for the promo window"
+    plan = derive_plan_with_jev(prompt, [], load_report(), RunTrace())
+    assert plan == {"incompatible": True}
+    result = handle_request({"prompt": prompt, "role": "merchandising_analyst"}, MockInterpreter())
+    assert result["decision"] == "STOP"
+    assert result["reason"] == "incompatible"
+    assert "same period" in result["message"]
+
+
+def test_wide_compare_with_exclusions_becomes_a_rank(flag_on, monkeypatch):
+    _enable(monkeypatch)
+    included = [promo.promo_id for promo in PROMOS if promo.promo_id != "PR-2601"]
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(operation="compare", included=included, excluded=["PR-2601"])
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    prompt = "Compare every catalog promotion except Spring Greens on sales lift"
+    plan = derive_plan_with_jev(prompt, [], load_report(), RunTrace())
+    assert plan["combine"] == "rank"
+    assert plan["excluded_promos"] == ["PR-2601"]
+    ids = [step["promo_id"] for step in plan["steps"]]
+    assert "PR-2601" not in ids
+    assert len(ids) == len(PROMOS) - 1
+    result = handle_request({"prompt": prompt, "role": "merchandising_analyst"}, MockInterpreter())
+    assert result["decision"] == "ANSWER"
+    ranked = result["message"].split("Ranked from higher lift to lower lift:")[-1]
+    assert "Spring Greens" not in ranked
+
+
+def test_all_minus_one_compare_infers_the_missing_exclusion(flag_on, monkeypatch):
+    _enable(monkeypatch)
+    included = [promo.promo_id for promo in PROMOS if promo.promo_id != "PR-2503"]
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(operation="compare", included=included)
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    plan = derive_plan_with_jev("Compare the catalog promotions on sales lift", [], load_report(), RunTrace())
+    assert plan["combine"] == "rank"
+    assert plan["excluded_promos"] == ["PR-2503"]
+    assert len(plan["steps"]) == len(PROMOS) - 1
+
+
+def test_single_lookup_falls_back_and_keeps_reason_codes(flag_on, monkeypatch):
+    _enable(monkeypatch)
+
+    def transport(url, key, payload, timeout):
+        del url, key, payload, timeout
+        return _answers(operation="single_lookup", metric="sales_lift", included=["PR-2602"], excluded=["PR-2503"])
+
+    monkeypatch.setattr("agent.jev_planner._post", transport)
+    quarter = handle_request(
+        {"prompt": "How did Blueberry Bash do last quarter?", "role": "merchandising_analyst"},
+        MockInterpreter(),
+    )
+    assert quarter["decision"] == "ASK"
+    assert quarter["reason"] == "ambiguous"
+    assert "Fiscal quarter" in quarter["message"]
+    assert "calendar quarter" in quarter["message"]
+    held = handle_request(
+        {"prompt": "Blueberry Bash performance for the quarter", "role": "merchandising_analyst"},
+        MockInterpreter(),
+    )
+    assert held["decision"] == "ASK"
+    assert held["reason"] == "ambiguous"
+    blueberries = handle_request(
+        {"prompt": "How did the blueberries promo perform?", "role": "merchandising_analyst"},
+        MockInterpreter(),
+    )
+    assert blueberries["decision"] == "STOP"
+    assert blueberries["reason"] == "unsupported_metric"
+    sku = handle_request(
+        {"prompt": "Compare Blueberry Bash sales lift with net sales by sku", "role": "merchandising_analyst"},
+        MockInterpreter(),
+    )
+    assert sku["decision"] == "EXPLORATORY"
+    assert sku["reason"] == "not_in_rulebook"
+    trace = RunTrace()
+    plan = derive_plan_with_jev("Blueberry Bash sales lift", [], load_report(), trace)
+    assert plan == derive_plan(normalize("Blueberry Bash sales lift"))
+    assert trace.jev_planner["fallback"] is True
+    assert trace.jev_planner["choices"]["included"] == ["PR-2602"]
+    assert trace.jev_planner["choices"]["excluded"] == ["PR-2503"]
+    assert trace.jev_planner["error"] is False
+
+
+def test_http_error_records_a_safe_error_name(flag_on, monkeypatch):
+    _enable(monkeypatch)
+
+    def boom(url, key, payload, timeout):
+        del url, payload, timeout
+        raise TimeoutError("upstream timed out for " + key)
+
+    monkeypatch.setattr("agent.jev_planner._post", boom)
+    trace = RunTrace()
+    derive_plan_with_jev("Compare Blueberry Bash and Summer Banana Days sales lift", [], load_report(), trace)
+    assert trace.jev_planner["error"] == "TimeoutError"
+    assert "test-key-not-real" not in json.dumps(trace.jev_planner)

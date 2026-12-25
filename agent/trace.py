@@ -99,6 +99,8 @@ class RunTrace:
                 "operation": self.jev_planner.get("operation"),
                 "confidence": self.jev_planner.get("confidence"),
                 "fallback": self.jev_planner.get("fallback"),
+                "error": self.jev_planner.get("error"),
+                "choices": self.jev_planner.get("choices"),
             }
         return payload
 
