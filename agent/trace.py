@@ -23,6 +23,7 @@ class RunTrace:
         self.model_calls = 0
         self.escalated = False
         self.jev = None
+        self.jev_planner = None
         self.latency_ms = {name: 0.0 for name in NODES}
         self.latency_ms["total"] = 0.0
         self._started = time.perf_counter()
@@ -41,6 +42,10 @@ class RunTrace:
     def record_jev(self, result: dict | None) -> None:
         if isinstance(result, dict):
             self.jev = result
+
+    def record_jev_planner(self, result: dict | None) -> None:
+        if isinstance(result, dict):
+            self.jev_planner = result
 
     def add_usage(
         self,
@@ -85,6 +90,18 @@ class RunTrace:
             payload["jev_has_out_of_scope"] = self.jev.get("has_out_of_scope")
             payload["jev_has_negation"] = self.jev.get("has_negation")
             payload["jev_path_confidence"] = self.jev.get("path_confidence")
+        if isinstance(self.jev_planner, dict):
+            payload["jev_planner"] = {
+                "latency_ms": self.jev_planner.get("latency_ms"),
+                "tokens": self.jev_planner.get("tokens"),
+                "estimated_usd": self.jev_planner.get("estimated_usd"),
+                "used": self.jev_planner.get("used"),
+                "operation": self.jev_planner.get("operation"),
+                "confidence": self.jev_planner.get("confidence"),
+                "fallback": self.jev_planner.get("fallback"),
+                "error": self.jev_planner.get("error"),
+                "choices": self.jev_planner.get("choices"),
+            }
         return payload
 
 

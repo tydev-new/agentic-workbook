@@ -207,6 +207,8 @@ python3 evals/run_part3_eval.py --live --routed --default-model global.openai.gp
 
 The summary reports wrong answers, overall coverage, per-zone coverage, p50 latency, p95 latency, total USD cost, path split, and model escalation rate.
 
+An optional System One planner can replace the regex composite parser. Set `JEV_PLANNER_ENABLED` to `1` and provide `OPENROUTER_API_KEY`. The planner sends one Decisions API call and turns typed choices into the same plan dict that code already checks. `JEV_PLANNER_CONFIDENCE` defaults to `0.85`. `JEV_INCOMPATIBLE_WINDOW_THRESHOLD` defaults to `0.60`. `JEV_OOS_STOP_THRESHOLD` still defaults to `0.90`. The flag defaults off, so the deterministic regex planner stays the zero dependency path. A low confidence score, a missing key, or an HTTP error falls back to that regex planner and never invents a figure. The planner accepts only an executable composite plan or a recommendation. Out of scope, ambiguous, and ungrounded promotion readings fall back so the existing rulebook checks keep their own decisions and reason codes. An incompatible window still fails closed on a composite plan.
+
 ## Quickstart
 
 Local run, no AWS account. Python 3.11 or newer. On Debian or Ubuntu, install `python3-venv` first. Node.js 18 or newer for the Node checks. From the repository root:

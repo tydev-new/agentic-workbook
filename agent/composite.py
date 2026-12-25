@@ -110,13 +110,46 @@ def derive_plan(text: str) -> dict | None:
     }
 
 
-def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, world: dict | None, body: dict | None) -> dict | None:
-    derived = derive_plan(text)
+def maybe_composite(
+    prompt: str,
+    text: str,
+    role: str,
+    spec: dict,
+    interpreter,
+    world: dict | None,
+    body: dict | None,
+    trace=None,
+) -> dict | None:
+    history = list((body or {}).get("history") or [])
+    jev_used = False
+    validate_text = text
+    from agent.jev_planner import derive_plan_with_jev, jev_planner_enabled
+
+    if jev_planner_enabled():
+        derived = derive_plan_with_jev(prompt, history, spec, trace)
+        telemetry = getattr(trace, "jev_planner", None) if trace is not None else None
+        jev_used = isinstance(telemetry, dict) and telemetry.get("used") is True
+        if jev_used:
+            prior = " ".join(
+                str(turn.get("content") or "")
+                for turn in history
+                if isinstance(turn, dict)
+            )
+            if prior.strip():
+                from agent.interpret import normalize
+
+                validate_text = normalize(text + " " + prior)
+    else:
+        derived = derive_plan(text)
     if derived is None:
         return None
     restricted = _restricted_composite(text, derived)
     if restricted is not None:
         return restricted
+    if derived.get("out_of_scope"):
+        from agent.jev_router import out_of_scope_stop
+
+        return out_of_scope_stop()
     if derived.get("recommendation"):
         return _repeat_exploratory(prompt, role, spec)
     if derived.get("ambiguous"):
@@ -148,19 +181,23 @@ def maybe_composite(prompt: str, text: str, role: str, spec: dict, interpreter, 
         # A live first pass that comes back empty on a question code can read
         # is retried by the model router. Mock overrides stay empty so a blank
         # plan cannot silently become an official answer.
-        if _live_router(interpreter) and not derived.get("ambiguous"):
+        if (_live_router(interpreter) or jev_used) and not derived.get("ambiguous"):
             model_plan = dict(derived)
         else:
             return _empty_plan(prompt, text, role, spec)
     if not _plans_match(derived, model_plan):
         if _live_router(interpreter) and hasattr(interpreter, "escalate") and interpreter.escalate():
             model_plan = _prepare_model_plan(_model_plan(interpreter, prompt), text)
+        if jev_used:
+            # Code already accepted the typed Jev plan. A regex mock or a
+            # mismatched model plan cannot replace that reading.
+            model_plan = dict(derived)
         if _plan_is_empty(model_plan) or not _plans_match(derived, model_plan):
             return _stop(
                 "unsupported_metric",
                 "The plan does not match the question. No figure from that plan was used, and no preview was created.",
             )
-    problem = _validate(derived, spec, text)
+    problem = _validate(derived, spec, validate_text)
     if problem:
         return _stop("unsupported_metric", problem)
     return _execute(prompt, derived, role, spec, world or {}, body or {})
@@ -170,7 +207,7 @@ def _restricted_composite(text: str, derived: dict) -> dict | None:
     """Refuse a composite question that touches restricted data before any lookup."""
     steps = derived.get("steps") or []
     restricted_step = any(step.get("metric") == "shopper_email" for step in steps if isinstance(step, dict))
-    if restricted_step or re.search(r"\b(?:e-?mails?|addresses|phone numbers?)\b", text or ""):
+    if derived.get("restricted") or restricted_step or re.search(r"\b(?:e-?mails?|addresses|phone numbers?)\b", text or ""):
         return {
             "decision": "DENIED",
             "reason": "restricted_data",
@@ -265,6 +302,8 @@ def _plans_match(derived: dict, model: dict) -> bool:
 def _validate(plan: dict, spec: dict, text: str) -> str | None:
     steps = plan.get("steps") or []
     limit = int(spec.get("max_plan_steps") or 6)
+    excluded = [promo_id for promo_id in (plan.get("excluded_promos") or []) if isinstance(promo_id, str)]
+    rank_with_exclusions = plan.get("combine") == "rank" and bool(excluded) and not plan.get("catalog_rank")
     if plan.get("catalog_rank"):
         catalog_ids = [promo.promo_id for promo in PROMOS]
         step_ids = [step.get("promo_id") for step in steps]
@@ -274,6 +313,19 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
             return "The plan is not answered. A rank of every promotion must list each catalog promotion once, in catalog order. No preview was created."
         if step_ids != catalog_ids:
             return "The plan is not answered. A rank of every promotion must list each catalog promotion once, in catalog order. No preview was created."
+        limit = len(PROMOS)
+    elif rank_with_exclusions:
+        catalog_ids = [promo.promo_id for promo in PROMOS]
+        remaining = [promo_id for promo_id in catalog_ids if promo_id not in set(excluded)]
+        step_ids = [step.get("promo_id") for step in steps]
+        if any(promo_id not in PROMOS_BY_ID for promo_id in excluded):
+            return "The plan is not answered. An excluded promotion is not in the catalog. No preview was created."
+        if len(step_ids) != len(set(step_ids)):
+            return "The plan is not answered. A rank of the remaining promotions must list each remaining catalog promotion once. No preview was created."
+        if any(promo_id in set(excluded) for promo_id in step_ids):
+            return "The plan is not answered. An excluded promotion cannot enter the rank. No preview was created."
+        if sorted(step_ids) != sorted(remaining) or any(promo_id not in PROMOS_BY_ID for promo_id in step_ids):
+            return "The plan is not answered. A rank with exclusions must list each remaining catalog promotion once. No preview was created."
         limit = len(PROMOS)
     if plan.get("combine") == "compare":
         promo_ids = {step.get("promo_id") for step in steps}
@@ -301,7 +353,8 @@ def _validate(plan: dict, spec: dict, text: str) -> str | None:
 
         clean = without_negations(text)
         blob = promo.name.lower()
-        if not plan.get("catalog_rank") and blob not in clean and promo.promo_id.lower() not in clean:
+        skip_name = plan.get("catalog_rank") or rank_with_exclusions
+        if not skip_name and blob not in clean and promo.promo_id.lower() not in clean:
             return "The plan is not answered. A step names a promotion that was excluded or is not in the question. No preview was created."
         periods.add(step.get("period") or "promo_window")
         if metric in spec["metrics"]:
@@ -670,6 +723,18 @@ def _data_quality(plan: dict, outcomes: list[dict]) -> str | None:
         ids = [step.get("promo_id") for step in plan.get("steps") or []]
         if sorted(ids) != sorted(promo.promo_id for promo in PROMOS) or len(ids) != len(set(ids)):
             return "The plan is not answered. A rank of every promotion must list each catalog promotion once. No preview was created."
+    excluded = [promo_id for promo_id in (plan.get("excluded_promos") or []) if isinstance(promo_id, str)]
+    if plan.get("combine") == "rank" and excluded and not plan.get("catalog_rank"):
+        ids = [step.get("promo_id") for step in plan.get("steps") or []]
+        remaining = [promo.promo_id for promo in PROMOS if promo.promo_id not in set(excluded)]
+        if len(ids) != len(set(ids)) or any(promo_id not in PROMOS_BY_ID for promo_id in ids):
+            return "The plan is not answered. A rank of the remaining promotions must list each remaining catalog promotion once. No preview was created."
+        if any(promo_id in set(excluded) for promo_id in ids) or sorted(ids) != sorted(remaining):
+            return "The plan is not answered. An excluded promotion cannot enter the rank. No preview was created."
+        for outcome in outcomes:
+            value = (outcome.get("preview") or {}).get("value")
+            if not isinstance(value, (int, float)) or not math.isfinite(value):
+                return "The plan is not answered. Every ranked figure must be a finite number. No preview was created."
     return None
 
 
@@ -854,6 +919,12 @@ def _repeat_exploratory(prompt: str, role: str, spec: dict) -> dict:
 def _plan_text(plan: dict) -> str:
     if plan.get("catalog_rank"):
         return "Plan: rank sales lift for every catalog promotion."
+    if plan.get("combine") == "rank" and plan.get("excluded_promos"):
+        skipped = []
+        for promo_id in plan.get("excluded_promos") or []:
+            promo = PROMOS_BY_ID.get(promo_id)
+            skipped.append(promo.name if promo else str(promo_id))
+        return "Plan: rank sales lift for every catalog promotion except " + " and ".join(skipped) + "."
     names = []
     for step in plan.get("steps") or []:
         promo = PROMOS_BY_ID.get(step.get("promo_id") or "")

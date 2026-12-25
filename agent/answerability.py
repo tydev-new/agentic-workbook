@@ -198,7 +198,7 @@ def _run_agent_loop(prompt: str, body: dict | None, interpreter, world: dict | N
     if store is not None:
         return store
     trace.start("planning")
-    composite = maybe_composite(prompt, text, role, spec, interpreter, world, body)
+    composite = maybe_composite(prompt, text, role, spec, interpreter, world, body, trace)
     trace.stop("planning")
     if composite is not None:
         trace.start("policy_check")
