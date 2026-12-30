@@ -17,7 +17,7 @@ The add-on calls a Bedrock AgentCore runtime with `ScriptApp.getIdentityToken()`
 3. Link the script to a standard Google Cloud project so `ScriptApp.getIdentityToken()` can mint an OIDC token. The OAuth scopes are `spreadsheets.currentonly`, `script.external_request`, `script.container.ui`, `openid`, and `userinfo.email`.
 4. Set script property `AGENT_RUNTIME_URL` to the AgentCore invocations URL for the OIDC runtime.
 5. Set script property `GOOGLE_OIDC_CLIENT_ID` to the OAuth client id from the linked Google Cloud project. See below. Do not commit the real value.
-6. Set script property `CALLER_ROLE` to the team role. The default is `merchandising_analyst`.
+6. Set script property `CALLER_ROLE` to the team role. The default is `merchandising_analyst`. That setting is not verified sign-in.
 7. Reload the spreadsheet. The AgenticWorkbook menu has Open Sidebar, Copy OIDC Client ID (Setup), and Clear Demo Tabs.
 
 ## Where `GOOGLE_OIDC_CLIENT_ID` comes from

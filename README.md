@@ -16,9 +16,9 @@ Business teams, especially in finance and ops, need answers from company data th
 
 ## Product versions
 
-**V1 is the trial path. It is not production ready.** AWS Context's managed retrieval agent answers the question. Our deterministic Policy Checker on Amazon Bedrock AgentCore Runtime checks that answer. V1 combines the earlier spreadsheet answering path with AWS Context retrieval.
+**V1 is the AWS Context answering path. It is not ready.** AWS Context's managed retrieval agent answers the question. Our deterministic Policy Checker on Amazon Bedrock AgentCore Runtime checks that answer. An official answer is published only when it covers everything the user asked.
 
-**V2 is later work, from trial to production.** It adds a workflow router and a System One decision model in front of AWS Context. That path is in this repository as a preview. It stays off unless `AGENT_LOOP=1`.
+**V2 is later work.** It adds a workflow router and a System One decision model in front of AWS Context. That path is in this repository as a preview. It stays off unless `AGENT_LOOP=1`.
 
 Local mode stays available so tests and the README quick start run with no AWS account.
 
@@ -37,9 +37,11 @@ The Policy Checker then:
 3. Checks required inputs, date coverage, freshness, and reconciliation.
 4. Picks one of five outcomes: official, exploratory, ask, stop, or denied.
 
-The model never supplies an official number and never picks the outcome. An official preview in the Excel and Google Sheets add-ins shows the value, the metric's written definition, and that definition's source. The response still uses `decision: ANSWER` for an official result, so older clients keep working. The new `outcome` field names the same result `official`.
+The model never supplies an official number and never picks the outcome. An official preview in the Excel and Google Sheets add-ins shows the value, the metric's written definition, and that definition's source. Each official value cell is a sourced formula, `=value+N("...")`, so the formula bar keeps the provenance note. The response still uses `decision: ANSWER` for an official result, so older clients keep working. The new `outcome` field names the same result `official`.
 
-Role enforcement stays in our code. Passing user identity through to AWS Context is not built.
+When the user asks for a comparison, difference, ratio, rank, or exclusion, the reply states what was computed and which items were used.
+
+Role enforcement stays in our code. Passing user identity through to AWS Context is not built. Team roles come from add-in settings or a script property. They are not verified sign-in.
 
 ```mermaid
 flowchart LR
@@ -179,7 +181,7 @@ The local shell does not refuse the shopper email question. Those words still re
 
 ## Why Amazon Bedrock AgentCore and AWS Context
 
-A trial agent needs more than a model. Amazon Bedrock AgentCore runs in your own AWS account. It provides company sign-in, an isolated session per run, and a trace of every step. AWS Context holds the ontology, metric definitions, rules, and verified queries, and it runs the retrieval agent. The Policy Checker stays in this repository.
+A governed agent needs more than a model. Amazon Bedrock AgentCore runs in your own AWS account. It provides company sign-in, an isolated session per run, and a trace of every step. AWS Context holds the ontology, metric definitions, rules, and verified queries, and it runs the retrieval agent. The Policy Checker stays in this repository.
 
 With `EXECUTION_MODE=local`, the entrypoint returns the handbook shell. With `EXECUTION_MODE=context`, the entrypoint runs V1. With `AGENT_LOOP=1`, the runtime uses the V2 preview router. That flag defaults off.
 
@@ -201,19 +203,15 @@ These are in the repo and need AWS before they do useful work:
 
 ## Known limits
 
-- V1 is for trials. It is not production ready.
+- V1 is not ready.
 - User identity is not passed through to AWS Context. Role checks stay in this runtime.
-- The add-ins send a team role from settings or a script property. They do not yet map a signed-in user to a verified role.
+- Team roles come from add-in settings and are not verified sign-in.
 - SQL template matching is structural. It is not a full SQL parser.
 - Passing a second dataset works when that dataset has its own policy, templates, and AWS Context graph. The grocery demo policy is the bundled default.
 - Some grocery wording rules, such as shopper contact denial and out of scope categories, live in the grocery policy file. They are configuration, not engine code.
 - Region breakdown templates from the prototype were not generalized into the V1 engine. A by region official breakdown still needs a verified query template in AWS Context or policy.
 - The local shell remains a separate no AWS path. It does not call AWS Context.
-- This change was not deployed, and it was not scored on a live AWS Context run.
-
-## Prototype measurement, not this port
-
-A separate prototype of the AWS Context plus Policy Checker path was run on a fresh 120 question set with real models and synthetic data. That prototype passed 78, gave 23 wrong answers, and had an 18.2 s median. Those figures belong to the prototype. They are not results for this repository port.
+- This change was not deployed.
 
 ## V2 preview, off by default
 

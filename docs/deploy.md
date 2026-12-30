@@ -1,6 +1,6 @@
 # Deploy on AWS
 
-This is the full cloud path for AgenticWorkbook V1. V1 is for trials. It is not production ready. The short local path, which needs no AWS account, is in the README under Evaluate it. The local commands are repeated here so this page stands alone.
+This is the full cloud path for AgenticWorkbook V1. V1 is not ready. The short local path, which needs no AWS account, is in the README under Evaluate it. The local commands are repeated here so this page stands alone.
 
 The scripts refuse an environment value that still contains `<` or `>`.
 
@@ -201,10 +201,10 @@ V1 writes:
 
 1. A plan the client can preview before any write, when the outcome is official.
 2. The official value, the metric's written definition, and that definition's source.
-3. A formula bar note on every raw number.
+3. A sourced value cell, `=value+N("...")`, so the formula bar keeps the provenance note.
 4. `decision` values `ANSWER`, `EXPLORATORY`, `ASK`, `STOP`, and `DENIED`, plus `outcome` values `official`, `exploratory`, `ask`, `stop`, and `denied`.
 
-Role enforcement stays in our code. Passing user identity through to AWS Context is not built.
+Role enforcement stays in our code. Passing user identity through to AWS Context is not built. Team roles come from add-in settings and are not verified sign-in.
 
 ## Client setup
 

@@ -46,11 +46,62 @@
     "id_pattern": "LB-\\d{3}",
     "catalog": [
       {"id": "LB-101", "name": "Summer Reading", "length_days": 21},
-      {"id": "LB-102", "name": "Winter Catalog", "length_days": 21}
+      {"id": "LB-102", "name": "Winter Catalog", "length_days": 21},
+      {"id": "LB-103", "name": "Summer Stories", "length_days": 21}
     ]
   },
+  "percent_markers": ["%", "percent", "percentage", "pct", "rate"],
+  "negation_markers": ["not", "instead of"],
+  "follow_up_pattern": "\\b(?:that|those|it|them|same|also|what about|compare that)\\b",
+  "allowed_years": ["2025", "2026"],
+  "unavailable_phrases": ["unavailable", "not available"],
+  "operations": {
+    "compare": {"pattern": "\\b(?:compare|versus|vs\\.?)\\b"},
+    "difference": {"pattern": "\\b(?:difference|gap)\\b"},
+    "ratio": {"pattern": "\\bratio\\b"},
+    "rank": {"pattern": "\\brank(?:ing)?\\b"},
+    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without)\\b"},
+    "all_subjects": {"pattern": "\\b(?:every|all)\\b"}
+  },
+  "unsupported_patterns": [
+    {
+      "id": "roi",
+      "reason": "unsupported_metric",
+      "outcome": "stop",
+      "pattern": "\\broi\\b",
+      "message": "That measure is not an official metric. No estimate is used."
+    }
+  ],
+  "unofficial_columns": [
+    {"id": "checkouts", "aliases": ["checkouts", "checkout count"]}
+  ],
+  "role_permissions": {
+    "librarian": {
+      "official": true,
+      "metrics": ["hold_fill_rate"],
+      "exploratory": true,
+      "columns": ["checkouts"]
+    },
+    "finance_partner": {
+      "official": true,
+      "metrics": ["hold_fill_rate"],
+      "exploratory": true,
+      "columns": ["checkouts"]
+    },
+    "branch_clerk": {
+      "official": false,
+      "metrics": [],
+      "exploratory": true,
+      "columns": ["checkouts"]
+    }
+  },
   "dimensions": [
-    {"id": "branch", "aliases": ["by branch", "per branch"]}
+    {
+      "id": "branch",
+      "aliases": ["by branch", "per branch"],
+      "official": false,
+      "exploratory_roles": ["finance_partner"]
+    }
   ],
   "exploratory": {
     "row_limit": 20,

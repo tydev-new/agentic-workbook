@@ -59,7 +59,13 @@ def _wait_active(client, agent_id: str, seconds: int = 600) -> str:
     return status
 
 
+def _task_id(task: dict) -> str:
+    return str((task or {}).get("taskId") or (task or {}).get("id") or "")
+
+
 def _wait_task(client, agent_id: str, task_id: str, seconds: int = 300) -> str:
+    if not task_id:
+        raise RuntimeError("AWS Context StartTask returned no task id")
     deadline = time.time() + seconds
     status = ""
     while time.time() < deadline:
@@ -86,19 +92,47 @@ def _bind(sql: str, account: str, region: str, database: str) -> str:
     )
 
 
-def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: str, database: str) -> None:
+def _search_blob(client, agent_id: str, query: str, node_type: str) -> str:
+    response = client.search_agent_context(
+        agentContextId=agent_id,
+        query=query,
+        searchType="AUTO",
+        maxResults=20,
+        filter={"equalTo": {"key": "nodeType", "value": {"stringValue": node_type}}},
+    )
+    return json.dumps(response.get("items") or [], default=str).lower()
+
+
+def _verify_published(client, agent_id: str, policy: dict) -> None:
+    missing = []
+    metric_blob = _search_blob(client, agent_id, "metric", "AWS::CONTEXT::METRIC")
+    for metric_id in policy.get("metrics") or {}:
+        if metric_id.lower() not in metric_blob:
+            missing.append("metric:" + metric_id)
+    query_blob = _search_blob(client, agent_id, "verified query template", "AWS::CONTEXT::VALID_SQL")
+    for template_id in policy.get("templates") or {}:
+        if template_id.lower() not in query_blob:
+            missing.append("template:" + template_id)
+    if policy.get("retrieval_instruction"):
+        instruction_blob = _search_blob(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+        if "retrieval" not in instruction_blob and "instruction" not in instruction_blob:
+            missing.append("retrieval_instruction")
+    if missing:
+        raise RuntimeError("incomplete graph: " + ", ".join(missing))
+
+
+def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: str, database: str, connection_id: str = "") -> None:
     policy = _policy()
     if not policy:
         return
-    try:
-        task = client.start_task(
-            agentContextId=agent_id,
-            description="Import V1 ontology",
-            inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
-        )
-        _wait_task(client, agent_id, task["taskId"])
-    except Exception as error:
-        print(f"ontology import warning: {type(error).__name__}")
+    task = client.start_task(
+        agentContextId=agent_id,
+        description="Import V1 ontology",
+        inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
+    )
+    status = _wait_task(client, agent_id, _task_id(task))
+    if status != "SUCCEEDED":
+        raise RuntimeError(f"ontology import status {status or 'unknown'}")
     queries = []
     for template_id, spec in (policy.get("templates") or {}).items():
         queries.append(
@@ -107,23 +141,23 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
                 "sql": _bind(str(spec.get("sql") or ""), account, region, database),
             }
         )
-    if queries:
+    for index, query in enumerate(queries):
         task = client.start_task(
             agentContextId=agent_id,
-            description="Import V1 verified query templates",
+            description=f"Import V1 verified query template {index + 1}",
             inputConfiguration={
                 "importVerifiedQueries": {
                     "documents": [
                         {
-                            "name": "v1_templates.json",
+                            "name": f"v1_template_{index + 1}.json",
                             "contentType": "JSON",
-                            "content": json.dumps(queries).encode("utf-8"),
+                            "content": json.dumps([query]).encode("utf-8"),
                         }
                     ]
                 }
             },
         )
-        status = _wait_task(client, agent_id, task["taskId"])
+        status = _wait_task(client, agent_id, _task_id(task))
         if status != "SUCCEEDED":
             raise RuntimeError(f"verified query import status {status or 'unknown'}")
     ops = []
@@ -159,6 +193,28 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
         )
     if ops:
         client.create_change_set(agentContextId=agent_id, operations=ops)
+    _verify_published(client, agent_id, policy)
+    if connection_id:
+        recon = policy.get("reconciliation") or {}
+        sql = str(recon.get("sql") or "SELECT 1").replace("<SUBJECT_IDS>", "'setup-probe'")
+        sql = _bind(sql, account, region, database)
+        deadline = time.time() + 300
+        last_error = ""
+        ready = False
+        while time.time() < deadline:
+            try:
+                client.execute_sql(
+                    agentContextId=agent_id,
+                    connectionId=connection_id,
+                    query={"sql": {"statement": sql}},
+                )
+                ready = True
+                break
+            except Exception as error:
+                last_error = str(error)
+                time.sleep(10)
+        if not ready:
+            raise RuntimeError(f"setup query is not ready: {last_error or 'timeout'}")
 
 
 def create(props: dict) -> tuple[str, dict]:
@@ -213,7 +269,7 @@ def _create(client, region: str, account: str, prefix: str, props: dict, ttl: st
     status = _wait_active(client, agent_id)
     if status != "ACTIVE":
         raise RuntimeError(f"agent context status {status or 'unknown'}")
-    publish_v1(client, agent_id, ontology["id"], account, region, props["GlueDatabase"])
+    publish_v1(client, agent_id, ontology["id"], account, region, props["GlueDatabase"], connection_id)
     return physical_id, {"AgentContextId": agent_id, "ConnectionId": connection_id}
 
 
@@ -261,7 +317,7 @@ def handler(event, context):
                     )
                 except Exception as error:
                     print(f"ontology update warning: {type(error).__name__}")
-            publish_v1(client, agent_id, ontology_id, account, region, props["GlueDatabase"])
+            publish_v1(client, agent_id, ontology_id, account, region, props["GlueDatabase"], connection_id)
             data = {"AgentContextId": agent_id, "ConnectionId": connection_id}
         else:
             delete(physical_id)

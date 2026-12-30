@@ -95,10 +95,73 @@
       {"id": "PR-2602", "name": "Blueberry Bash", "length_days": 14}
     ]
   },
+  "percent_markers": ["%", "percent", "percentage", "pct", "rate"],
+  "negation_markers": ["not", "instead of", "rather than"],
+  "follow_up_pattern": "\\b(?:that|those|it|them|same|also|what about|compare that)\\b",
+  "allowed_years": ["2025", "2026"],
+  "unavailable_phrases": ["unavailable", "not available", "cannot access", "no authorized"],
+  "operations": {
+    "compare": {"pattern": "\\b(?:compare|versus|vs\\.?|against|side by side)\\b"},
+    "difference": {"pattern": "\\b(?:difference|gap|delta)\\b"},
+    "ratio": {"pattern": "\\b(?:ratio|divided by)\\b"},
+    "rank": {"pattern": "\\b(?:rank|ranking|best to worst|highest to lowest)\\b"},
+    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without|other than|not including)\\b"},
+    "all_subjects": {"pattern": "\\b(?:every|all)\\b"}
+  },
+  "unsupported_patterns": [
+    {
+      "id": "roi",
+      "reason": "unsupported_metric",
+      "outcome": "stop",
+      "pattern": "\\broi\\b|\\breturn on investment\\b",
+      "message": "That measure is not an official metric. No estimate is used."
+    },
+    {
+      "id": "rank_stores",
+      "reason": "not_in_rulebook",
+      "outcome": "exploratory",
+      "pattern": "\\brank(?:ing)?\\s+stores?\\b|\\bstores?\\s+rank",
+      "message": "Ranking stores is not an official report."
+    }
+  ],
+  "unofficial_columns": [
+    {"id": "net_sales", "aliases": ["net sales", "sales dollars"]},
+    {"id": "units", "aliases": ["units", "unit sales"]}
+  ],
+  "role_permissions": {
+    "merchandising_analyst": {
+      "official": true,
+      "metrics": ["sales_lift", "gross_margin", "gross_margin_percent"],
+      "exploratory": true,
+      "columns": ["net_sales", "units"]
+    },
+    "finance_partner": {
+      "official": true,
+      "metrics": ["sales_lift", "gross_margin", "gross_margin_percent"],
+      "exploratory": true,
+      "columns": ["net_sales", "units", "gross_margin"]
+    },
+    "store_ops": {
+      "official": false,
+      "metrics": [],
+      "exploratory": true,
+      "columns": ["net_sales", "units"]
+    }
+  },
   "dimensions": [
     {
       "id": "region",
-      "aliases": ["by region", "per region", "each region", "region breakdown"]
+      "aliases": ["by region", "per region", "each region", "region breakdown"],
+      "official": false,
+      "official_roles": [],
+      "exploratory_roles": ["finance_partner"]
+    },
+    {
+      "id": "product",
+      "aliases": ["by product", "per product", "each product", "product breakdown"],
+      "official": false,
+      "official_roles": [],
+      "exploratory_roles": ["merchandising_analyst", "finance_partner"]
     }
   ],
   "exploratory": {
@@ -148,6 +211,9 @@
       "id": "gross_margin",
       "label": "gross margin",
       "aliases": ["gross margin dollars", "gross margin", "margin dollars"],
+      "negation_aliases": ["dollars", "dollar"],
+      "percent_metric": "gross_margin_percent",
+      "restricted": true,
       "value_column": "gross_margin",
       "value_kind": "currency",
       "required_inputs": ["promo_sales", "promo_units", "unit_cost"],
@@ -163,7 +229,8 @@
     "gross_margin_percent": {
       "id": "gross_margin_percent",
       "label": "gross margin percent",
-      "aliases": ["gross margin percent", "gross margin percentage", "margin percent", "margin rate"],
+      "aliases": ["gross margin percent", "gross margin percentage", "gross margin rate", "gross margin %", "margin percent", "margin rate"],
+      "restricted": true,
       "value_column": "gross_margin_percent",
       "value_kind": "percent",
       "required_inputs": ["promo_sales", "promo_units", "unit_cost"],

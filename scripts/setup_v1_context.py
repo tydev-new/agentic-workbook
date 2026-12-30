@@ -32,7 +32,14 @@ def _sv(value: str) -> dict:
     return {"stringValue": value}
 
 
+def task_id_of(task: dict) -> str:
+    """StartTask may return id or taskId."""
+    return str((task or {}).get("taskId") or (task or {}).get("id") or "")
+
+
 def _wait_task(client, agent_id: str, task_id: str, seconds: int = 180) -> str:
+    if not task_id:
+        raise SystemExit("AWS Context StartTask returned no task id.")
     deadline = time.time() + seconds
     status = ""
     while time.time() < deadline:
@@ -169,36 +176,93 @@ def ensure_agent_context(client, name: str, connection_id: str, aws_region: str,
     return agent_id
 
 
+def _search_text(client, agent_id: str, query: str, node_type: str) -> str:
+    response = client.search_agent_context(
+        agentContextId=agent_id,
+        query=query,
+        searchType="AUTO",
+        maxResults=20,
+        filter={"equalTo": {"key": "nodeType", "value": {"stringValue": node_type}}},
+    )
+    chunks = []
+    for item in response.get("items") or []:
+        chunks.append(json.dumps(item, default=str))
+    return "\n".join(chunks).lower()
+
+
+def verify_published(client, agent_id: str, policy: dict) -> None:
+    missing = []
+    metric_blob = _search_text(client, agent_id, "metric", "AWS::CONTEXT::METRIC")
+    for metric_id in (policy.get("metrics") or {}):
+        if metric_id.lower() not in metric_blob:
+            missing.append(f"metric:{metric_id}")
+    query_blob = _search_text(client, agent_id, "verified query template", "AWS::CONTEXT::VALID_SQL")
+    for template_id in (policy.get("templates") or {}):
+        if template_id.lower() not in query_blob:
+            missing.append(f"template:{template_id}")
+    if policy.get("retrieval_instruction"):
+        instruction_blob = _search_text(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+        if "retrieval" not in instruction_blob and "instruction" not in instruction_blob:
+            missing.append("retrieval_instruction")
+    if missing:
+        raise SystemExit("Setup published an incomplete graph: " + ", ".join(missing))
+
+
+def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seconds: int = 300, delay: float = 10) -> None:
+    recon = policy.get("reconciliation") or {}
+    sql = str(recon.get("sql") or "SELECT 1")
+    sql = sql.replace("<SUBJECT_IDS>", "'setup-probe'")
+    tables = list(recon.get("tables") or [])
+    deadline = time.time() + seconds
+    last_error = ""
+    while time.time() < deadline:
+        try:
+            client.execute_sql(
+                agentContextId=agent_id,
+                connectionId=connection_id,
+                query={"sql": {"statement": sql, "tables": [{"glueTableArn": name} for name in tables]}},
+            )
+            return
+        except Exception as error:
+            last_error = str(error)
+            if "No authorized DataAccessRole" in last_error or "DataAccessRole" in last_error:
+                time.sleep(delay)
+                continue
+            time.sleep(min(delay, 5))
+    raise SystemExit(f"Setup query is not ready: {last_error or 'timeout'}")
+
+
 def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account: str, aws_region: str, database: str) -> None:
-    try:
-        task = client.start_task(
-            agentContextId=agent_id,
-            description="Import V1 ontology",
-            inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
-        )
-        _wait_task(client, agent_id, task["taskId"])
-    except Exception as error:
-        print(f"ontology import warning: {type(error).__name__}")
-    queries = verified_queries(policy, account, aws_region, database)
     task = client.start_task(
         agentContextId=agent_id,
-        description="Import V1 verified query templates",
-        inputConfiguration={
-            "importVerifiedQueries": {
-                "documents": [
-                    {
-                        "name": "v1_templates.json",
-                        "contentType": "JSON",
-                        "content": json.dumps(queries).encode("utf-8"),
-                    }
-                ]
-            }
-        },
+        description="Import V1 ontology",
+        inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
     )
-    status = _wait_task(client, agent_id, task["taskId"])
+    status = _wait_task(client, agent_id, task_id_of(task))
     if status != "SUCCEEDED":
-        raise SystemExit(f"Verified query import status {status or 'unknown'}")
+        raise SystemExit(f"Ontology import status {status or 'unknown'}")
+    queries = verified_queries(policy, account, aws_region, database)
+    for index, query in enumerate(queries):
+        task = client.start_task(
+            agentContextId=agent_id,
+            description=f"Import V1 verified query template {index + 1}",
+            inputConfiguration={
+                "importVerifiedQueries": {
+                    "documents": [
+                        {
+                            "name": f"v1_template_{index + 1}.json",
+                            "contentType": "JSON",
+                            "content": json.dumps([query]).encode("utf-8"),
+                        }
+                    ]
+                }
+            },
+        )
+        status = _wait_task(client, agent_id, task_id_of(task))
+        if status != "SUCCEEDED":
+            raise SystemExit(f"Verified query import status {status or 'unknown'}")
     client.create_change_set(agentContextId=agent_id, operations=metric_operations(policy))
+    verify_published(client, agent_id, policy)
 
 
 def setup(client, args) -> dict:
@@ -220,6 +284,7 @@ def setup(client, args) -> dict:
     )
     agent_id = ensure_agent_context(client, args.context_name, connection_id, aws_region, args.agent_context_id)
     publish_graph(client, agent_id, ontology_id, policy, account, aws_region, database)
+    wait_for_query(client, agent_id, connection_id, policy)
     return {
         "ONTOLOGY_ID": ontology_id,
         "CONNECTION_ID": connection_id,

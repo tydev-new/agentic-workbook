@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import math
 import os
-import re
 from datetime import date
 
 from agent.sheets import _sourced, _write, provenance
@@ -25,11 +24,15 @@ from agent.v1_context import (
 from agent.v1_policy import (
     catalog_by_id,
     compile_patterns,
-    detect_metrics,
     known_roles,
     load_policy,
-    match_subjects,
     overlay_from_context,
+)
+from agent.v1_request import (
+    requested_restricted,
+    role_permissions,
+    subject_names,
+    understand,
 )
 from agent.v1_sql import bind_subject_sql, is_read_only, match_template, parse_rows_text
 
@@ -83,7 +86,7 @@ def _first_match(patterns: list[dict], text: str) -> dict | None:
     return None
 
 
-def _deny_before_retrieve(prompt: str, role: str, policy: dict) -> dict | None:
+def _deny_before_retrieve(prompt: str, role: str, policy: dict, history=None) -> dict | None:
     denied = compile_patterns(policy.get("denied_patterns"))
     hit = _first_match(denied, prompt)
     if hit:
@@ -92,19 +95,14 @@ def _deny_before_retrieve(prompt: str, role: str, policy: dict) -> dict | None:
         return _result("DENIED", "denied", "Sign in required. No role was provided, so no data is returned.")
     if role not in known_roles(policy):
         return _result("DENIED", "denied", "Sign in required. This role is unknown, so no data is returned.")
-    allowed = {str(item).strip().lower() for item in policy.get("allowed_roles") or []}
-    exploratory_roles = {str(item).strip().lower() for item in ((policy.get("exploratory") or {}).get("roles") or {})}
-    if role not in allowed and role not in exploratory_roles:
+    perms = role_permissions(policy, role)
+    if not perms.get("official") and not perms.get("exploratory"):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
-    official_hit = detect_metrics(prompt, policy)
-    exploratory_hit = _first_match(compile_patterns((policy.get("exploratory") or {}).get("patterns")), prompt)
-    if role not in allowed and official_hit and not exploratory_hit:
-        return _result(
-            "DENIED",
-            "denied",
-            f"Role '{role}' is not authorized for official reports.",
-            official_hit[0],
-        )
+    history_text = _history_text(history)
+    if requested_restricted(prompt, policy, role) or (history_text and requested_restricted(history_text, policy, role) and not prompt):
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
+    if requested_restricted(prompt, policy, role):
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
     return None
 
 
@@ -245,7 +243,7 @@ def _run_template(client, policy: dict, metric_id: str, subject_ids: list[str]) 
     return rows, sql
 
 
-def _official_answer(policy, metric_id, rows, sql, definition, source) -> dict:
+def _official_answer(policy, metric_id, rows, sql, definition, source, request=None) -> dict:
     spec = policy["metrics"][metric_id]
     subjects = catalog_by_id(policy)
     key = str((policy.get("subjects") or {}).get("id_column") or "id")
@@ -272,7 +270,23 @@ def _official_answer(policy, metric_id, rows, sql, definition, source) -> dict:
         values.append([name, _sourced(round(number, 6), note)])
         bits.append(f"{name} ({display})")
     label = str(spec.get("label") or metric_id)
-    if len(rows) == 1:
+    request = request or {}
+    operations = list(request.get("operations") or [])
+    names = [bit.split(" (")[0] for bit in bits]
+    derived = ""
+    values_only = []
+    for row in rows:
+        values_only.append(float(row[value_column]))
+    if "difference" in operations and len(values_only) >= 2:
+        derived = f" Difference: {_format_value(spec, values_only[0] - values_only[1])}."
+    elif "ratio" in operations and len(values_only) >= 2 and values_only[1] != 0:
+        derived = f" Ratio: {values_only[0] / values_only[1]:.2f}."
+    if operations:
+        op_label = operations[0]
+        message = f"Computed {op_label} of {label} for " + ", ".join(names) + "." + derived
+        if bits:
+            message += " Results: " + ", ".join(bits) + "."
+    elif len(rows) == 1:
         message = f"{bits[0].split(' (')[0]} {label} is {first_display}."
     else:
         message = f"{label}: " + ", ".join(bits) + "."
@@ -338,36 +352,69 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     history = body.get("history") or []
     role = str(body.get("role") or "").strip().lower()
     policy = load_policy()
-    denied = _deny_before_retrieve(prompt, role, policy)
+    denied = _deny_before_retrieve(prompt, role, policy, history)
     if denied:
         denied["agent_called"] = False
         return denied
 
     runtime = client or get_client()
     policy = _load_catalog(runtime, policy)
-    history_text = _history_text(history)
-    full_text = f"{history_text} {prompt}".strip()
+    request = understand(prompt, history, policy)
 
     retrieve = runtime.retrieve(build_messages(prompt, history))
     answer_text = str((retrieve or {}).get("answer") or "")
     source_queries = extract_source_queries(retrieve)
+    lowered = answer_text.lower()
+    missing_phrases = [str(item).lower() for item in policy.get("missing_answer_phrases") or []]
+    unavailable_phrases = [str(item).lower() for item in policy.get("unavailable_phrases") or ["unavailable", "not available", "cannot access", "no authorized"]]
 
     stop_hit = _first_match(compile_patterns(policy.get("stop_patterns")), prompt)
     if stop_hit:
         return _result("STOP", stop_hit.get("reason") or "missing_data", stop_hit.get("message") or "No estimate is used.")
 
-    exploratory_hit = _first_match(compile_patterns((policy.get("exploratory") or {}).get("patterns")), prompt)
-    if exploratory_hit:
-        allowed = {str(item).strip().lower() for item in policy.get("allowed_roles") or []}
-        exp_roles = ((policy.get("exploratory") or {}).get("roles") or {})
-        if role not in exp_roles and role not in allowed:
+    if request.get("unsupported"):
+        unsupported = request["unsupported"]
+        outcome = str(unsupported.get("outcome") or "stop")
+        decision = {"stop": "STOP", "ask": "ASK", "exploratory": "EXPLORATORY", "denied": "DENIED"}.get(outcome, "STOP")
+        if decision == "EXPLORATORY":
+            sql = next((item["sql"] for item in source_queries if item.get("sql")), "")
+            return _exploratory(policy, prompt, answer_text, sql, unsupported.get("metric"))
+        return _result(decision, unsupported.get("reason") or "unsupported_metric", unsupported.get("message") or "That request is not an official report.")
+
+    breakdown = request.get("breakdown")
+    if breakdown:
+        official = bool(breakdown.get("official"))
+        official_roles = {str(item).strip().lower() for item in breakdown.get("official_roles") or policy.get("allowed_roles") or []}
+        exploratory_roles = {str(item).strip().lower() for item in breakdown.get("exploratory_roles") or []}
+        if official and role in official_roles and (breakdown.get("sql") or breakdown.get("template_sql")):
+            pass
+        elif official and role in official_roles:
+            return _result("STOP", "unsupported_metric", "An official breakdown needs a verified query template. No total is substituted.")
+        elif role in exploratory_roles or (not exploratory_roles and role_permissions(policy, role).get("exploratory")):
+            if exploratory_roles and role not in exploratory_roles:
+                return _result("DENIED", "denied", f"Role '{role}' is not authorized for that breakdown.")
+            sql = next((item["sql"] for item in source_queries if item.get("sql")), "")
+            return _exploratory(policy, prompt, answer_text, sql, breakdown.get("id"))
+        else:
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for that breakdown.")
+
+    exploratory_hit = request.get("exploratory")
+    if exploratory_hit or request.get("unofficial_column"):
+        perms = role_permissions(policy, role)
+        if not perms.get("exploratory"):
             return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
         sql = next((item["sql"] for item in source_queries if item.get("sql")), "")
-        return _exploratory(policy, prompt, answer_text, sql, exploratory_hit.get("metric"))
+        metric = (exploratory_hit or {}).get("metric") or request.get("unofficial_column")
+        return _exploratory(policy, prompt, answer_text, sql, metric)
 
     ask_hit = _first_match(compile_patterns(policy.get("ask_patterns")), prompt)
     if ask_hit:
         return _result("ASK", ask_hit.get("reason") or "ambiguous", ask_hit.get("message") or "Please clarify the question.")
+
+    if any(phrase in lowered for phrase in missing_phrases + unavailable_phrases):
+        return _result("STOP", "missing_data", answer_text[:400] or "The requested data is missing.")
+    if not source_queries:
+        return _result("STOP", "source_unavailable", "AWS Context recorded no query. No official number is used.")
 
     templates = policy.get("templates") or {}
     matched = []
@@ -379,63 +426,37 @@ def handle_v1_request(payload: dict, client=None) -> dict:
         elif is_read_only(item["sql"]):
             unapproved.append(item)
 
-    prompt_metrics = detect_metrics(prompt, policy)
+    prompt_metrics = list(request.get("metrics") or [])
     if len(prompt_metrics) > 1:
         return _result("ASK", "one_metric", str(policy.get("one_metric_message") or "Please choose one metric at a time."))
 
-    subjects, subject_status = match_subjects(prompt, policy)
-    if subject_status == "ambiguous":
-        return _result("ASK", "ambiguous", str(policy.get("ambiguous_subject_message") or "Which catalog item should I use?"))
+    subject_info = request.get("subjects") or {}
+    subjects = list(subject_info.get("ids") or [])
+    subject_status = str(subject_info.get("status") or "")
+    if subject_status in {"ambiguous", "partial"}:
+        names = subject_names(policy, subjects) if subjects else []
+        hint = f" Did you mean {names[0]}?" if names else ""
+        return _result("ASK", "ambiguous", str(policy.get("ambiguous_subject_message") or "Which catalog item should I use?") + hint)
 
-    chosen_metric = None
+    chosen_metric = prompt_metrics[0] if len(prompt_metrics) == 1 else None
     reported_rows = None
     used_approved = False
     if matched and not unapproved:
         distinct = list({item[0] for item in matched})
         if len(distinct) != 1:
             return _result("ASK", "one_metric", str(policy.get("one_metric_message") or "Please choose one metric at a time."))
-        chosen_metric = distinct[0]
+        if chosen_metric and distinct[0] != chosen_metric:
+            return _result("STOP", "unsupported_metric", "The recorded query does not cover the metric that was asked.")
+        chosen_metric = chosen_metric or distinct[0]
         used_approved = True
         reported_rows = parse_rows_text(matched[-1][1].get("rows_text") or "")
-        if not subjects:
-            key = str((policy.get("subjects") or {}).get("id_column") or "id")
-            for row in reported_rows:
-                value = str(row.get(key) or "")
-                if value and value not in subjects:
-                    subjects.append(value)
-    else:
+    elif not chosen_metric:
         cited_def, cited_src, cited_metric = metric_from_citations(retrieve, policy)
         del cited_def, cited_src
-        if len(prompt_metrics) == 1:
-            chosen_metric = prompt_metrics[0]
-        elif cited_metric:
-            chosen_metric = cited_metric
-        else:
-            history_metrics = detect_metrics(history_text, policy)
-            if len(history_metrics) == 1:
-                chosen_metric = history_metrics[0]
-        if not subjects:
-            key = str((policy.get("subjects") or {}).get("id_column") or "id")
-            id_pattern = str((policy.get("subjects") or {}).get("id_pattern") or "")
-            for item in source_queries:
-                for row in parse_rows_text(item.get("rows_text") or ""):
-                    value = str(row.get(key) or "")
-                    if value and value not in subjects:
-                        subjects.append(value)
-                if id_pattern:
-                    for found in re.findall(id_pattern, item.get("sql") or "", flags=re.I):
-                        value = found if isinstance(found, str) else found[0]
-                        if value not in subjects:
-                            subjects.append(value)
-        if not subjects and history_text:
-            subjects, _ = match_subjects(history_text, policy)
+        chosen_metric = cited_metric
 
     if not chosen_metric or chosen_metric not in (policy.get("metrics") or {}):
-        missing_phrases = [str(item).lower() for item in policy.get("missing_answer_phrases") or []]
         ask_phrases = [str(item).lower() for item in policy.get("ask_answer_phrases") or []]
-        lowered = answer_text.lower()
-        if any(phrase in lowered for phrase in missing_phrases):
-            return _result("STOP", "missing_data", answer_text[:400] or "The requested data is missing.")
         if any(phrase in lowered for phrase in ask_phrases):
             return _result("ASK", "ambiguous", answer_text[:400] or "Please clarify the question.")
         if unapproved:
@@ -445,8 +466,9 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     if not subjects:
         return _result("ASK", "ambiguous", str(policy.get("ambiguous_subject_message") or "Which catalog item should I use?"), chosen_metric)
 
-    allowed = {str(item).strip().lower() for item in policy.get("allowed_roles") or []}
-    if role not in allowed:
+    perms = role_permissions(policy, role)
+    allowed_metrics = {str(item) for item in perms.get("metrics") or []}
+    if not perms.get("official") or (allowed_metrics and chosen_metric not in allowed_metrics):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for official reports.", chosen_metric)
 
     try:
@@ -456,8 +478,14 @@ def handle_v1_request(payload: dict, client=None) -> dict:
         return _result("STOP", "source_unavailable", "The approved query could not be rerun. No estimate is used.", chosen_metric)
 
     spec = policy["metrics"][chosen_metric]
+    key = str((policy.get("subjects") or {}).get("id_column") or "id")
+    wanted = set(subjects)
+    rows = [row for row in rows if str(row.get(key) or "") in wanted]
     if not rows:
         return _result("STOP", "missing_data", "The approved query returned no rows. No estimate is used.", chosen_metric)
+    missing_ids = [item for item in subjects if item not in {str(row.get(key) or "") for row in rows}]
+    if missing_ids:
+        return _result("STOP", "missing_data", "The approved query did not cover every requested item. No estimate is used.", chosen_metric)
 
     report_day = date.fromisoformat(str(policy.get("as_of_utc") or "1970-01-01")[:10])
     freshness_days = int(policy.get("freshness_days") or 0)
@@ -493,4 +521,6 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     if not definition:
         definition = str(spec.get("definition") or "")
         source = str(spec.get("source") or "AWS Context metric catalog")
-    return _official_answer(policy, chosen_metric, rows, sql, definition, source)
+    if "rank" in (request.get("operations") or []):
+        rows = sorted(rows, key=lambda row: float(row[str(spec.get("value_column") or chosen_metric)]), reverse=True)
+    return _official_answer(policy, chosen_metric, rows, sql, definition, source, request)

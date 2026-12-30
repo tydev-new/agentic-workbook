@@ -1,0 +1,91 @@
+"""Offline setup checks. No AWS calls."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts.setup_v1_context import load_policy, publish_graph, task_id_of, verify_published, wait_for_query
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = load_policy(ROOT / "context" / "v1" / "policy.json")
+
+
+class SetupStub:
+    def __init__(self, drop_template="", fail_query_times=0):
+        self.drop_template = drop_template
+        self.fail_query_times = fail_query_times
+        self.templates = []
+        self.metrics = []
+        self.instruction = False
+        self.tasks = 0
+        self.queries = 0
+
+    def start_task(self, **kwargs):
+        self.tasks += 1
+        config = kwargs.get("inputConfiguration") or {}
+        if "importVerifiedQueries" in config:
+            docs = config["importVerifiedQueries"]["documents"]
+            blob = docs[0]["content"].decode("utf-8")
+            for template_id in POLICY["templates"]:
+                if template_id in blob and template_id != self.drop_template:
+                    self.templates.append(template_id)
+        return {"id": f"task-{self.tasks}"}
+
+    def get_task(self, **kwargs):
+        return {"status": "SUCCEEDED"}
+
+    def create_change_set(self, **kwargs):
+        for op in kwargs.get("operations") or []:
+            props = ((op.get("put") or {}).get("properties") or {})
+            metric = ((props.get("metricId") or {}).get("stringValue"))
+            if metric:
+                self.metrics.append(metric)
+            if (props.get("retrievalInstructionId") or {}).get("stringValue"):
+                self.instruction = True
+        return {"status": "SUCCEEDED"}
+
+    def search_agent_context(self, **kwargs):
+        node = (((kwargs.get("filter") or {}).get("equalTo") or {}).get("value") or {}).get("stringValue")
+        items = []
+        if node == "AWS::CONTEXT::METRIC":
+            items = [{"metric": item} for item in self.metrics]
+        elif node == "AWS::CONTEXT::VALID_SQL":
+            items = [{"template": item} for item in self.templates]
+        elif node == "AWS::CONTEXT::RETRIEVAL_INSTRUCTION" and self.instruction:
+            items = [{"instruction": "retrieval instruction"}]
+        return {"items": items}
+
+    def execute_sql(self, **kwargs):
+        self.queries += 1
+        if self.queries <= self.fail_query_times:
+            raise RuntimeError("No authorized DataAccessRole is configured")
+        return {"columnMetadata": [], "rows": []}
+
+
+def test_task_id_accepts_id_or_task_id():
+    assert task_id_of({"id": "abc"}) == "abc"
+    assert task_id_of({"taskId": "xyz"}) == "xyz"
+
+
+def test_publish_imports_every_template_and_verifies_search():
+    stub = SetupStub()
+    publish_graph(stub, "agent", "ontology", POLICY, "acct", "region", "db")
+    assert set(stub.templates) == set(POLICY["templates"])
+    assert set(stub.metrics) == set(POLICY["metrics"])
+    verify_published(stub, "agent", POLICY)
+
+
+def test_missing_template_fails_clearly():
+    stub = SetupStub(drop_template="gross_margin_percent")
+    try:
+        publish_graph(stub, "agent", "ontology", POLICY, "acct", "region", "db")
+    except SystemExit as error:
+        assert "gross_margin_percent" in str(error)
+    else:
+        raise AssertionError("setup should fail when a template is missing")
+
+
+def test_query_probe_retries_until_ready():
+    stub = SetupStub(fail_query_times=1)
+    wait_for_query(stub, "agent", "connection", POLICY, seconds=20, delay=0)
+    assert stub.queries >= 2
