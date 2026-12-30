@@ -105,9 +105,30 @@
     "difference": {"pattern": "\\b(?:difference|gap|delta)\\b"},
     "ratio": {"pattern": "\\b(?:ratio|divided by)\\b"},
     "rank": {"pattern": "\\b(?:rank|ranking|best to worst|highest to lowest)\\b"},
-    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without|other than|not including)\\b"},
+    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without|other than|not including|leave out|leaving out|skip|skipping|omit|omitting|drop|ignore|but not)\\b"},
     "all_subjects": {"pattern": "\\b(?:every|all)\\b"}
   },
+  "uncertainty_pattern": "\\b(?:not sure|unsure|which one|maybe)\\b",
+  "breakdown_follow_up_pattern": "\\b(?:break that down|break it down|split that|split it)\\b",
+  "scope_columns": {
+    "region": ["Atlantic", "Central", "Mountain", "Pacific"]
+  },
+  "period_patterns": [
+    {
+      "id": "other_period",
+      "reason": "missing_data",
+      "outcome": "stop",
+      "pattern": "\\b(?:last year|prior year|previous year|year over year|last year's)\\b",
+      "message": "That period is outside the governed subject window. No estimate is used."
+    }
+  ],
+  "recommendation_patterns": [
+    {
+      "id": "recommend",
+      "pattern": "\\b(?:should we|repeat|drop|bring back|which to choose|what should|recommend|worth repeating|run again)\\b",
+      "message": "That asks what to do. A recommendation is not an official answer."
+    }
+  ],
   "unsupported_patterns": [
     {
       "id": "roi",
@@ -145,13 +166,14 @@
       "official": false,
       "metrics": [],
       "exploratory": true,
-      "columns": ["net_sales", "units"]
+      "columns": ["net_sales", "units"],
+      "scope": {"region": ["Pacific"]}
     }
   },
   "dimensions": [
     {
       "id": "region",
-      "aliases": ["by region", "per region", "each region", "region breakdown"],
+      "aliases": ["by region", "per region", "each region", "region breakdown", "split by region"],
       "official": false,
       "official_roles": [],
       "exploratory_roles": ["finance_partner"]
@@ -169,8 +191,7 @@
     "assumed_definition": "Not in the rulebook yet. Exploratory read of governed tables. This is not an official workbook preview.",
     "patterns": [
       {"id": "by_store", "metric": "net_sales_by_store", "pattern": "\\b(?:by store|per store|each store|store level|store-level|store breakdown)\\b"},
-      {"id": "by_sku", "metric": "net_sales_by_sku", "pattern": "\\b(?:by sku|per sku|each sku|top\\s+\\d*\\s*skus?|sku breakdown)\\b"},
-      {"id": "recommend", "metric": "sales_lift", "pattern": "\\b(?:should we repeat|which promos? should|recommend|worth repeating|run again)\\b"}
+      {"id": "by_sku", "metric": "net_sales_by_sku", "pattern": "\\b(?:by sku|per sku|each sku|top\\s+\\d*\\s*skus?|sku breakdown)\\b"}
     ],
     "roles": {
       "merchandising_analyst": {"columns": ["net_sales", "units"]},
@@ -191,6 +212,7 @@
       "id": "sales_lift",
       "label": "sales lift",
       "aliases": ["sales lift", "promo lift", "lift"],
+      "synonyms": ["gain over the baseline window", "change from the baseline window"],
       "value_column": "sales_lift",
       "value_kind": "percent",
       "required_inputs": ["promo_sales", "baseline_sales"],
@@ -210,7 +232,8 @@
     "gross_margin": {
       "id": "gross_margin",
       "label": "gross margin",
-      "aliases": ["gross margin dollars", "gross margin", "margin dollars"],
+      "aliases": ["gross margin dollars", "gross margin", "margin dollars", "margin"],
+      "synonyms": ["money kept after product cost", "sales left after product cost"],
       "negation_aliases": ["dollars", "dollar"],
       "percent_metric": "gross_margin_percent",
       "restricted": true,
@@ -230,6 +253,7 @@
       "id": "gross_margin_percent",
       "label": "gross margin percent",
       "aliases": ["gross margin percent", "gross margin percentage", "gross margin rate", "gross margin %", "margin percent", "margin rate"],
+      "synonyms": ["share of sales left after product cost", "portion of sales kept after product cost"],
       "restricted": true,
       "value_column": "gross_margin_percent",
       "value_kind": "percent",

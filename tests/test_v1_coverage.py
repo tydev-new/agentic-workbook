@@ -114,10 +114,11 @@ def test_partial_name_does_not_use_catalog_lookup(monkeypatch):
         sql_rows=[_row("PR-2501", "Winter Citrus Push"), _row("PR-2602", "Blueberry Bash")],
         ledger_rows=[_ledger("PR-2501"), _ledger("PR-2602")],
     )
+    stub.retrieve_result = _metric_retrieve(_sql(GROCERY, "sales_lift", "PR-2602"))
     result = _run(stub, "Bluebery Bash sales lift", monkeypatch=monkeypatch)
-    assert result["decision"] == "ASK"
-    assert result["preview"] is None
-    assert stub.sql_calls == []
+    assert result["decision"] == "ANSWER"
+    assert "Blueberry Bash" in result["message"]
+    assert "Using Blueberry Bash" in result["message"]
 
 
 def test_follow_up_keeps_earlier_item_and_compare_adds_the_new_one(monkeypatch):
@@ -234,7 +235,8 @@ def test_unsupported_parts_are_not_ignored(monkeypatch):
     year = _run(stub, "Blueberry Bash sales lift in 2024", monkeypatch=monkeypatch)
     assert year["decision"] == "STOP"
     repeat = _run(stub, "should we repeat Blueberry Bash", monkeypatch=monkeypatch)
-    assert repeat["decision"] == "EXPLORATORY"
+    assert repeat["decision"] == "ASK"
+    assert repeat["preview"] is None
     stores = _run(stub, "ranking stores for Blueberry Bash sales lift", monkeypatch=monkeypatch)
     assert stores["decision"] == "EXPLORATORY"
 
@@ -296,8 +298,16 @@ def test_library_partial_follow_up_and_breakdown(monkeypatch):
         ],
         ledger_rows=[{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
+    stub.retrieve_result = {
+        "answer": "Computed from the verified query.",
+        "retrievedContext": [
+            {"nodeId": "query:1", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}},
+            {"nodeId": "metric:hold_fill_rate", "properties": {"metricId": {"stringValue": "hold_fill_rate"}}},
+        ],
+    }
     partial = _run(stub, "Sumer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert partial["decision"] == "ASK"
+    assert partial["decision"] == "ANSWER"
+    assert "Summer Reading" in partial["message"]
     stub.retrieve_result = {
         "answer": "Computed from the verified query.",
         "retrievedContext": [

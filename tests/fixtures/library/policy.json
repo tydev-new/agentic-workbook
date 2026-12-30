@@ -60,9 +60,30 @@
     "difference": {"pattern": "\\b(?:difference|gap)\\b"},
     "ratio": {"pattern": "\\bratio\\b"},
     "rank": {"pattern": "\\brank(?:ing)?\\b"},
-    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without)\\b"},
+    "exclude": {"pattern": "\\b(?:except|excluding|exclude|without|leave out|skip|omit|but not)\\b"},
     "all_subjects": {"pattern": "\\b(?:every|all)\\b"}
   },
+  "uncertainty_pattern": "\\b(?:not sure|unsure|which one|maybe)\\b",
+  "breakdown_follow_up_pattern": "\\b(?:break that down|break it down|split that)\\b",
+  "scope_columns": {
+    "branch": ["North", "South"]
+  },
+  "period_patterns": [
+    {
+      "id": "other_period",
+      "reason": "missing_data",
+      "outcome": "stop",
+      "pattern": "\\b(?:last year|prior year|previous year)\\b",
+      "message": "That period is outside the governed subject window. No estimate is used."
+    }
+  ],
+  "recommendation_patterns": [
+    {
+      "id": "recommend",
+      "pattern": "\\b(?:should we|repeat|drop|bring back|which to choose|recommend)\\b",
+      "message": "That asks what to do. A recommendation is not an official answer."
+    }
+  ],
   "unsupported_patterns": [
     {
       "id": "roi",
@@ -92,7 +113,8 @@
       "official": false,
       "metrics": [],
       "exploratory": true,
-      "columns": ["checkouts"]
+      "columns": ["checkouts"],
+      "scope": {"branch": ["North"]}
     }
   },
   "dimensions": [
@@ -128,6 +150,7 @@
       "id": "hold_fill_rate",
       "label": "hold fill rate",
       "aliases": ["hold fill rate", "fill rate"],
+      "synonyms": ["share of holds that were filled", "holds completed out of holds placed"],
       "value_column": "hold_fill_rate",
       "value_kind": "percent",
       "required_inputs": ["holds_filled", "holds_placed"],

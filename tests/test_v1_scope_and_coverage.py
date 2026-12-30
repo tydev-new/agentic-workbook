@@ -1,0 +1,315 @@
+"""Varied offline tests for scope, coverage, and caution. No eval files."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from agent.v1_context import set_client
+from agent.v1_engine import handle_v1_request
+from agent.v1_policy import load_policy
+from agent.v1_sql import bind_subject_sql
+
+ROOT = Path(__file__).resolve().parents[1]
+GROCERY = load_policy(ROOT / "context" / "v1" / "policy.json")
+LIBRARY_PATH = ROOT / "tests" / "fixtures" / "library" / "policy.json"
+LIBRARY = load_policy(LIBRARY_PATH)
+
+
+class Stub:
+    def __init__(self, retrieve=None, sql_rows=None, ledger_rows=None):
+        self.retrieve_result = retrieve or {}
+        self.sql_rows = sql_rows or []
+        self.ledger_rows = ledger_rows or []
+        self.retrieve_calls = 0
+        self.search_calls = 0
+        self.sql_calls = []
+
+    def retrieve(self, messages):
+        self.retrieve_calls += 1
+        return self.retrieve_result
+
+    def execute_sql(self, statement, tables):
+        self.sql_calls.append(statement)
+        if any("ledger" in str(name) for name in tables):
+            return list(self.ledger_rows)
+        return list(self.sql_rows)
+
+    def search(self, query, node_type, max_results=20):
+        self.search_calls += 1
+        return []
+
+
+def _sql(policy, metric, subject):
+    spec = policy["templates"][metric]
+    return bind_subject_sql(spec["sql"], [subject], policy, [item["id"] for item in policy["subjects"]["catalog"]])
+
+
+def _retrieve(sql, metric="sales_lift"):
+    return {
+        "answer": "Computed from the verified query.",
+        "retrievedContext": [
+            {"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}},
+            {"nodeId": f"metric:{metric}", "properties": {"metricId": {"stringValue": metric}}},
+        ],
+    }
+
+
+def _grow(pid, name, lift=0.2, sales=1000.0):
+    return {
+        "promo_id": pid,
+        "promo_name": name,
+        "promo_sales": sales,
+        "baseline_sales": 800.0,
+        "sales_lift": lift,
+        "promo_units": 50,
+        "unit_cost": 1.0,
+        "gross_margin": 200.0,
+        "gross_margin_percent": 0.2,
+        "promo_days": 14,
+        "baseline_days": 14,
+    }
+
+
+def _gled(pid, sales=1000.0):
+    return {"promo_id": pid, "ledger_net_sales": sales, "as_of_utc": "2026-06-30T23:59:59Z"}
+
+
+def _lrow():
+    return {
+        "campaign_id": "LB-101",
+        "campaign_name": "Summer Reading",
+        "holds_filled": 81,
+        "holds_placed": 100,
+        "checkouts": 400,
+        "hold_fill_rate": 0.81,
+        "campaign_days": 21,
+    }
+
+
+def run(stub, prompt, role="merchandising_analyst", history=None, policy_path=None, monkeypatch=None):
+    if monkeypatch is not None and policy_path is not None:
+        monkeypatch.setenv("POLICY_PATH", str(policy_path))
+    set_client(stub)
+    try:
+        return handle_v1_request({"prompt": prompt, "role": role, "history": history or []}, stub)
+    finally:
+        set_client(None)
+
+
+def grocery_stub():
+    rows = [_grow(item["id"], item["name"], 0.1 + i * 0.01, 1000 + i) for i, item in enumerate(GROCERY["subjects"]["catalog"])]
+    ledgers = [_gled(item["id"], 1000 + i) for i, item in enumerate(GROCERY["subjects"]["catalog"])]
+    return Stub(_retrieve(_sql(GROCERY, "sales_lift", "PR-2602")), rows, ledgers)
+
+
+def test_scoped_role_out_of_scope_denied_before_retrieve(monkeypatch):
+    stub = grocery_stub()
+    for prompt in (
+        "store rows for Atlantic net sales",
+        "each store net sales in Central",
+        "please list store level units for Mountain",
+    ):
+        result = run(stub, prompt, role="store_ops", monkeypatch=monkeypatch)
+        assert result["decision"] == "DENIED"
+    assert stub.retrieve_calls == 0
+    assert stub.search_calls == 0
+
+
+def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
+    sql = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
+    stub = Stub(
+        {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]},
+        [{"store_id": "W-101", "net_sales": 10, "region": "Pacific"}],
+        [],
+    )
+    result = run(stub, "each store net sales in Pacific", role="store_ops", monkeypatch=monkeypatch)
+    assert result["decision"] == "EXPLORATORY"
+    assert stub.retrieve_calls == 1
+
+
+def test_scoped_exploratory_without_filter_or_with_foreign_rows_is_denied(monkeypatch):
+    bare = "SELECT store_id, net_sales, region FROM daily_sales"
+    stub = Stub(
+        {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": bare}}}]},
+        [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}],
+        [],
+    )
+    denied = run(stub, "each store net sales", role="store_ops", monkeypatch=monkeypatch)
+    assert denied["decision"] == "DENIED"
+    foreign = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
+    stub.retrieve_result = {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": foreign}}}]}
+    stub.sql_rows = [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}]
+    leaked = run(stub, "each store net sales in Pacific", role="store_ops", monkeypatch=monkeypatch)
+    assert leaked["decision"] == "DENIED"
+
+
+def test_library_branch_scope(monkeypatch):
+    stub = Stub({"answer": "rows", "retrievedContext": []})
+    denied = run(stub, "checkout count by branch for South", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert denied["decision"] == "DENIED"
+    assert stub.retrieve_calls == 0
+    sql = "SELECT branch, checkouts FROM campaign_facts WHERE branch = 'North'"
+    stub.retrieve_result = {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]}
+    stub.sql_rows = [{"branch": "North", "checkouts": 12}]
+    allowed = run(stub, "checkout count for North", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert allowed["decision"] == "EXPLORATORY"
+
+
+def test_exclusion_keeps_the_requested_item(monkeypatch):
+    stub = grocery_stub()
+    prompts = [
+        "Blueberry Bash sales lift, leave Grape Glow out",
+        "sales lift for Blueberry Bash but skip Grape Glow",
+        "Blueberry Bash sales lift without Grape Glow please",
+        "PR-2602 sales lift, omit PR-2603",
+        "please leave Grape Glow out of Blueberry Bash sales lift",
+    ]
+    for prompt in prompts:
+        result = run(stub, prompt, monkeypatch=monkeypatch)
+        assert result["decision"] == "ANSWER", prompt
+        assert "Blueberry Bash" in result["message"]
+        assert "Grape Glow" not in result["message"]
+        assert "Winter Citrus Push" not in result["message"]
+
+
+def test_everything_except_returns_the_others(monkeypatch):
+    stub = grocery_stub()
+    result = run(stub, "sales lift for every catalog item except Grape Glow", monkeypatch=monkeypatch)
+    assert result["decision"] == "ANSWER"
+    assert "Grape Glow" not in result["message"]
+    assert "Blueberry Bash" in result["message"]
+    assert "Winter Citrus Push" in result["message"]
+
+
+def test_metric_rejection_is_not_item_exclusion(monkeypatch):
+    stub = Stub(
+        _retrieve(_sql(GROCERY, "gross_margin", "PR-2602"), "gross_margin"),
+        [_grow("PR-2602", "Blueberry Bash")],
+        [_gled("PR-2602")],
+    )
+    result = run(stub, "Blueberry Bash gross margin, not the percent", monkeypatch=monkeypatch)
+    assert result["decision"] == "ANSWER"
+    assert result["metric"] == "gross_margin"
+
+
+def test_follow_up_switches_metric_and_keeps_period_follow_up(monkeypatch):
+    stub = grocery_stub()
+    stub.retrieve_result = _retrieve(_sql(GROCERY, "gross_margin", "PR-2602"), "gross_margin")
+    switched = run(
+        stub,
+        "and the margin?",
+        history=[{"role": "user", "content": "Blueberry Bash sales lift"}],
+        monkeypatch=monkeypatch,
+    )
+    assert switched["decision"] == "ANSWER"
+    assert switched["metric"] == "gross_margin"
+    assert "Blueberry Bash" in switched["message"]
+    period = run(
+        stub,
+        "same item, same lift, for the approved window",
+        history=[{"role": "user", "content": "Blueberry Bash sales lift"}],
+        monkeypatch=monkeypatch,
+    )
+    assert period["decision"] == "ANSWER"
+    assert period["metric"] == "sales_lift"
+
+
+def test_breakdown_never_returns_official_total(monkeypatch):
+    stub = grocery_stub()
+    for prompt in (
+        "Blueberry Bash sales lift split by region",
+        "show Blueberry Bash sales lift for each store",
+    ):
+        result = run(stub, prompt, role="finance_partner", monkeypatch=monkeypatch)
+        assert result["decision"] != "ANSWER", prompt
+    follow = run(
+        stub,
+        "break that down",
+        role="finance_partner",
+        history=[{"role": "user", "content": "Blueberry Bash sales lift by region"}],
+        monkeypatch=monkeypatch,
+    )
+    assert follow["decision"] != "ANSWER"
+    plain = run(stub, "Blueberry Bash net sales", monkeypatch=monkeypatch)
+    assert plain["decision"] != "ANSWER"
+    assert plain.get("metric") != "sales_lift"
+
+
+def test_recommendation_and_other_period_are_not_official(monkeypatch):
+    stub = grocery_stub()
+    for prompt in (
+        "should we drop Blueberry Bash",
+        "which one should we bring back, Blueberry Bash or Grape Glow",
+        "what should the company choose after Blueberry Bash",
+    ):
+        result = run(stub, prompt, monkeypatch=monkeypatch)
+        assert result["decision"] != "ANSWER", prompt
+        assert "Official metrics" in result["message"]
+    for prompt in (
+        "Blueberry Bash sales lift last year",
+        "compare Blueberry Bash sales lift with last year's version",
+        "Blueberry Bash sales lift in 2023",
+    ):
+        result = run(stub, prompt, monkeypatch=monkeypatch)
+        assert result["decision"] == "STOP", prompt
+
+
+def test_uncertain_or_partial_unresolved_asks(monkeypatch):
+    stub = grocery_stub()
+    unsure = run(stub, "sales lift for Blueberry, I am not sure which one", monkeypatch=monkeypatch)
+    assert unsure["decision"] == "ASK"
+    two = run(stub, "sales lift for the berry item", monkeypatch=monkeypatch)
+    assert two["decision"] == "ASK"
+
+
+def test_unique_spelling_resolves_and_two_matches_ask(monkeypatch):
+    stub = grocery_stub()
+    one = run(stub, "Grape Glw sales lift", monkeypatch=monkeypatch)
+    assert one["decision"] == "ANSWER"
+    assert "Using Grape Glow" in one["message"]
+    two = run(stub, "Summer sales lift", monkeypatch=monkeypatch)
+    assert two["decision"] == "ASK"
+
+
+def test_definition_synonyms_are_official_when_covered(monkeypatch):
+    stub = Stub(
+        _retrieve(_sql(GROCERY, "gross_margin", "PR-2602"), "gross_margin"),
+        [_grow("PR-2602", "Blueberry Bash")],
+        [_gled("PR-2602")],
+    )
+    money = run(stub, "Blueberry Bash money kept after product cost", monkeypatch=monkeypatch)
+    assert money["decision"] == "ANSWER"
+    assert money["metric"] == "gross_margin"
+    share = run(stub, "Blueberry Bash share of sales left after product cost", monkeypatch=monkeypatch)
+    assert share["decision"] == "ANSWER"
+    assert share["metric"] == "gross_margin_percent"
+
+
+def test_compare_states_values_and_difference(monkeypatch):
+    stub = grocery_stub()
+    result = run(stub, "compare sales lift for Blueberry Bash and Grape Glow", monkeypatch=monkeypatch)
+    assert result["decision"] == "ANSWER"
+    assert "Blueberry Bash" in result["message"]
+    assert "Grape Glow" in result["message"]
+    assert "Difference:" in result["message"]
+
+
+def test_library_exclusion_follow_up_synonym_and_period(monkeypatch):
+    sql = _sql(LIBRARY, "hold_fill_rate", "LB-101")
+    stub = Stub(
+        _retrieve(sql, "hold_fill_rate"),
+        [_lrow(), {**_lrow(), "campaign_id": "LB-102", "campaign_name": "Winter Catalog", "hold_fill_rate": 0.5}],
+        [
+            {"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"},
+            {"campaign_id": "LB-102", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"},
+        ],
+    )
+    kept = run(stub, "Summer Reading hold fill rate, leave Winter Catalog out", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert kept["decision"] == "ANSWER"
+    assert "Winter Catalog" not in kept["message"]
+    synonym = run(stub, "Summer Reading share of holds that were filled", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert synonym["decision"] == "ANSWER"
+    period = run(stub, "Summer Reading hold fill rate last year", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert period["decision"] == "STOP"
+    unsure = run(stub, "hold fill rate, not sure which campaign", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert unsure["decision"] == "ASK"

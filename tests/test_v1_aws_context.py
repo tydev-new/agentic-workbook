@@ -22,6 +22,7 @@ ENGINE_FILES = [
     ROOT / "agent" / "v1_sql.py",
     ROOT / "agent" / "v1_context.py",
     ROOT / "agent" / "v1_request.py",
+    ROOT / "agent" / "v1_scope.py",
 ]
 GROCERY_WORDS = (
     "blueberry",
