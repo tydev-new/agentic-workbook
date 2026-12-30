@@ -24,8 +24,16 @@ try:
 except ImportError:
     from scripts.common import ROOT, account_id, real_env, region
 
+import sys
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+
 DEFAULT_POLICY = ROOT / "context" / "v1" / "policy.json"
 DEFAULT_ONTOLOGY = ROOT / "context" / "v1" / "ontology.ttl"
+_ONTOLOGY_TEXT = ""
 
 
 def _sv(value: str) -> dict:
@@ -45,7 +53,7 @@ def _wait_task(client, agent_id: str, task_id: str, seconds: int = 180) -> str:
     while time.time() < deadline:
         current = client.get_task(agentContextId=agent_id, taskId=task_id)
         status = current.get("status", "")
-        if status in {"SUCCEEDED", "FAILED", "CANCELLED"}:
+        if status in {"SUCCEEDED", "COMPLETED", "FAILED", "CANCELLED"}:
             return status
         time.sleep(3)
     return status
@@ -105,7 +113,7 @@ def metric_operations(policy: dict) -> list[dict]:
                 }
             }
         )
-    instruction = str(policy.get("retrieval_instruction") or "")
+    instruction = build_retrieval_instruction(policy, _ONTOLOGY_TEXT)
     if instruction:
         ops.append(
             {
@@ -124,11 +132,8 @@ def metric_operations(policy: dict) -> list[dict]:
 
 def ensure_ontology(client, name: str, ttl: str, ontology_id: str = "") -> str:
     if ontology_id:
-        try:
-            client.update_ontology(ontologyId=ontology_id, source=ttl, sourceFormat="TURTLE")
-            return ontology_id
-        except Exception:
-            pass
+        client.update_ontology(ontologyId=ontology_id, source=ttl, sourceFormat="TURTLE")
+        return ontology_id
     created = client.create_ontology(
         name=name,
         description="AgenticWorkbook V1 ontology.",
@@ -200,10 +205,9 @@ def verify_published(client, agent_id: str, policy: dict) -> None:
     for template_id in (policy.get("templates") or {}):
         if template_id.lower() not in query_blob:
             missing.append(f"template:{template_id}")
-    if policy.get("retrieval_instruction"):
-        instruction_blob = _search_text(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
-        if "retrieval" not in instruction_blob and "instruction" not in instruction_blob:
-            missing.append("retrieval_instruction")
+    instruction_blob = _search_text(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+    if INSTRUCTION_MARK.lower() not in instruction_blob and "reading" not in instruction_blob:
+        missing.append("retrieval_instruction")
     if missing:
         raise SystemExit("Setup published an incomplete graph: " + ", ".join(missing))
 
@@ -232,14 +236,28 @@ def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seco
     raise SystemExit(f"Setup query is not ready: {last_error or 'timeout'}")
 
 
-def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account: str, aws_region: str, database: str) -> None:
+def existing_instruction_text(client, agent_id: str) -> str:
+    try:
+        return _search_text(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+    except Exception:
+        return ""
+
+
+def guard_instruction(client, agent_id: str, overwrite: bool = False) -> None:
+    current = existing_instruction_text(client, agent_id)
+    if current and INSTRUCTION_MARK.lower() not in current and not overwrite:
+        raise SystemExit("This agent context already has a retrieval instruction that setup did not write. Pass --overwrite-instruction to replace it.")
+
+
+def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account: str, aws_region: str, database: str, overwrite_instruction: bool = False) -> None:
+    guard_instruction(client, agent_id, overwrite_instruction)
     task = client.start_task(
         agentContextId=agent_id,
         description="Import V1 ontology",
         inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
     )
     status = _wait_task(client, agent_id, task_id_of(task))
-    if status != "SUCCEEDED":
+    if status not in {"SUCCEEDED", "COMPLETED"}:
         raise SystemExit(f"Ontology import status {status or 'unknown'}")
     queries = verified_queries(policy, account, aws_region, database)
     for index, query in enumerate(queries):
@@ -259,7 +277,7 @@ def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account
             },
         )
         status = _wait_task(client, agent_id, task_id_of(task))
-        if status != "SUCCEEDED":
+        if status not in {"SUCCEEDED", "COMPLETED"}:
             raise SystemExit(f"Verified query import status {status or 'unknown'}")
     client.create_change_set(agentContextId=agent_id, operations=metric_operations(policy))
     verify_published(client, agent_id, policy)
@@ -270,7 +288,9 @@ def setup(client, args) -> dict:
     account = args.account
     database = args.database
     policy = load_policy(Path(args.policy))
+    global _ONTOLOGY_TEXT
     ttl = Path(args.ontology).read_text(encoding="utf-8")
+    _ONTOLOGY_TEXT = ttl
     ontology_id = ensure_ontology(client, args.ontology_name, ttl, args.ontology_id)
     connection_id = ensure_connection(
         client,
@@ -283,7 +303,16 @@ def setup(client, args) -> dict:
         args.connection_id,
     )
     agent_id = ensure_agent_context(client, args.context_name, connection_id, aws_region, args.agent_context_id)
-    publish_graph(client, agent_id, ontology_id, policy, account, aws_region, database)
+    publish_graph(
+        client,
+        agent_id,
+        ontology_id,
+        policy,
+        account,
+        aws_region,
+        database,
+        overwrite_instruction=bool(getattr(args, "overwrite_instruction", False)),
+    )
     wait_for_query(client, agent_id, connection_id, policy)
     return {
         "ONTOLOGY_ID": ontology_id,
@@ -308,6 +337,7 @@ def parse_args(argv=None):
     parser.add_argument("--policy", default=os.environ.get("POLICY_PATH", str(DEFAULT_POLICY)))
     parser.add_argument("--ontology", default=os.environ.get("ONTOLOGY_PATH", str(DEFAULT_ONTOLOGY)))
     parser.add_argument("--dry-run", action="store_true", help="Print planned names and exit without calling AWS.")
+    parser.add_argument("--overwrite-instruction", action="store_true", help="Replace a retrieval instruction that this setup did not write.")
     return parser.parse_args(argv)
 
 

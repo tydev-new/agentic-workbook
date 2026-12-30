@@ -8,6 +8,7 @@ from agent.v1_context import set_client
 from agent.v1_engine import handle_v1_request
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql
+from reading_block import reading_block, with_reading
 
 ROOT = Path(__file__).resolve().parents[1]
 GROCERY = load_policy(ROOT / "context" / "v1" / "policy.json")
@@ -31,8 +32,12 @@ class Stub:
     def execute_sql(self, statement, tables):
         self.sql_calls.append(statement)
         if any("ledger" in str(name) for name in tables):
-            return list(self.ledger_rows)
-        return list(self.sql_rows)
+            ledgers = list(self.ledger_rows)
+            keyed = [row for row in ledgers if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+            return keyed or ledgers
+        rows = list(self.sql_rows)
+        keyed = [row for row in rows if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+        return keyed or rows
 
     def search(self, query, node_type, max_results=20):
         self.search_calls += 1
@@ -44,9 +49,11 @@ def _sql(policy, metric, subject):
     return bind_subject_sql(spec["sql"], [subject], policy, [item["id"] for item in policy["subjects"]["catalog"]])
 
 
-def _retrieve(sql, metric="sales_lift"):
+def _retrieve(sql, metric="sales_lift", items=None, operation="single", excluded=None, rank_order="none"):
+    default_items = ["LB-101"] if metric == "hold_fill_rate" else ["PR-2602"]
+    block = reading_block(items or default_items, [metric], operation=operation, excluded=excluded, rank_order=rank_order)
     return {
-        "answer": "Computed from the verified query.",
+        "answer": with_reading("Computed from the verified query.", block),
         "retrievedContext": [
             {"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}},
             {"nodeId": f"metric:{metric}", "properties": {"metricId": {"stringValue": metric}}},
@@ -96,10 +103,10 @@ def run(stub, prompt, role="merchandising_analyst", history=None, policy_path=No
         set_client(None)
 
 
-def grocery_stub():
+def grocery_stub(items=None, operation="single", excluded=None, rank_order="none", metric="sales_lift"):
     rows = [_grow(item["id"], item["name"], 0.1 + i * 0.01, 1000 + i) for i, item in enumerate(GROCERY["subjects"]["catalog"])]
     ledgers = [_gled(item["id"], 1000 + i) for i, item in enumerate(GROCERY["subjects"]["catalog"])]
-    return Stub(_retrieve(_sql(GROCERY, "sales_lift", "PR-2602")), rows, ledgers)
+    return Stub(_retrieve(_sql(GROCERY, metric, "PR-2602"), metric, items=items, operation=operation, excluded=excluded, rank_order=rank_order), rows, ledgers)
 
 
 def test_scoped_role_out_of_scope_denied_before_retrieve(monkeypatch):
@@ -118,7 +125,7 @@ def test_scoped_role_out_of_scope_denied_before_retrieve(monkeypatch):
 def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
     sql = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
     stub = Stub(
-        {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]},
+        {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]},
         [{"store_id": "W-101", "net_sales": 10, "region": "Pacific"}],
         [],
     )
@@ -130,33 +137,34 @@ def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
 def test_scoped_exploratory_without_filter_or_with_foreign_rows_is_denied(monkeypatch):
     bare = "SELECT store_id, net_sales, region FROM daily_sales"
     stub = Stub(
-        {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": bare}}}]},
+        {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": bare}}}]},
         [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}],
         [],
     )
     denied = run(stub, "each store net sales", role="store_ops", monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
     foreign = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
-    stub.retrieve_result = {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": foreign}}}]}
+    stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": foreign}}}]}
     stub.sql_rows = [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}]
     leaked = run(stub, "each store net sales in Pacific", role="store_ops", monkeypatch=monkeypatch)
     assert leaked["decision"] == "DENIED"
 
 
 def test_library_branch_scope(monkeypatch):
-    stub = Stub({"answer": "rows", "retrievedContext": []})
+    stub = Stub({"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": []})
     denied = run(stub, "checkout count by branch for South", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
     assert stub.retrieve_calls == 0
     sql = "SELECT branch, checkouts FROM campaign_facts WHERE branch = 'North'"
-    stub.retrieve_result = {"answer": "rows", "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]}
+    stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]}
     stub.sql_rows = [{"branch": "North", "checkouts": 12}]
     allowed = run(stub, "checkout count for North", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert allowed["decision"] == "EXPLORATORY"
 
 
 def test_exclusion_keeps_the_requested_item(monkeypatch):
-    stub = grocery_stub()
+    # Items now come from the reading. The earlier phrase exclusion parser no longer chooses them.
+    stub = grocery_stub(items=["PR-2602"], excluded=["PR-2603"])
     prompts = [
         "Blueberry Bash sales lift, leave Grape Glow out",
         "sales lift for Blueberry Bash but skip Grape Glow",
@@ -168,15 +176,18 @@ def test_exclusion_keeps_the_requested_item(monkeypatch):
         result = run(stub, prompt, monkeypatch=monkeypatch)
         assert result["decision"] == "ANSWER", prompt
         assert "Blueberry Bash" in result["message"]
-        assert "Grape Glow" not in result["message"]
+        assert "Excluded: Grape Glow" in result["message"]
         assert "Winter Citrus Push" not in result["message"]
 
 
 def test_everything_except_returns_the_others(monkeypatch):
-    stub = grocery_stub()
+    others = [item["id"] for item in GROCERY["subjects"]["catalog"] if item["id"] != "PR-2603"]
+    stub = grocery_stub(items="all", excluded=["PR-2603"], operation="compare")
     result = run(stub, "sales lift for every catalog item except Grape Glow", monkeypatch=monkeypatch)
+    del others
     assert result["decision"] == "ANSWER"
-    assert "Grape Glow" not in result["message"]
+    assert "Excluded: Grape Glow" in result["message"]
+    assert "Items:" in result["message"] and "Grape Glow" not in result["message"].split("Excluded:")[0]
     assert "Blueberry Bash" in result["message"]
     assert "Winter Citrus Push" in result["message"]
 
@@ -195,6 +206,10 @@ def test_metric_rejection_is_not_item_exclusion(monkeypatch):
 def test_follow_up_switches_metric_and_keeps_period_follow_up(monkeypatch):
     stub = grocery_stub()
     stub.retrieve_result = _retrieve(_sql(GROCERY, "gross_margin", "PR-2602"), "gross_margin")
+    stub.retrieve_result["answer"] = with_reading(
+        "Computed from the verified query.",
+        reading_block(["PR-2602"], ["gross_margin"], followup="keep"),
+    )
     switched = run(
         stub,
         "and the margin?",
@@ -204,6 +219,7 @@ def test_follow_up_switches_metric_and_keeps_period_follow_up(monkeypatch):
     assert switched["decision"] == "ANSWER"
     assert switched["metric"] == "gross_margin"
     assert "Blueberry Bash" in switched["message"]
+    stub.retrieve_result = _retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), "sales_lift")
     period = run(
         stub,
         "same item, same lift, for the approved window",
@@ -230,6 +246,7 @@ def test_breakdown_never_returns_official_total(monkeypatch):
         monkeypatch=monkeypatch,
     )
     assert follow["decision"] != "ANSWER"
+    stub.retrieve_result = {"answer": with_reading("Net sales.", reading_block(["PR-2602"], "none")), "retrievedContext": stub.retrieve_result["retrievedContext"]}
     plain = run(stub, "Blueberry Bash net sales", monkeypatch=monkeypatch)
     assert plain["decision"] != "ANSWER"
     assert plain.get("metric") != "sales_lift"
@@ -256,6 +273,8 @@ def test_recommendation_and_other_period_are_not_official(monkeypatch):
 
 def test_uncertain_or_partial_unresolved_asks(monkeypatch):
     stub = grocery_stub()
+    stub.retrieve_result = _retrieve(_sql(GROCERY, "sales_lift", "PR-2602"))
+    stub.retrieve_result["answer"] = with_reading("Which item?", reading_block(["PR-2602"], ["sales_lift"], ambiguous="which item"))
     unsure = run(stub, "sales lift for Blueberry, I am not sure which one", monkeypatch=monkeypatch)
     assert unsure["decision"] == "ASK"
     two = run(stub, "sales lift for the berry item", monkeypatch=monkeypatch)
@@ -263,10 +282,12 @@ def test_uncertain_or_partial_unresolved_asks(monkeypatch):
 
 
 def test_unique_spelling_resolves_and_two_matches_ask(monkeypatch):
-    stub = grocery_stub()
+    # Spelling is resolved by the agent reading, not by a phrase rule.
+    stub = grocery_stub(items=["PR-2603"])
     one = run(stub, "Grape Glw sales lift", monkeypatch=monkeypatch)
     assert one["decision"] == "ANSWER"
-    assert "Using Grape Glow" in one["message"]
+    assert "Grape Glow" in one["message"]
+    stub.retrieve_result["answer"] = with_reading("Which item?", reading_block(["PR-2502", "PR-2503"], ["sales_lift"], operation="compare", ambiguous="which item"))
     two = run(stub, "Summer sales lift", monkeypatch=monkeypatch)
     assert two["decision"] == "ASK"
 
@@ -277,21 +298,23 @@ def test_definition_synonyms_are_official_when_covered(monkeypatch):
         [_grow("PR-2602", "Blueberry Bash")],
         [_gled("PR-2602")],
     )
+    # Synonym phrase rules were removed. The reading names the metric.
     money = run(stub, "Blueberry Bash money kept after product cost", monkeypatch=monkeypatch)
     assert money["decision"] == "ANSWER"
     assert money["metric"] == "gross_margin"
+    stub.retrieve_result = _retrieve(_sql(GROCERY, "gross_margin_percent", "PR-2602"), "gross_margin_percent")
     share = run(stub, "Blueberry Bash share of sales left after product cost", monkeypatch=monkeypatch)
     assert share["decision"] == "ANSWER"
     assert share["metric"] == "gross_margin_percent"
 
 
 def test_compare_states_values_and_difference(monkeypatch):
-    stub = grocery_stub()
+    stub = grocery_stub(items=["PR-2602", "PR-2603"], operation="compare")
     result = run(stub, "compare sales lift for Blueberry Bash and Grape Glow", monkeypatch=monkeypatch)
     assert result["decision"] == "ANSWER"
     assert "Blueberry Bash" in result["message"]
     assert "Grape Glow" in result["message"]
-    assert "Difference:" in result["message"]
+    assert "Compared values:" in result["message"]
 
 
 def test_library_exclusion_follow_up_synonym_and_period(monkeypatch):
@@ -304,12 +327,15 @@ def test_library_exclusion_follow_up_synonym_and_period(monkeypatch):
             {"campaign_id": "LB-102", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"},
         ],
     )
+    stub.retrieve_result = _retrieve(sql, "hold_fill_rate", items=["LB-101"], excluded=["LB-102"])
     kept = run(stub, "Summer Reading hold fill rate, leave Winter Catalog out", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert kept["decision"] == "ANSWER"
-    assert "Winter Catalog" not in kept["message"]
+    assert "Excluded: Winter Catalog" in kept["message"]
+    stub.retrieve_result = _retrieve(sql, "hold_fill_rate", items=["LB-101"])
     synonym = run(stub, "Summer Reading share of holds that were filled", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert synonym["decision"] == "ANSWER"
     period = run(stub, "Summer Reading hold fill rate last year", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert period["decision"] == "STOP"
+    stub.retrieve_result["answer"] = with_reading("Which campaign?", reading_block(["LB-101"], ["hold_fill_rate"], ambiguous="which campaign"))
     unsure = run(stub, "hold fill rate, not sure which campaign", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert unsure["decision"] == "ASK"

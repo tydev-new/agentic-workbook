@@ -19,6 +19,11 @@ import boto3
 
 HERE = Path(__file__).resolve().parent
 
+try:
+    from v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+except ImportError:
+    from agent.v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+
 
 def _send(event: dict, context, status: str, data: dict, physical_id: str, reason: str = "") -> None:
     body = json.dumps(
@@ -70,7 +75,7 @@ def _wait_task(client, agent_id: str, task_id: str, seconds: int = 300) -> str:
     status = ""
     while time.time() < deadline:
         status = client.get_task(agentContextId=agent_id, taskId=task_id).get("status", "")
-        if status in {"SUCCEEDED", "FAILED", "CANCELLED"}:
+        if status in {"SUCCEEDED", "COMPLETED", "FAILED", "CANCELLED"}:
             return status
         time.sleep(5)
     return status
@@ -113,10 +118,9 @@ def _verify_published(client, agent_id: str, policy: dict) -> None:
     for template_id in policy.get("templates") or {}:
         if template_id.lower() not in query_blob:
             missing.append("template:" + template_id)
-    if policy.get("retrieval_instruction"):
-        instruction_blob = _search_blob(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
-        if "retrieval" not in instruction_blob and "instruction" not in instruction_blob:
-            missing.append("retrieval_instruction")
+    instruction_blob = _search_blob(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+    if INSTRUCTION_MARK.lower() not in instruction_blob and "reading" not in instruction_blob:
+        missing.append("retrieval_instruction")
     if missing:
         raise RuntimeError("incomplete graph: " + ", ".join(missing))
 
@@ -131,7 +135,7 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
         inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
     )
     status = _wait_task(client, agent_id, _task_id(task))
-    if status != "SUCCEEDED":
+    if status not in {"SUCCEEDED", "COMPLETED"}:
         raise RuntimeError(f"ontology import status {status or 'unknown'}")
     queries = []
     for template_id, spec in (policy.get("templates") or {}).items():
@@ -158,7 +162,7 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
             },
         )
         status = _wait_task(client, agent_id, _task_id(task))
-        if status != "SUCCEEDED":
+        if status not in {"SUCCEEDED", "COMPLETED"}:
             raise RuntimeError(f"verified query import status {status or 'unknown'}")
     ops = []
     for metric_id, spec in (policy.get("metrics") or {}).items():
@@ -177,7 +181,17 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
                 }
             }
         )
-    instruction = str(policy.get("retrieval_instruction") or "")
+    try:
+        current = _search_blob(client, agent_id, "retrieval instruction", "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+    except Exception:
+        current = ""
+    if current and current not in {"[]", ""} and INSTRUCTION_MARK.lower() not in current and "items_included" not in current:
+        raise RuntimeError("agent context already has a retrieval instruction this setup did not write")
+    ontology_text = ""
+    ttl_path = HERE / "v1_ontology.ttl"
+    if ttl_path.is_file():
+        ontology_text = ttl_path.read_text(encoding="utf-8")
+    instruction = build_retrieval_instruction(policy, ontology_text)
     if instruction:
         ops.append(
             {

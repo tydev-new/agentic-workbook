@@ -28,14 +28,15 @@ Ask a question in the sheet. AgentCore Runtime receives the question, a short co
 
 Denied requests stop before any AWS Context call. A missing role, an unknown role, a role that cannot run official reports, and a request for shopper contact data are refused in our code.
 
-Otherwise the runtime calls AWS Context `AgenticRetrieveStream`. That managed agent searches the context graph for metric definitions, rules, and verified queries, runs a query, and returns an answer with citations.
+Otherwise the runtime calls AWS Context `AgenticRetrieveStream`. That managed agent searches the context graph for metric definitions, rules, and verified queries, runs a query, and returns an answer with citations. The retrieval instruction asks the agent to end the answer with a `READING` block. That block states the items, metrics, every requested operation, breakdown, period, filters, and follow-up.
 
 The Policy Checker then:
 
-1. Confirms the recorded SQL matches an approved verified query template.
-2. Reruns the approved template through `ExecuteSql` for exact values. The account limit of 2 concurrent queries is respected.
-3. Checks required inputs, date coverage, freshness, and reconciliation.
-4. Picks one of five outcomes: official, exploratory, ask, stop, or denied.
+1. Parses the `READING` block in code. A missing, malformed, or unknown block cannot become an official answer.
+2. Uses phrase rules only to block or lower an answer, for example a denied topic, an unknown role, an unsupported period, or an out of scope region. Phrase rules do not choose items or metrics.
+3. Reruns the approved template through `ExecuteSql` for the items and metrics in the reading. The account limit of 2 concurrent queries is respected. Every requested operation, including compare, difference, ratio, and rank, is computed in code.
+4. Checks required inputs, date coverage, freshness, reconciliation, role scope, filters, follow-up, and that the result matches the reading. A filter is never ignored. An undefined breakdown is not treated as exploratory.
+5. Picks one of five outcomes: official, exploratory, ask, stop, or denied.
 
 The model never supplies an official number and never picks the outcome. An official preview in the Excel and Google Sheets add-ins shows the value, the metric's written definition, and that definition's source. Each official value cell is a sourced formula, `=value+N("...")`, so the formula bar keeps the provenance note. The response still uses `decision: ANSWER` for an official result, so older clients keep working. The new `outcome` field names the same result `official`.
 
@@ -204,6 +205,10 @@ These are in the repo and need AWS before they do useful work:
 ## Known limits
 
 - V1 is not ready.
+- V1 should use its own AWS Context agent context. The retrieval instruction belongs to the whole agent context.
+- An official answer needs a valid `READING` block from the retrieval agent. If the live agent omits that block, the checker asks instead of publishing a number.
+- The proposed retrieval instruction has not been run live. It must be tested on the development half before use.
+- Denied, stopped, and clarification replies use fixed messages and do not repeat the retrieval agent text.
 - User identity is not passed through to AWS Context. Role checks stay in this runtime.
 - Team roles come from add-in settings and are not verified sign-in.
 - SQL template matching is structural. It is not a full SQL parser.

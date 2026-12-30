@@ -16,7 +16,8 @@ class SetupStub:
         self.fail_query_times = fail_query_times
         self.templates = []
         self.metrics = []
-        self.instruction = False
+        self.instruction = ""
+        self.foreign_instruction = ""
         self.tasks = 0
         self.queries = 0
 
@@ -32,7 +33,7 @@ class SetupStub:
         return {"id": f"task-{self.tasks}"}
 
     def get_task(self, **kwargs):
-        return {"status": "SUCCEEDED"}
+        return {"status": "COMPLETED"}
 
     def create_change_set(self, **kwargs):
         for op in kwargs.get("operations") or []:
@@ -40,8 +41,9 @@ class SetupStub:
             metric = ((props.get("metricId") or {}).get("stringValue"))
             if metric:
                 self.metrics.append(metric)
-            if (props.get("retrievalInstructionId") or {}).get("stringValue"):
-                self.instruction = True
+            text = (props.get("retrievalInstructionText") or {}).get("stringValue")
+            if text:
+                self.instruction = text
         return {"status": "SUCCEEDED"}
 
     def search_agent_context(self, **kwargs):
@@ -51,8 +53,8 @@ class SetupStub:
             items = [{"metric": item} for item in self.metrics]
         elif node == "AWS::CONTEXT::VALID_SQL":
             items = [{"template": item} for item in self.templates]
-        elif node == "AWS::CONTEXT::RETRIEVAL_INSTRUCTION" and self.instruction:
-            items = [{"instruction": "retrieval instruction"}]
+        elif node == "AWS::CONTEXT::RETRIEVAL_INSTRUCTION" and (self.instruction or self.foreign_instruction):
+            items = [{"instruction": self.instruction or self.foreign_instruction}]
         return {"items": items}
 
     def execute_sql(self, **kwargs):

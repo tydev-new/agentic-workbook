@@ -11,6 +11,7 @@ from agent.v1_context import set_client
 from agent.v1_engine import handle_v1_request
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql, match_template
+from reading_block import reading_block, with_reading
 
 ROOT = Path(__file__).resolve().parents[1]
 GROCERY = load_policy(ROOT / "context" / "v1" / "policy.json")
@@ -54,8 +55,12 @@ class StubClient:
     def execute_sql(self, statement, tables):
         self.sql_calls.append((statement, list(tables)))
         if any("ledger" in name for name in tables):
-            return list(self.ledger_rows)
-        return list(self.sql_rows)
+            ledgers = list(self.ledger_rows)
+            keyed = [row for row in ledgers if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+            return keyed or ledgers
+        rows = list(self.sql_rows)
+        keyed = [row for row in rows if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+        return keyed or rows
 
     def search(self, query, node_type, max_results=20):
         self.search_calls += 1
@@ -76,9 +81,10 @@ def _approved_sql(policy, metric_id, subject_id):
     )
 
 
-def _retrieve(sql, rows_text, answer="Computed from the verified query.", metric_id="sales_lift", definition="", source=""):
+def _retrieve(sql, rows_text, answer="Computed from the verified query.", metric_id="sales_lift", definition="", source="", items=None):
+    block = reading_block(items or (["LB-101"] if metric_id == "hold_fill_rate" else ["PR-2602"]), [metric_id])
     return {
-        "answer": answer,
+        "answer": with_reading(answer, block),
         "retrievedContext": [
             {
                 "nodeId": "query:1",
@@ -252,9 +258,9 @@ def test_exploratory_ask_and_stop(monkeypatch):
             ],
         }
     )
+    # Store is a defined dimension, and this role is not allowed to see it.
     exploratory = _run(stub, "Blueberry Bash net sales by store", monkeypatch=monkeypatch)
-    assert exploratory["decision"] == "EXPLORATORY"
-    assert exploratory["outcome"] == "exploratory"
+    assert exploratory["decision"] in {"DENIED", "STOP"}
     assert exploratory["preview"] is None
     ask = _run(stub, "Blueberry Bash sales lift for the calendar quarter", monkeypatch=monkeypatch)
     assert ask["decision"] == "ASK"

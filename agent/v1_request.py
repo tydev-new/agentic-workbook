@@ -61,34 +61,8 @@ def role_permissions(policy: dict, role: str) -> dict:
 
 
 def detect_request_metrics(text: str, policy: dict) -> list[str]:
-    """Detect metrics, including percent markers, synonyms, and negated aliases."""
-    blob = text or ""
-    found = detect_metrics(blob, policy)
-    lowered = blob.lower()
-    synonyms = []
-    for metric_id, spec in (policy.get("metrics") or {}).items():
-        for synonym in spec.get("synonyms") or []:
-            phrase = str(synonym).strip().lower()
-            if phrase:
-                synonyms.append((len(phrase), metric_id, phrase))
-    synonyms.sort(reverse=True)
-    for _length, metric_id, phrase in synonyms:
-        if phrase in lowered and metric_id not in found:
-            found.append(metric_id)
-            break
-    markers = [str(item) for item in policy.get("percent_markers") or ["%", "percent", "percentage", "pct", "rate"]]
-    upgraded = []
-    for metric_id in found:
-        spec = (policy.get("metrics") or {}).get(metric_id) or {}
-        percent_metric = str(spec.get("percent_metric") or "")
-        if percent_metric and _marker_near_alias(blob, spec, markers):
-            if percent_metric not in upgraded:
-                upgraded.append(percent_metric)
-            continue
-        if metric_id not in upgraded:
-            upgraded.append(metric_id)
-    negated = _negated_metrics(blob, policy)
-    return [item for item in upgraded if item not in negated]
+    """Name metrics only to block a denied request. This does not choose the answer."""
+    return detect_metrics(text or "", policy)
 
 
 def _marker_near_alias(text: str, spec: dict, markers: list[str]) -> bool:

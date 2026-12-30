@@ -80,6 +80,7 @@
     "column_sql": "p.\"promo_id\""
   },
   "subjects": {
+    "item_noun": "promotion",
     "id_column": "promo_id",
     "name_column": "promo_name",
     "id_pattern": "PR-\\d{4}",
@@ -140,7 +141,7 @@
     {
       "id": "rank_stores",
       "reason": "not_in_rulebook",
-      "outcome": "exploratory",
+      "outcome": "stop",
       "pattern": "\\brank(?:ing)?\\s+stores?\\b|\\bstores?\\s+rank",
       "message": "Ranking stores is not an official report."
     }
@@ -184,6 +185,13 @@
       "official": false,
       "official_roles": [],
       "exploratory_roles": ["merchandising_analyst", "finance_partner"]
+    },
+    {
+      "id": "store",
+      "aliases": ["by store", "per store", "each store", "store level", "store-level", "store breakdown"],
+      "official": false,
+      "official_roles": [],
+      "exploratory_roles": ["store_ops", "finance_partner"]
     }
   ],
   "exploratory": {
@@ -212,7 +220,6 @@
       "id": "sales_lift",
       "label": "sales lift",
       "aliases": ["sales lift", "promo lift", "lift"],
-      "synonyms": ["gain over the baseline window", "change from the baseline window"],
       "value_column": "sales_lift",
       "value_kind": "percent",
       "required_inputs": ["promo_sales", "baseline_sales"],
@@ -226,6 +233,8 @@
       "sheet": "Official Metric",
       "formula": "promo_net_sales / baseline_net_sales - 1",
       "definition": "Promo window net sales divided by equal length baseline net sales, minus 1, over eligible stores.",
+      "default_periods": ["default", "approved baseline", "equal length baseline"],
+      "period_mismatch": "ask",
       "source": "Merchandising Operations Handbook HB-2.1, HB-2.2, HB-3.7",
       "rules": ["HB-2.1", "HB-2.2", "HB-3.7"]
     },
@@ -233,9 +242,6 @@
       "id": "gross_margin",
       "label": "gross margin",
       "aliases": ["gross margin dollars", "gross margin", "margin dollars", "margin"],
-      "synonyms": ["money kept after product cost", "sales left after product cost"],
-      "negation_aliases": ["dollars", "dollar"],
-      "percent_metric": "gross_margin_percent",
       "restricted": true,
       "value_column": "gross_margin",
       "value_kind": "currency",
@@ -246,6 +252,8 @@
       "sheet": "Official Metric",
       "formula": "promo_net_sales - promo_units * unit_cost",
       "definition": "Promo window net sales minus promo units times standard unit cost, over eligible stores.",
+      "default_periods": ["default"],
+      "period_mismatch": "stop",
       "source": "Merchandising Operations Handbook HB-2.1, HB-3.3, HB-3.4, HB-3.8",
       "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.8"]
     },
@@ -253,7 +261,6 @@
       "id": "gross_margin_percent",
       "label": "gross margin percent",
       "aliases": ["gross margin percent", "gross margin percentage", "gross margin rate", "gross margin %", "margin percent", "margin rate"],
-      "synonyms": ["share of sales left after product cost", "portion of sales kept after product cost"],
       "restricted": true,
       "value_column": "gross_margin_percent",
       "value_kind": "percent",
@@ -264,6 +271,8 @@
       "sheet": "Official Metric",
       "formula": "(promo_net_sales - promo_units * unit_cost) / promo_net_sales",
       "definition": "Gross margin dollars divided by promo window net sales. This is a rate, not gross margin dollars.",
+      "default_periods": ["default"],
+      "period_mismatch": "stop",
       "source": "Merchandising Operations Handbook HB-2.1, HB-3.3, HB-3.4, HB-3.5, HB-3.8",
       "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.5", "HB-3.8"]
     }
@@ -285,5 +294,5 @@
       "sql": "SELECT \"promo_id\", \"promo_name\", ROUND(SUM(\"store_promo_sales\"), 2) AS \"promo_sales\", ROUND(SUM(\"store_promo_units\"), 2) AS \"promo_units\", MIN(\"unit_cost\") AS \"unit_cost\", ROUND(ROUND(SUM(\"store_promo_sales\"), 2) - ROUND(SUM(\"store_promo_units\"), 2) * MIN(\"unit_cost\"), 2) AS \"gross_margin\", ROUND(ROUND(SUM(\"store_promo_sales\"), 2) - ROUND(SUM(\"store_promo_units\"), 2) * MIN(\"unit_cost\"), 2) / NULLIF(ROUND(SUM(\"store_promo_sales\"), 2), 0) AS \"gross_margin_percent\", COUNT(DISTINCT \"store_id\") AS \"store_count\", MAX(\"promo_days\") AS \"promo_days\", MAX(\"latest_sale_date\") AS \"latest_sale_date\" FROM ( SELECT p.\"promo_id\", p.\"promo_name\", d.\"store_id\", ROUND(SUM(d.\"net_sales\"), 2) AS \"store_promo_sales\", ROUND(SUM(d.\"units\"), 2) AS \"store_promo_units\", MIN(pr.\"unit_cost\") AS \"unit_cost\", COUNT(DISTINCT d.\"sale_date\") AS \"promo_days\", MAX(d.\"sale_date\") AS \"latest_sale_date\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions\" AS p JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/daily_sales\" AS d ON d.\"sku_id\" = p.\"sku_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/stores\" AS s ON d.\"store_id\" = s.\"store_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/products\" AS pr ON pr.\"sku_id\" = p.\"sku_id\" WHERE p.\"promo_id\" = '<SUBJECT_ID>' AND d.\"sale_date\" BETWEEN p.\"start_date\" AND p.\"end_date\" AND s.\"opened_on\" <= p.\"end_date\" - INTERVAL '60' DAY GROUP BY p.\"promo_id\", p.\"promo_name\", d.\"store_id\" ) AS t GROUP BY \"promo_id\", \"promo_name\""
     }
   },
-  "retrieval_instruction": "Use only the tables in this agent context. Official metrics are listed as metric nodes. When answering an official metric question, use the matching verified query template and substitute the subject id. If requested data is missing, say so and do not estimate. If the question is ambiguous, say what is ambiguous. Report computed values and cite the metric definition."
+  "default_period": "default"
 }

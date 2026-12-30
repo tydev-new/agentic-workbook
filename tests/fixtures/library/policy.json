@@ -41,6 +41,7 @@
     "column_sql": "c.\"campaign_id\""
   },
   "subjects": {
+    "item_noun": "campaign",
     "id_column": "campaign_id",
     "name_column": "campaign_name",
     "id_pattern": "LB-\\d{3}",
@@ -150,7 +151,6 @@
       "id": "hold_fill_rate",
       "label": "hold fill rate",
       "aliases": ["hold fill rate", "fill rate"],
-      "synonyms": ["share of holds that were filled", "holds completed out of holds placed"],
       "value_column": "hold_fill_rate",
       "value_kind": "percent",
       "required_inputs": ["holds_filled", "holds_placed"],
@@ -161,6 +161,8 @@
       "sheet": "Official Metric",
       "formula": "holds_filled / holds_placed",
       "definition": "Holds filled divided by holds placed during the campaign window.",
+      "default_periods": ["default", "campaign window"],
+      "period_mismatch": "ask",
       "source": "Library operations note LB-1.1",
       "rules": ["LB-1.1"]
     }
@@ -172,5 +174,5 @@
       "sql": "SELECT c.\"campaign_id\", c.\"campaign_name\", SUM(f.\"holds_filled\") AS \"holds_filled\", SUM(f.\"holds_placed\") AS \"holds_placed\", SUM(f.\"checkouts\") AS \"checkouts\", SUM(f.\"holds_filled\") / NULLIF(SUM(f.\"holds_placed\"), 0) AS \"hold_fill_rate\", COUNT(DISTINCT f.\"fact_date\") AS \"campaign_days\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/campaigns\" AS c JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/campaign_facts\" AS f ON f.\"campaign_id\" = c.\"campaign_id\" WHERE c.\"campaign_id\" = '<SUBJECT_ID>' GROUP BY c.\"campaign_id\", c.\"campaign_name\""
     }
   },
-  "retrieval_instruction": "Official metric is hold_fill_rate. Use the verified query template. Do not estimate missing data."
+  "default_period": "default"
 }

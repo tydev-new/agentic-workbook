@@ -51,10 +51,11 @@ def question_out_of_scope(text: str, policy: dict, role: str) -> bool:
 def _sql_filters(sql: str, column: str) -> list[str]:
     text = sql or ""
     values = []
+    qualified = rf"""(?:(?:"?[A-Za-z_][A-Za-z0-9_]*"?)\.)?"?{re.escape(column)}"?"""
     patterns = [
-        rf"""{re.escape(column)}\s*=\s*'([^']+)'""",
-        rf"""{re.escape(column)}\s*=\s*"([^"]+)\"""",
-        rf"""{re.escape(column)}\s+in\s*\(([^)]+)\)""",
+        rf"""{qualified}\s*=\s*'([^']+)'""",
+        rf"""{qualified}\s*=\s*"([^"]+)\"""",
+        rf"""{qualified}\s+in\s*\(([^)]+)\)""",
     ]
     for pattern in patterns:
         for match in re.findall(pattern, text, flags=re.I):
@@ -85,6 +86,89 @@ def prove_result_scope(sql: str, rows: list[dict], policy: dict, role: str) -> t
         mentioned = named_scope_values(blob, policy).get(column) or []
         if any(value.lower() not in permitted for value in mentioned):
             return False, f"The recorded query names an out of scope {column}."
+    return True, ""
+
+
+def is_catalog_lookup(sql: str, policy: dict) -> bool:
+    subjects = policy.get("subjects") or {}
+    allowed = {
+        str(subjects.get("id_column") or "").lower(),
+        str(subjects.get("name_column") or "").lower(),
+    }
+    allowed.discard("")
+    select = re.search(r"select\s+(.*?)\s+from\s", sql or "", flags=re.I | re.S)
+    if not select or not allowed:
+        return False
+    columns = []
+    for part in select.group(1).split(","):
+        token = re.sub(r".*\bas\b\s+", "", part, flags=re.I)
+        token = re.sub(r"[^A-Za-z0-9_]", "", token.split(".")[-1])
+        if token:
+            columns.append(token.lower())
+    return bool(columns) and all(column in allowed for column in columns)
+
+
+def tables_from_sql(sql: str) -> list[str]:
+    text = sql or ""
+    names = re.findall(r"table/[^/\"']+/([A-Za-z0-9_]+)", text, flags=re.I)
+    names.extend(re.findall(r"\b(?:from|join)\s+\"?([A-Za-z_][A-Za-z0-9_]*)\"?", text, flags=re.I))
+    found = []
+    for name in names:
+        if name.lower() in {"select", "where"}:
+            continue
+        if name not in found:
+            found.append(name)
+    return found
+
+
+def prove_queries_scope(queries: list[dict], rows: list[dict], policy: dict, role: str) -> tuple[bool, str]:
+    checked = False
+    for item in queries or []:
+        sql = str(item.get("sql") or "")
+        if not sql or is_catalog_lookup(sql, policy):
+            continue
+        checked = True
+        ok, why = prove_result_scope(sql, rows, policy, role)
+        if not ok:
+            return False, why
+    if role_scope(policy, role) and not checked:
+        return False, "Role scope is not proven by any recorded query."
+    return True, ""
+
+
+def apply_role_scope(sql: str, policy: dict, role: str) -> str:
+    """Add the role's allowed scope values to an exploratory query."""
+    text = (sql or "").rstrip().rstrip(";")
+    allowed = role_scope(policy, role)
+    if not text or not allowed:
+        return text
+    clauses = []
+    for column, values in allowed.items():
+        if _sql_filters(text, column):
+            continue
+        quoted = ", ".join("'" + value.replace("'", "''") + "'" for value in values)
+        clauses.append(f'"{column}" IN ({quoted})')
+    if not clauses:
+        return text
+    predicate = " AND ".join(clauses)
+    if re.search(r"\bwhere\b", text, flags=re.I):
+        return text + " AND " + predicate
+    return text + " WHERE " + predicate
+
+
+def rows_within_scope(rows: list[dict], policy: dict, role: str) -> tuple[bool, str]:
+    allowed = role_scope(policy, role)
+    if not allowed:
+        return True, ""
+    for column, permitted_list in allowed.items():
+        permitted = {item.lower() for item in permitted_list}
+        if not rows:
+            return False, f"Role scope for {column} cannot be verified from the returned rows."
+        for row in rows:
+            if column not in row or row.get(column) in (None, ""):
+                return False, f"A returned row does not show {column}, so scope cannot be verified."
+            if str(row.get(column)).lower() not in permitted:
+                return False, f"A returned row is outside the role scope for {column}."
     return True, ""
 
 

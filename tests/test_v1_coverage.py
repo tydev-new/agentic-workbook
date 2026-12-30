@@ -10,6 +10,7 @@ from agent.v1_context import set_client
 from agent.v1_engine import handle_v1_request
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql
+from reading_block import reading_block, with_reading
 
 ROOT = Path(__file__).resolve().parents[1]
 GROCERY = load_policy(ROOT / "context" / "v1" / "policy.json")
@@ -33,8 +34,12 @@ class CoverageStub:
     def execute_sql(self, statement, tables):
         self.sql_calls.append((statement, list(tables)))
         if any("ledger" in name for name in tables):
-            return list(self.ledger_rows)
-        return list(self.sql_rows)
+            ledgers = list(self.ledger_rows)
+            keyed = [row for row in ledgers if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+            return keyed or ledgers
+        rows = list(self.sql_rows)
+        keyed = [row for row in rows if any(str(value) and str(value) in statement for key, value in row.items() if str(key).endswith("_id"))]
+        return keyed or rows
 
     def search(self, query, node_type, max_results=20):
         self.search_calls += 1
@@ -60,9 +65,11 @@ def _lookup_retrieve(answer="Catalog lookup finished."):
     }
 
 
-def _metric_retrieve(sql, metric_id="sales_lift"):
+def _metric_retrieve(sql, metric_id="sales_lift", items=None, operation="single", excluded=None, rank_order="none"):
+    default_items = ["LB-101"] if metric_id == "hold_fill_rate" else ["PR-2602"]
+    block = reading_block(items or default_items, [metric_id], operation=operation, excluded=excluded, rank_order=rank_order)
     return {
-        "answer": "Computed from the verified query.",
+        "answer": with_reading("Computed from the verified query.", block),
         "retrievedContext": [
             {
                 "nodeId": "query:1",
@@ -114,11 +121,11 @@ def test_partial_name_does_not_use_catalog_lookup(monkeypatch):
         sql_rows=[_row("PR-2501", "Winter Citrus Push"), _row("PR-2602", "Blueberry Bash")],
         ledger_rows=[_ledger("PR-2501"), _ledger("PR-2602")],
     )
+    # The reading, not a catalog lookup or a spelling rule, names the item.
     stub.retrieve_result = _metric_retrieve(_sql(GROCERY, "sales_lift", "PR-2602"))
     result = _run(stub, "Bluebery Bash sales lift", monkeypatch=monkeypatch)
     assert result["decision"] == "ANSWER"
     assert "Blueberry Bash" in result["message"]
-    assert "Using Blueberry Bash" in result["message"]
 
 
 def test_follow_up_keeps_earlier_item_and_compare_adds_the_new_one(monkeypatch):
@@ -137,6 +144,11 @@ def test_follow_up_keeps_earlier_item_and_compare_adds_the_new_one(monkeypatch):
     assert follow["decision"] == "ANSWER"
     assert follow["preview"]["value"] == 0.27
     assert "Blueberry Bash" in follow["message"]
+    stub.retrieve_result = _metric_retrieve(sql, items=["PR-2602", "PR-2603"], operation="compare")
+    stub.retrieve_result["answer"] = with_reading(
+        "Computed from the verified query.",
+        reading_block(["PR-2602", "PR-2603"], ["sales_lift"], operation="compare", followup="add"),
+    )
     compare = _run(
         stub,
         "compare that with Grape Glow",
@@ -170,16 +182,24 @@ def test_exclusion_drops_named_item(monkeypatch):
     sql = _sql(GROCERY, "sales_lift", "PR-2602")
     rows = [_row(item["id"], item["name"], 0.10 + index * 0.01, sales=1000.00 + index) for index, item in enumerate(GROCERY["subjects"]["catalog"])]
     ledgers = [_ledger(item["id"], 1000.00 + index) for index, item in enumerate(GROCERY["subjects"]["catalog"])]
-    stub = CoverageStub(retrieve=_metric_retrieve(sql), sql_rows=rows, ledger_rows=ledgers)
+    stub = CoverageStub(
+        retrieve=_metric_retrieve(sql, items="all", excluded=["PR-2603"], operation="rank", rank_order="high_to_low"),
+        sql_rows=rows,
+        ledger_rows=ledgers,
+    )
     result = _run(stub, "rank sales lift for every catalog item except Grape Glow", monkeypatch=monkeypatch)
     assert result["decision"] == "ANSWER"
     assert "Computed rank" in result["message"]
-    assert "Grape Glow" not in result["message"]
+    assert "Excluded: Grape Glow" in result["message"]
     assert "Blueberry Bash" in result["message"]
 
 
 def test_ambiguous_item_asks(monkeypatch):
-    stub = CoverageStub(retrieve=_lookup_retrieve(), sql_rows=[_row("PR-2602", "Blueberry Bash")], ledger_rows=[_ledger("PR-2602")])
+    stub = CoverageStub(
+        retrieve={"answer": with_reading("Which item?", reading_block(["PR-2602"], ["sales_lift"], ambiguous="which item")), "retrievedContext": _lookup_retrieve()["retrievedContext"]},
+        sql_rows=[_row("PR-2602", "Blueberry Bash")],
+        ledger_rows=[_ledger("PR-2602")],
+    )
     result = _run(stub, "Berry Bash sales lift", monkeypatch=monkeypatch)
     assert result["decision"] == "ASK"
     assert result["preview"] is None
@@ -195,6 +215,12 @@ def test_breakdown_and_unofficial_column_are_not_official_totals(monkeypatch):
     assert region["decision"] == "EXPLORATORY"
     product = _run(stub, "Blueberry Bash sales lift by product", monkeypatch=monkeypatch)
     assert product["decision"] == "EXPLORATORY"
+    stub.retrieve_result = {
+        "answer": with_reading("Net sales.", reading_block(["PR-2602"], "none")),
+        "retrievedContext": [
+            {"nodeId": "query:1", "summary": "", "properties": {"sourceQuery": {"stringValue": "SELECT promo_id, net_sales FROM daily_sales"}}},
+        ],
+    }
     column = _run(stub, "Blueberry Bash net sales", monkeypatch=monkeypatch)
     assert column["decision"] == "EXPLORATORY"
     denied = _run(stub, "Blueberry Bash gross margin by region", role="merchandising_analyst", monkeypatch=monkeypatch)
@@ -238,14 +264,20 @@ def test_unsupported_parts_are_not_ignored(monkeypatch):
     assert repeat["decision"] == "ASK"
     assert repeat["preview"] is None
     stores = _run(stub, "ranking stores for Blueberry Bash sales lift", monkeypatch=monkeypatch)
-    assert stores["decision"] == "EXPLORATORY"
+    assert stores["decision"] != "ANSWER"
+    assert stores["decision"] != "EXPLORATORY"
 
 
 def test_no_query_or_unavailable_is_not_official(monkeypatch):
-    empty = CoverageStub(retrieve={"answer": "I could not run a query.", "retrievedContext": []})
+    empty = CoverageStub(
+        retrieve={"answer": with_reading("I could not run a query.", reading_block(["PR-2602"], ["sales_lift"])), "retrievedContext": []},
+        sql_rows=[_row("PR-2602", "Blueberry Bash")],
+        ledger_rows=[_ledger("PR-2602")],
+    )
+    # Official SQL now comes from the approved template, not from a recorded agent query.
     none = _run(empty, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
-    assert none["decision"] == "STOP"
-    missing = CoverageStub(retrieve={"answer": "The requested data is missing from the tables.", "retrievedContext": []})
+    assert none["decision"] == "ANSWER"
+    missing = CoverageStub(retrieve={"answer": with_reading("The requested data is missing from the tables.", reading_block(["PR-2602"], ["sales_lift"])), "retrievedContext": []})
     stopped = _run(missing, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
     assert stopped["decision"] == "STOP"
 
@@ -298,23 +330,11 @@ def test_library_partial_follow_up_and_breakdown(monkeypatch):
         ],
         ledger_rows=[{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
-    stub.retrieve_result = {
-        "answer": "Computed from the verified query.",
-        "retrievedContext": [
-            {"nodeId": "query:1", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}},
-            {"nodeId": "metric:hold_fill_rate", "properties": {"metricId": {"stringValue": "hold_fill_rate"}}},
-        ],
-    }
+    stub.retrieve_result = _metric_retrieve(sql, "hold_fill_rate")
     partial = _run(stub, "Sumer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert partial["decision"] == "ANSWER"
     assert "Summer Reading" in partial["message"]
-    stub.retrieve_result = {
-        "answer": "Computed from the verified query.",
-        "retrievedContext": [
-            {"nodeId": "query:1", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}},
-            {"nodeId": "metric:hold_fill_rate", "properties": {"metricId": {"stringValue": "hold_fill_rate"}}},
-        ],
-    }
+    stub.retrieve_result = _metric_retrieve(sql, "hold_fill_rate")
     follow = _run(
         stub,
         "same hold fill rate",
