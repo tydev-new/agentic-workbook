@@ -1,9 +1,10 @@
 """CloudFormation custom resource for AWS Context.
 
 CloudFormation has no AWS Context resource types yet. This function creates
-the same ontology, Glue connection, and agent context as
-scripts/setup_context.py, returns their ids to the stack, and deletes them
-when the stack is deleted. The release bundle ships it with a current boto3.
+the ontology, Glue connection, and agent context, publishes V1 metric
+definitions and verified queries, returns their ids to the stack, and
+deletes them when the stack is deleted. The release bundle ships it with a
+current boto3.
 """
 
 from __future__ import annotations
@@ -43,6 +44,10 @@ def _name(prefix: str, kind: str) -> str:
     return prefix.replace("_", "-") + "-merchandising-" + kind
 
 
+def _sv(value: str) -> dict:
+    return {"stringValue": value}
+
+
 def _wait_active(client, agent_id: str, seconds: int = 600) -> str:
     deadline = time.time() + seconds
     status = ""
@@ -54,12 +59,117 @@ def _wait_active(client, agent_id: str, seconds: int = 600) -> str:
     return status
 
 
+def _wait_task(client, agent_id: str, task_id: str, seconds: int = 300) -> str:
+    deadline = time.time() + seconds
+    status = ""
+    while time.time() < deadline:
+        status = client.get_task(agentContextId=agent_id, taskId=task_id).get("status", "")
+        if status in {"SUCCEEDED", "FAILED", "CANCELLED"}:
+            return status
+        time.sleep(5)
+    return status
+
+
+def _policy() -> dict:
+    path = HERE / "policy.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _bind(sql: str, account: str, region: str, database: str) -> str:
+    return (
+        (sql or "")
+        .replace("<ACCOUNT_ID>", account)
+        .replace("<REGION>", region)
+        .replace("<GLUE_DATABASE>", database)
+    )
+
+
+def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: str, database: str) -> None:
+    policy = _policy()
+    if not policy:
+        return
+    try:
+        task = client.start_task(
+            agentContextId=agent_id,
+            description="Import V1 ontology",
+            inputConfiguration={"importOntology": {"ontologies": [{"ontologyId": ontology_id}]}},
+        )
+        _wait_task(client, agent_id, task["taskId"])
+    except Exception as error:
+        print(f"ontology import warning: {type(error).__name__}")
+    queries = []
+    for template_id, spec in (policy.get("templates") or {}).items():
+        queries.append(
+            {
+                "question": spec.get("question") or f"Template for official {template_id}",
+                "sql": _bind(str(spec.get("sql") or ""), account, region, database),
+            }
+        )
+    if queries:
+        task = client.start_task(
+            agentContextId=agent_id,
+            description="Import V1 verified query templates",
+            inputConfiguration={
+                "importVerifiedQueries": {
+                    "documents": [
+                        {
+                            "name": "v1_templates.json",
+                            "contentType": "JSON",
+                            "content": json.dumps(queries).encode("utf-8"),
+                        }
+                    ]
+                }
+            },
+        )
+        status = _wait_task(client, agent_id, task["taskId"])
+        if status != "SUCCEEDED":
+            raise RuntimeError(f"verified query import status {status or 'unknown'}")
+    ops = []
+    for metric_id, spec in (policy.get("metrics") or {}).items():
+        ops.append(
+            {
+                "put": {
+                    "entity": {"nodeId": f"metric:{metric_id}"},
+                    "properties": {
+                        "nodeType": _sv("AWS::CONTEXT::METRIC"),
+                        "metricId": _sv(metric_id),
+                        "name": _sv(metric_id),
+                        "formula": _sv(str(spec.get("formula") or "")),
+                        "description": _sv(str(spec.get("definition") or "")),
+                        "source": _sv(str(spec.get("source") or "")),
+                    },
+                }
+            }
+        )
+    instruction = str(policy.get("retrieval_instruction") or "")
+    if instruction:
+        ops.append(
+            {
+                "put": {
+                    "entity": {"nodeId": "https://ontology.context.aws.dev/retrievalInstruction:default"},
+                    "properties": {
+                        "nodeType": _sv("AWS::CONTEXT::RETRIEVAL_INSTRUCTION"),
+                        "retrievalInstructionId": _sv("default"),
+                        "retrievalInstructionText": _sv(instruction),
+                    },
+                }
+            }
+        )
+    if ops:
+        client.create_change_set(agentContextId=agent_id, operations=ops)
+
+
 def create(props: dict) -> tuple[str, dict]:
     region = os.environ["AWS_REGION"]
     account = boto3.client("sts").get_caller_identity()["Account"]
     prefix = props["NamePrefix"]
     client = boto3.client("context", region_name=region)
-    ttl = (HERE / "merchandising.ttl").read_text(encoding="utf-8")
+    ttl_path = HERE / "v1_ontology.ttl"
+    if not ttl_path.is_file():
+        ttl_path = HERE / "merchandising.ttl"
+    ttl = ttl_path.read_text(encoding="utf-8")
     created = ["", "", ""]
     try:
         return _create(client, region, account, prefix, props, ttl, created)
@@ -71,7 +181,7 @@ def create(props: dict) -> tuple[str, dict]:
 def _create(client, region: str, account: str, prefix: str, props: dict, ttl: str, created: list) -> tuple[str, dict]:
     ontology = client.create_ontology(
         name=_name(prefix, "ontology"),
-        description="Produce merchandising concepts for AgenticWorkbook.",
+        description="AgenticWorkbook V1 ontology.",
         source=ttl,
         sourceFormat="TURTLE",
     )
@@ -89,7 +199,7 @@ def _create(client, region: str, account: str, prefix: str, props: dict, ttl: st
     created[1] = connection_id
     agent = client.create_agent_context(
         name=_name(prefix, "context"),
-        description="Governed produce analytics for AgenticWorkbook.",
+        description="AgenticWorkbook V1 trial context.",
         connectionMappings=[
             {
                 "connectionId": connection_id,
@@ -103,6 +213,7 @@ def _create(client, region: str, account: str, prefix: str, props: dict, ttl: st
     status = _wait_active(client, agent_id)
     if status != "ACTIVE":
         raise RuntimeError(f"agent context status {status or 'unknown'}")
+    publish_v1(client, agent_id, ontology["id"], account, region, props["GlueDatabase"])
     return physical_id, {"AgentContextId": agent_id, "ConnectionId": connection_id}
 
 
@@ -135,7 +246,22 @@ def handler(event, context):
         if kind == "Create":
             physical_id, data = create(event["ResourceProperties"])
         elif kind == "Update":
-            agent_id, connection_id, _ = physical_id.split("|")
+            agent_id, connection_id, ontology_id = physical_id.split("|")
+            region = os.environ["AWS_REGION"]
+            account = boto3.client("sts").get_caller_identity()["Account"]
+            client = boto3.client("context", region_name=region)
+            props = event["ResourceProperties"]
+            ttl_path = HERE / "v1_ontology.ttl"
+            if ttl_path.is_file():
+                try:
+                    client.update_ontology(
+                        ontologyId=ontology_id,
+                        source=ttl_path.read_text(encoding="utf-8"),
+                        sourceFormat="TURTLE",
+                    )
+                except Exception as error:
+                    print(f"ontology update warning: {type(error).__name__}")
+            publish_v1(client, agent_id, ontology_id, account, region, props["GlueDatabase"])
             data = {"AgentContextId": agent_id, "ConnectionId": connection_id}
         else:
             delete(physical_id)

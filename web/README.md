@@ -1,4 +1,4 @@
-# AgenticWorkbook V2 static site
+# AgenticWorkbook static site
 
 Static client-side landing page and interactive demo. It is powered by synthetic grocery merchandising data and has zero backend credentials.
 

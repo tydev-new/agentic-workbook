@@ -1,4 +1,4 @@
-/* AgenticWorkbook V2 interactive demo. Static fixtures from /data/v2, verified by the V2 harness. */
+/* AgenticWorkbook interactive demo. Static fixtures from /data/v2, verified by the production harness. */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }

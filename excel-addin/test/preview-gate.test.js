@@ -8,6 +8,9 @@ const read = (pathname) => fs.readFileSync(path.join(root, pathname), "utf8");
 const answer = {
   decision: "ANSWER",
   message: "Blueberry Bash sales lift is 27.0 percent.",
+  preview: { display: "27.00%", value: 0.27 },
+  metric_definition: "Promo window net sales divided by baseline net sales, minus 1.",
+  metric_source: "Merchandising Operations Handbook HB-2.2",
   highlights: ["Blueberry Bash sales lift is 27.0 percent.", "Eligible stores only."],
   writes: [{ sheet: "Pilot", values: [["Store"], ["W-101"]] }],
   charts: [{ type: "COLUMN" }],
@@ -129,11 +132,17 @@ async function excel() {
   );
   const eight = Array.from({ length: 8 }, (_, i) => ({ prompt: "q" + i }));
   assert.deepEqual(plain(c.recentUserHistory(eight)).map((turn) => turn.content), ["q2", "q3", "q4", "q5", "q6", "q7"]);
-  assert.deepEqual(plain(c.agentRequestBody("same thing for July", eight, "analyst@example.com")), {
+  assert.deepEqual(plain(c.agentRequestBody("same thing for July", eight, "analyst@example.com", "merchandising_analyst")), {
     prompt: "same thing for July",
     history: plain(c.recentUserHistory(eight)),
     user_email: "analyst@example.com",
+    role: "merchandising_analyst",
   });
+  assert.deepEqual(plain(c.officialPreviewLines(answer)), [
+    "Value: 27.00%",
+    "Definition: Promo window net sales divided by baseline net sales, minus 1.",
+    "Source: Merchandising Operations Handbook HB-2.2",
+  ]);
   assert.deepEqual(plain(c.askOptions(ask)).map((option) => option.prompt), [
     "Blueberry Bash",
     "Summer Banana Days promo lift",
@@ -150,6 +159,14 @@ async function excel() {
   assert.equal(c.latest.decision, "ANSWER");
   assert.equal(buttons(thread, "apply").length, 1);
   assert.deepEqual(outcomes(thread), ["ANSWER"]);
+  assert.deepEqual(
+    matching(thread, (node) => node.className === "official-line").map((node) => node.textContent),
+    [
+      "Value: 27.00%",
+      "Definition: Promo window net sales divided by baseline net sales, minus 1.",
+      "Source: Merchandising Operations Handbook HB-2.2",
+    ]
+  );
   assert.deepEqual(
     matching(thread, (node) => node.tag === "span" && node.className === "chip").map((node) => node.textContent),
     ["Eligible stores only."]
@@ -257,14 +274,16 @@ function sheets() {
 
   const server = vm.createContext({});
   vm.runInContext(read("apps-script/Code.gs"), server);
+  server.PropertiesService = { getScriptProperties: () => ({ getProperty: () => "" }) };
   assert.deepEqual(plain(server.agentRequestBody("same thing for July", [
     { role: "user", content: "Blueberry Bash sales lift" },
     { role: "assistant", content: "27.0 percent" },
     { role: "user", content: "  " },
-  ], "analyst@example.com")), {
+  ], "analyst@example.com", "merchandising_analyst")), {
     prompt: "same thing for July",
     history: [{ role: "user", content: "Blueberry Bash sales lift" }],
     user_email: "analyst@example.com",
+    role: "merchandising_analyst",
   });
   assert.equal(server.recentUserHistory(Array.from({ length: 8 }, (_, i) => ({ role: "user", content: "q" + i }))).length, 6);
   assert.throws(() => server.applySheetWrites(spoof), /No validated workbook preview/);

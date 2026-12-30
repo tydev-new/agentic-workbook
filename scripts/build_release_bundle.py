@@ -24,7 +24,7 @@ from pathlib import Path
 from common import ROOT
 from package_runtime import build_zip
 
-TABLES = ("daily_sales", "stores", "products", "promotions", "shipments")
+TABLES = ("daily_sales", "stores", "products", "promotions", "shipments", "promo_ledger")
 
 
 def _zip_dir(source: Path, destination: Path) -> None:
@@ -53,6 +53,9 @@ def build(out: Path) -> Path:
         function.mkdir()
         shutil.copyfile(ROOT / "infra" / "functions" / "context_setup.py", function / "context_setup.py")
         shutil.copyfile(ROOT / "context" / "ontology" / "merchandising.ttl", function / "merchandising.ttl")
+        shutil.copyfile(ROOT / "context" / "v1" / "ontology.ttl", function / "v1_ontology.ttl")
+        shutil.copyfile(ROOT / "context" / "v1" / "policy.json", function / "policy.json")
+        shutil.copyfile(ROOT / "agent" / "v1_sql.py", function / "v1_sql.py")
         subprocess.check_call(
             [sys.executable, "-m", "pip", "install", "--quiet", "--target", str(function), "boto3"]
         )

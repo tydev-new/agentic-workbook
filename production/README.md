@@ -2,6 +2,8 @@
 
 Intake pipeline, versioned rulebooks, and an eval harness on deterministic synthetic grocery data. It layers onto the foundation stack (`infra/cloudformation.yaml`). The pipeline never calls a network or a cloud service, and this tree contains no credentials.
 
+This add-on is not product V2. Product V2 is the later workflow router and System One path. Some file names in this folder still use an older `v2` prefix.
+
 The CloudFormation add-on is described in [infra/README.md](infra/README.md).
 
 ## ingestion/
@@ -26,7 +28,7 @@ Each rulebook is stored as both Markdown and JSON.
 
 ## Intake agent
 
-`intake_agent.py` handles a vendor file whose headers do not match the schema registry. A Strands agent on Amazon Bedrock (same model setup as the V1 agent) proposes a mapping, inside hard limits. Plain code decides what happens next.
+`intake_agent.py` handles a vendor file whose headers do not match the schema registry. A Strands agent on Amazon Bedrock (same model setup as the AgentCore runtime) proposes a mapping, inside hard limits. Plain code decides what happens next.
 
 The agent has five tools: `read_file_profile` (headers, sample rows, inferred types and date formats), `get_expected_schema`, `propose_mapping` (renames plus date or cents conversions, each with a reason and a confidence), `dry_run_mapping` (a sample in memory), and `run_checks` (the six existing Layer 1 gates on the whole transformed file in memory). It is capped at 12 tool calls.
 

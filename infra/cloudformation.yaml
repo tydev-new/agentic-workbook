@@ -108,6 +108,8 @@ Resources:
                 Action:
                   - context:ExecuteSql
                   - context:GetAgentContext
+                  - context:SearchAgentContext
+                  - context:AgenticRetrieveStream
                 Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/${AgentContextId}"
               - Sid: ReadHandbookBucket
                 Effect: Allow

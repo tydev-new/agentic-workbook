@@ -40,13 +40,14 @@ Parameters:
     Description: Bedrock model or inference profile id. Enable access to it first.
   ExecutionMode:
     Type: String
-    Default: local
+    Default: context
     AllowedValues:
       - local
       - context
     Description: >-
-      local evaluates the handbook inside the runtime. context also creates an
-      AWS Context over the Glue tables and runs the numbers through ExecuteSql.
+      context is the V1 trial default. It creates AWS Context and answers
+      through AgenticRetrieveStream plus the Policy Checker. local evaluates
+      the handbook inside the runtime and is the path for tests with no AWS.
   OidcDiscoveryUrl:
     Type: String
     Default: ""
@@ -68,8 +69,9 @@ Parameters:
       - "0"
       - "1"
     Description: >-
-      1 turns on the model planning loop. The runtime name then ends in _pilot
-      so it never replaces a standard runtime.
+      V2 preview. 1 turns on the workflow router and planning loop. Leave 0
+      for V1. The runtime name then ends in _pilot so it never replaces a
+      standard runtime.
   ReleaseBundleUrl:
     Type: String
     Default: https://github.com/tydev-new/agentic-workbook/releases/latest/download/agenticworkbook-bundle.zip
@@ -290,6 +292,33 @@ Resources:
             - Name: received_units
               Type: bigint
 
+  PromoLedgerTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MerchandisingDatabase
+      TableInput:
+        Name: promo_ledger
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: "TRUE"
+        StorageDescriptor:
+          Location: !Sub "s3://${DemoBucket}/merchandising/promo_ledger/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+            Parameters:
+              serialization.format: "1"
+          Columns:
+            - Name: promo_id
+              Type: string
+            - Name: ledger_net_sales
+              Type: double
+            - Name: as_of_utc
+              Type: string
+
   SeedRole:
     Type: AWS::IAM::Role
     Properties:
@@ -439,7 +468,23 @@ Resources:
             Statement:
               - Sid: ManageAgentContext
                 Effect: Allow
-                Action: context:*
+                Action:
+                  - context:CreateOntology
+                  - context:UpdateOntology
+                  - context:DeleteOntology
+                  - context:GetOntology
+                  - context:CreateConnection
+                  - context:DeleteConnection
+                  - context:GetConnection
+                  - context:CreateAgentContext
+                  - context:GetAgentContext
+                  - context:DeleteAgentContext
+                  - context:UpdateAgentContext
+                  - context:StartTask
+                  - context:GetTask
+                  - context:CreateChangeSet
+                  - context:SearchAgentContext
+                  - context:IngestAgentContext
                 Resource: "*"
               - Sid: PassIngestionRole
                 Effect: Allow
@@ -473,7 +518,8 @@ Resources:
       Description: >-
         One time AWS Context setup. CloudFormation has no AWS Context resource
         types, so this creates the ontology, Glue connection, and agent context,
-        and deletes them with the stack.
+        publishes V1 metric definitions and verified queries, and deletes them
+        with the stack.
       Runtime: python3.13
       Handler: context_setup.handler
       Role: !GetAtt ContextSetupRole.Arn
@@ -492,6 +538,7 @@ Resources:
       - ProductsTable
       - PromotionsTable
       - ShipmentsTable
+      - PromoLedgerTable
     Properties:
       ServiceToken: !GetAtt ContextSetupFunction.Arn
       ServiceTimeout: 900
@@ -576,6 +623,8 @@ Resources:
             Action:
               - context:ExecuteSql
               - context:GetAgentContext
+              - context:SearchAgentContext
+              - context:AgenticRetrieveStream
             Resource: !Sub "arn:aws:context:${AWS::Region}:${AWS::AccountId}:agent-context/${AgentContext.AgentContextId}"
 
   Runtime:

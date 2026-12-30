@@ -161,6 +161,8 @@ button.chip {
 }
 
 .chart-note { color: var(--pine); font-weight: 600; margin: 8px 0 0; }
+.official-preview { margin-top: 8px; }
+.official-line { margin: 4px 0 0; font-size: 12px; }
 .tag { text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; color: #5c675f; }
 #status { min-height: 1.2em; color: #5c675f; font-size: 13px; }
 #status.error { color: #8c2f2f; }

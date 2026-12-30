@@ -28,7 +28,9 @@
       "Effect": "Allow",
       "Action": [
         "context:ExecuteSql",
-        "context:GetAgentContext"
+        "context:GetAgentContext",
+        "context:SearchAgentContext",
+        "context:AgenticRetrieveStream"
       ],
       "Resource": "arn:aws:context:<REGION>:<ACCOUNT_ID>:agent-context/<AGENT_CONTEXT_ID>"
     },

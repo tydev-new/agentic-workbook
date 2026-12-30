@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Balanced 60-case eval for Part 3.
+"""Balanced 60-case eval for the V2 preview path.
 
 Twenty questions sit inside the rulebook, twenty sit next to it, and twenty
 sit outside it. Offline runs use the mock interpreter. Live runs call Amazon
@@ -185,7 +185,7 @@ def format_report(report: dict) -> str:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Part 3 60-case eval and live Bedrock benchmark")
+    parser = argparse.ArgumentParser(description="V2 preview 60-case eval and live Bedrock benchmark")
     parser.add_argument("--live", action="store_true", help="Call Amazon Bedrock converse instead of the mock interpreter")
     parser.add_argument("--routed", action="store_true", help="Use the default model and escalate only on harder plans")
     parser.add_argument("--model", default=None, help="Single Bedrock model id for a live run")

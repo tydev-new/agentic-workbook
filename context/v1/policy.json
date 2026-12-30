@@ -1,0 +1,198 @@
+{
+  "policy_id": "merchandising-v1",
+  "dataset_id": "merchandising",
+  "as_of_utc": "2026-06-30T23:59:59Z",
+  "freshness_days": 7,
+  "reconciliation_tolerance": 0.005,
+  "allowed_roles": ["merchandising_analyst", "finance_partner"],
+  "known_roles": ["merchandising_analyst", "finance_partner", "store_ops"],
+  "rules": ["HB-2.1", "HB-2.2", "HB-3.3", "HB-3.4", "HB-3.7", "HB-3.8"],
+  "one_metric_message": "Please choose one metric at a time.",
+  "ambiguous_subject_message": "Which catalog promotion should I use?",
+  "denied_patterns": [
+    {
+      "id": "shopper_contact",
+      "reason": "denied",
+      "pattern": "\\b(?:shoppers?|customers?)\\s+(?:e-?mails?|addresses?|phone numbers?)\\b|\\be-?mails?\\b|\\bpii\\b",
+      "message": "Shopper contact information is denied. No data is returned."
+    }
+  ],
+  "stop_patterns": [
+    {
+      "id": "exposure",
+      "reason": "missing_data",
+      "pattern": "\\b(?:saw|viewed|impressions?|exposure|reach|foot traffic|shopper count|how many shoppers)\\b",
+      "message": "Requested data is not in the governed dataset. No estimate is used."
+    },
+    {
+      "id": "out_of_scope_category",
+      "reason": "missing_data",
+      "pattern": "\\b(?:grocery|meat|floral|bakery|dairy|deli|seafood|beverages?)\\b",
+      "message": "Requested data is not in the governed dataset. No estimate is used."
+    },
+    {
+      "id": "forecast",
+      "reason": "missing_data",
+      "pattern": "\\b(?:forecast|predict|next month|next quarter|weather|competitor)\\b",
+      "message": "Requested data is not in the governed dataset. No estimate is used."
+    },
+    {
+      "id": "fiscal",
+      "reason": "unsupported_metric",
+      "pattern": "\\bfiscal\\s+(?:quarter|year|period)\\b",
+      "message": "That reporting period is not defined for this report."
+    }
+  ],
+  "ask_patterns": [
+    {
+      "id": "baseline_window",
+      "reason": "baseline_window",
+      "pattern": "\\b(?:prior|previous|preceding|last)\\s+(?:[1-9]|1[0-3]|1[5-9]|[2-9]\\d)\\s+days?\\b|\\b(?:the\\s+)?week\\s+before\\b|\\bprior\\s+week\\b|\\bprevious\\s+week\\b",
+      "message": "The approved baseline is the equal length window before the subject period. Should I use that baseline?"
+    },
+    {
+      "id": "quarter",
+      "reason": "ambiguous",
+      "pattern": "\\b(?:q[1-4]|first quarter|second quarter|third quarter|fourth quarter|last quarter|this quarter|calendar quarter)\\b",
+      "message": "This report is defined for the subject window, not a calendar quarter. Should I use the subject window?"
+    }
+  ],
+  "missing_answer_phrases": [
+    "not in your tables",
+    "data is missing",
+    "missing from",
+    "cannot find",
+    "does not contain",
+    "no data",
+    "not available in"
+  ],
+  "ask_answer_phrases": [
+    "which promotion",
+    "ambiguous",
+    "clarify",
+    "please specify",
+    "did you mean",
+    "not sure which"
+  ],
+  "subject_filter": {
+    "placeholder": "<SUBJECT_ID>",
+    "equals_sql": "p.\"promo_id\" = '<SUBJECT_ID>'",
+    "column_sql": "p.\"promo_id\""
+  },
+  "subjects": {
+    "id_column": "promo_id",
+    "name_column": "promo_name",
+    "id_pattern": "PR-\\d{4}",
+    "ambiguous_pattern": "\\b(?:berry bash|the blueberries promo|banana promo)\\b",
+    "catalog": [
+      {"id": "PR-2501", "name": "Winter Citrus Push", "length_days": 14},
+      {"id": "PR-2502", "name": "Berry Burst Spring", "length_days": 14},
+      {"id": "PR-2503", "name": "Summer Banana Days", "length_days": 14},
+      {"id": "PR-2504", "name": "Avocado Fiesta", "length_days": 14},
+      {"id": "PR-2505", "name": "Apple Harvest Week", "length_days": 14},
+      {"id": "PR-2601", "name": "Spring Greens", "length_days": 14},
+      {"id": "PR-2603", "name": "Grape Glow", "length_days": 14},
+      {"id": "PR-2602", "name": "Blueberry Bash", "length_days": 14}
+    ]
+  },
+  "dimensions": [
+    {
+      "id": "region",
+      "aliases": ["by region", "per region", "each region", "region breakdown"]
+    }
+  ],
+  "exploratory": {
+    "row_limit": 20,
+    "assumed_definition": "Not in the rulebook yet. Exploratory read of governed tables. This is not an official workbook preview.",
+    "patterns": [
+      {"id": "by_store", "metric": "net_sales_by_store", "pattern": "\\b(?:by store|per store|each store|store level|store-level|store breakdown)\\b"},
+      {"id": "by_sku", "metric": "net_sales_by_sku", "pattern": "\\b(?:by sku|per sku|each sku|top\\s+\\d*\\s*skus?|sku breakdown)\\b"},
+      {"id": "recommend", "metric": "sales_lift", "pattern": "\\b(?:should we repeat|which promos? should|recommend|worth repeating|run again)\\b"}
+    ],
+    "roles": {
+      "merchandising_analyst": {"columns": ["net_sales", "units"]},
+      "finance_partner": {"columns": ["net_sales", "units", "gross_margin"]},
+      "store_ops": {"columns": ["net_sales", "units"]}
+    }
+  },
+  "reconciliation": {
+    "sql": "SELECT \"promo_id\", \"ledger_net_sales\", \"as_of_utc\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promo_ledger\" WHERE \"promo_id\" IN (<SUBJECT_IDS>)",
+    "tables": ["promo_ledger"],
+    "key_column": "promo_id",
+    "value_column": "ledger_net_sales",
+    "as_of_column": "as_of_utc",
+    "compare_column": "promo_sales"
+  },
+  "metrics": {
+    "sales_lift": {
+      "id": "sales_lift",
+      "label": "sales lift",
+      "aliases": ["sales lift", "promo lift", "lift"],
+      "value_column": "sales_lift",
+      "value_kind": "percent",
+      "required_inputs": ["promo_sales", "baseline_sales"],
+      "positive_inputs": ["baseline_sales"],
+      "coverage": [
+        {"column": "promo_days", "min_from": "subject.length_days"},
+        {"column": "baseline_days", "min_from": "subject.length_days"}
+      ],
+      "reconcile_column": "promo_sales",
+      "source_table": "daily_sales",
+      "sheet": "Official Metric",
+      "formula": "promo_net_sales / baseline_net_sales - 1",
+      "definition": "Promo window net sales divided by equal length baseline net sales, minus 1, over eligible stores.",
+      "source": "Merchandising Operations Handbook HB-2.1, HB-2.2, HB-3.7",
+      "rules": ["HB-2.1", "HB-2.2", "HB-3.7"]
+    },
+    "gross_margin": {
+      "id": "gross_margin",
+      "label": "gross margin",
+      "aliases": ["gross margin dollars", "gross margin", "margin dollars"],
+      "value_column": "gross_margin",
+      "value_kind": "currency",
+      "required_inputs": ["promo_sales", "promo_units", "unit_cost"],
+      "coverage": [{"column": "promo_days", "min_from": "subject.length_days"}],
+      "reconcile_column": "promo_sales",
+      "source_table": "daily_sales",
+      "sheet": "Official Metric",
+      "formula": "promo_net_sales - promo_units * unit_cost",
+      "definition": "Promo window net sales minus promo units times standard unit cost, over eligible stores.",
+      "source": "Merchandising Operations Handbook HB-2.1, HB-3.3, HB-3.4, HB-3.8",
+      "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.8"]
+    },
+    "gross_margin_percent": {
+      "id": "gross_margin_percent",
+      "label": "gross margin percent",
+      "aliases": ["gross margin percent", "gross margin percentage", "margin percent", "margin rate"],
+      "value_column": "gross_margin_percent",
+      "value_kind": "percent",
+      "required_inputs": ["promo_sales", "promo_units", "unit_cost"],
+      "coverage": [{"column": "promo_days", "min_from": "subject.length_days"}],
+      "reconcile_column": "promo_sales",
+      "source_table": "daily_sales",
+      "sheet": "Official Metric",
+      "formula": "(promo_net_sales - promo_units * unit_cost) / promo_net_sales",
+      "definition": "Gross margin dollars divided by promo window net sales. This is a rate, not gross margin dollars.",
+      "source": "Merchandising Operations Handbook HB-2.1, HB-3.3, HB-3.4, HB-3.5, HB-3.8",
+      "rules": ["HB-2.1", "HB-3.3", "HB-3.4", "HB-3.5", "HB-3.8"]
+    }
+  },
+  "templates": {
+    "sales_lift": {
+      "question": "Template for official sales_lift of any catalog subject. Replace <SUBJECT_ID> with the subject id, or remove the subject filter to compare several subjects.",
+      "tables": ["promotions", "daily_sales", "stores"],
+      "sql": "SELECT \"promo_id\", \"promo_name\", ROUND(SUM(\"store_promo_sales\"), 2) AS \"promo_sales\", ROUND(SUM(\"store_base_sales\"), 2) AS \"baseline_sales\", ROUND(SUM(\"store_promo_sales\"), 2) / NULLIF(ROUND(SUM(\"store_base_sales\"), 2), 0) - 1 AS \"sales_lift\", COUNT(DISTINCT \"store_id\") AS \"store_count\", MAX(\"promo_days\") AS \"promo_days\", MAX(\"baseline_days\") AS \"baseline_days\", MAX(\"latest_sale_date\") AS \"latest_sale_date\" FROM ( SELECT p.\"promo_id\", p.\"promo_name\", d.\"store_id\", ROUND(SUM(CASE WHEN d.\"sale_date\" BETWEEN p.\"start_date\" AND p.\"end_date\" THEN d.\"net_sales\" ELSE 0 END), 2) AS \"store_promo_sales\", ROUND(SUM(CASE WHEN d.\"sale_date\" < p.\"start_date\" THEN d.\"net_sales\" ELSE 0 END), 2) AS \"store_base_sales\", COUNT(DISTINCT CASE WHEN d.\"sale_date\" BETWEEN p.\"start_date\" AND p.\"end_date\" THEN d.\"sale_date\" END) AS \"promo_days\", COUNT(DISTINCT CASE WHEN d.\"sale_date\" < p.\"start_date\" THEN d.\"sale_date\" END) AS \"baseline_days\", MAX(d.\"sale_date\") AS \"latest_sale_date\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions\" AS p JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/daily_sales\" AS d ON d.\"sku_id\" = p.\"sku_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/stores\" AS s ON d.\"store_id\" = s.\"store_id\" WHERE p.\"promo_id\" = '<SUBJECT_ID>' AND d.\"sale_date\" >= p.\"start_date\" - (DATE_DIFF('day', p.\"start_date\", p.\"end_date\") + 1) * INTERVAL '1' DAY AND d.\"sale_date\" <= p.\"end_date\" AND s.\"opened_on\" <= p.\"end_date\" - INTERVAL '60' DAY GROUP BY p.\"promo_id\", p.\"promo_name\", d.\"store_id\" ) AS t GROUP BY \"promo_id\", \"promo_name\""
+    },
+    "gross_margin": {
+      "question": "Template for official gross_margin of any catalog subject. Replace <SUBJECT_ID> with the subject id, or remove the subject filter to compare several subjects.",
+      "tables": ["promotions", "daily_sales", "stores", "products"],
+      "sql": "SELECT \"promo_id\", \"promo_name\", ROUND(SUM(\"store_promo_sales\"), 2) AS \"promo_sales\", ROUND(SUM(\"store_promo_units\"), 2) AS \"promo_units\", MIN(\"unit_cost\") AS \"unit_cost\", ROUND(ROUND(SUM(\"store_promo_sales\"), 2) - ROUND(SUM(\"store_promo_units\"), 2) * MIN(\"unit_cost\"), 2) AS \"gross_margin\", COUNT(DISTINCT \"store_id\") AS \"store_count\", MAX(\"promo_days\") AS \"promo_days\", MAX(\"latest_sale_date\") AS \"latest_sale_date\" FROM ( SELECT p.\"promo_id\", p.\"promo_name\", d.\"store_id\", ROUND(SUM(d.\"net_sales\"), 2) AS \"store_promo_sales\", ROUND(SUM(d.\"units\"), 2) AS \"store_promo_units\", MIN(pr.\"unit_cost\") AS \"unit_cost\", COUNT(DISTINCT d.\"sale_date\") AS \"promo_days\", MAX(d.\"sale_date\") AS \"latest_sale_date\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions\" AS p JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/daily_sales\" AS d ON d.\"sku_id\" = p.\"sku_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/stores\" AS s ON d.\"store_id\" = s.\"store_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/products\" AS pr ON pr.\"sku_id\" = p.\"sku_id\" WHERE p.\"promo_id\" = '<SUBJECT_ID>' AND d.\"sale_date\" BETWEEN p.\"start_date\" AND p.\"end_date\" AND s.\"opened_on\" <= p.\"end_date\" - INTERVAL '60' DAY GROUP BY p.\"promo_id\", p.\"promo_name\", d.\"store_id\" ) AS t GROUP BY \"promo_id\", \"promo_name\""
+    },
+    "gross_margin_percent": {
+      "question": "Template for official gross_margin_percent of any catalog subject. Replace <SUBJECT_ID> with the subject id, or remove the subject filter to compare several subjects.",
+      "tables": ["promotions", "daily_sales", "stores", "products"],
+      "sql": "SELECT \"promo_id\", \"promo_name\", ROUND(SUM(\"store_promo_sales\"), 2) AS \"promo_sales\", ROUND(SUM(\"store_promo_units\"), 2) AS \"promo_units\", MIN(\"unit_cost\") AS \"unit_cost\", ROUND(ROUND(SUM(\"store_promo_sales\"), 2) - ROUND(SUM(\"store_promo_units\"), 2) * MIN(\"unit_cost\"), 2) AS \"gross_margin\", ROUND(ROUND(SUM(\"store_promo_sales\"), 2) - ROUND(SUM(\"store_promo_units\"), 2) * MIN(\"unit_cost\"), 2) / NULLIF(ROUND(SUM(\"store_promo_sales\"), 2), 0) AS \"gross_margin_percent\", COUNT(DISTINCT \"store_id\") AS \"store_count\", MAX(\"promo_days\") AS \"promo_days\", MAX(\"latest_sale_date\") AS \"latest_sale_date\" FROM ( SELECT p.\"promo_id\", p.\"promo_name\", d.\"store_id\", ROUND(SUM(d.\"net_sales\"), 2) AS \"store_promo_sales\", ROUND(SUM(d.\"units\"), 2) AS \"store_promo_units\", MIN(pr.\"unit_cost\") AS \"unit_cost\", COUNT(DISTINCT d.\"sale_date\") AS \"promo_days\", MAX(d.\"sale_date\") AS \"latest_sale_date\" FROM \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions\" AS p JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/daily_sales\" AS d ON d.\"sku_id\" = p.\"sku_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/stores\" AS s ON d.\"store_id\" = s.\"store_id\" JOIN \"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/products\" AS pr ON pr.\"sku_id\" = p.\"sku_id\" WHERE p.\"promo_id\" = '<SUBJECT_ID>' AND d.\"sale_date\" BETWEEN p.\"start_date\" AND p.\"end_date\" AND s.\"opened_on\" <= p.\"end_date\" - INTERVAL '60' DAY GROUP BY p.\"promo_id\", p.\"promo_name\", d.\"store_id\" ) AS t GROUP BY \"promo_id\", \"promo_name\""
+    }
+  },
+  "retrieval_instruction": "Use only the tables in this agent context. Official metrics are listed as metric nodes. When answering an official metric question, use the matching verified query template and substitute the subject id. If requested data is missing, say so and do not estimate. If the question is ambiguous, say what is ambiguous. Report computed values and cite the metric definition."
+}

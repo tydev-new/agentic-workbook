@@ -42,6 +42,8 @@ Open the Settings drawer in the task pane.
 
 Caller email is optional. When set, it is sent as `user_email` and stamped on `_lineage` if the token has no email claim.
 
+Team role is sent as `role`. The default is `merchandising_analyst`. V1 refuses a missing or unknown role before any AWS Context call. An official preview shows the value, the metric definition, and that definition's source.
+
 ## Entra ID checklist
 
 This matches `python scripts/deploy_agentcore_oidc.py --idp entra`. Do not commit the client id, tenant id, or audience.

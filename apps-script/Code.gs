@@ -109,13 +109,21 @@ function recentUserHistory(history) {
   return items;
 }
 
-function agentRequestBody(prompt, history, email) {
+function callerRole() {
+  return PropertiesService.getScriptProperties().getProperty("CALLER_ROLE") || "merchandising_analyst";
+}
+
+function agentRequestBody(prompt, history, email, role) {
   var body = {
     prompt: String(prompt || ""),
     history: recentUserHistory(history),
   };
   if (email) {
     body.user_email = email;
+  }
+  var teamRole = role || callerRole();
+  if (teamRole) {
+    body.role = teamRole;
   }
   return body;
 }
@@ -131,7 +139,7 @@ function callAgent(prompt, history) {
     contentType: "application/json",
     muteHttpExceptions: true,
     headers: { Authorization: "Bearer " + token },
-    payload: JSON.stringify(agentRequestBody(prompt, history, identityEmail())),
+    payload: JSON.stringify(agentRequestBody(prompt, history, identityEmail(), callerRole())),
   });
   var code = response.getResponseCode();
   if (code < 200 || code >= 300) {

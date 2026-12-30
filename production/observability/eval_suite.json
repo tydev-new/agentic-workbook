@@ -1,5 +1,5 @@
 {
-  "suite": "AgenticWorkbook V2 Layer 2 evals",
+  "suite": "AgenticWorkbook production Layer 2 evals",
   "reference_date": "2026-12-13",
   "counts": {
     "golden": 10,

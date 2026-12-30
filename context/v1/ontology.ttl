@@ -1,0 +1,47 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix merch: <https://example.com/ontology/merchandising#> .
+
+<https://example.com/ontology/merchandising-v1> a owl:Ontology ;
+    rdfs:label "AgenticWorkbook V1 merchandising ontology" ;
+    skos:definition "Governed merchandising ontology for the V1 AWS Context trial path. Metric classes point at verified query templates." .
+
+merch:Store a owl:Class ;
+    rdfs:label "Store" ;
+    skos:definition "Retail store with store_id, store_name, region, city, and opened_on." .
+
+merch:Product a owl:Class ;
+    rdfs:label "Product" ;
+    skos:definition "Governed product with sku_id, sku_name, and unit_cost." .
+
+merch:Promotion a owl:Class ;
+    rdfs:label "Promotion" ;
+    skos:definition "Catalog subject with promo_id, promo_name, sku_id, start_date, and end_date." .
+
+merch:DailySales a owl:Class ;
+    rdfs:label "DailySales" ;
+    skos:definition "Daily facts with sale_date, store_id, sku_id, units, and net_sales." .
+
+merch:PromoLedger a owl:Class ;
+    rdfs:label "PromoLedger" ;
+    skos:definition "Independent ledger totals used to reconcile promo net sales." .
+
+merch:Metric a owl:Class ;
+    rdfs:label "Metric" ;
+    skos:definition "Governed official metric. Definitions and formulas live on metric nodes in AWS Context." .
+
+merch:SalesLift a owl:Class ;
+    rdfs:subClassOf merch:Metric ;
+    rdfs:label "sales_lift" ;
+    skos:definition "Promo window net sales divided by equal length baseline net sales, minus 1. Use the sales_lift verified query template." .
+
+merch:GrossMargin a owl:Class ;
+    rdfs:subClassOf merch:Metric ;
+    rdfs:label "gross_margin" ;
+    skos:definition "Promo window net sales minus promo units times unit cost. Use the gross_margin verified query template." .
+
+merch:GrossMarginPercent a owl:Class ;
+    rdfs:subClassOf merch:Metric ;
+    rdfs:label "gross_margin_percent" ;
+    skos:definition "Gross margin dollars divided by promo window net sales. Use the gross_margin_percent verified query template." .
