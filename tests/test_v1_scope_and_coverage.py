@@ -8,6 +8,7 @@ from agent.v1_context import set_client
 from agent.v1_engine import handle_v1_request
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql
+from context_api import check_engine_execute, check_engine_retrieve, check_engine_search
 from reading_block import reading_block, with_reading
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,10 +27,12 @@ class Stub:
         self.sql_calls = []
 
     def retrieve(self, messages):
+        check_engine_retrieve(messages)
         self.retrieve_calls += 1
         return self.retrieve_result
 
     def execute_sql(self, statement, tables):
+        check_engine_execute(statement, tables)
         self.sql_calls.append(statement)
         if any("ledger" in str(name) for name in tables):
             ledgers = list(self.ledger_rows)
@@ -40,6 +43,7 @@ class Stub:
         return keyed or rows
 
     def search(self, query, node_type, max_results=20):
+        check_engine_search(query, node_type, max_results)
         self.search_calls += 1
         return []
 
@@ -125,7 +129,7 @@ def test_scoped_role_out_of_scope_denied_before_retrieve(monkeypatch):
 def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
     sql = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
     stub = Stub(
-        {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]},
+        {"answer": with_reading("rows", reading_block("none", "none", operation="breakdown", breakdown="store")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]},
         [{"store_id": "W-101", "net_sales": 10, "region": "Pacific"}],
         [],
     )
@@ -137,14 +141,14 @@ def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
 def test_scoped_exploratory_without_filter_or_with_foreign_rows_is_denied(monkeypatch):
     bare = "SELECT store_id, net_sales, region FROM daily_sales"
     stub = Stub(
-        {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": bare}}}]},
+        {"answer": with_reading("rows", reading_block("none", "none", operation="breakdown", breakdown="store")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": bare}}}]},
         [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}],
         [],
     )
     denied = run(stub, "each store net sales", role="store_ops", monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
     foreign = "SELECT store_id, net_sales, region FROM daily_sales WHERE region = 'Pacific'"
-    stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": foreign}}}]}
+    stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none", operation="breakdown", breakdown="store")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": foreign}}}]}
     stub.sql_rows = [{"store_id": "W-119", "net_sales": 10, "region": "Atlantic"}]
     leaked = run(stub, "each store net sales in Pacific", role="store_ops", monkeypatch=monkeypatch)
     assert leaked["decision"] == "DENIED"
@@ -236,8 +240,16 @@ def test_breakdown_never_returns_official_total(monkeypatch):
         "Blueberry Bash sales lift split by region",
         "show Blueberry Bash sales lift for each store",
     ):
+        stub.retrieve_result["answer"] = with_reading(
+            "Breakdown.",
+            reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="region" if "region" in prompt else "store"),
+        )
         result = run(stub, prompt, role="finance_partner", monkeypatch=monkeypatch)
         assert result["decision"] != "ANSWER", prompt
+    stub.retrieve_result["answer"] = with_reading(
+        "Breakdown.",
+        reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="region", followup="keep"),
+    )
     follow = run(
         stub,
         "break that down",
@@ -260,8 +272,7 @@ def test_recommendation_and_other_period_are_not_official(monkeypatch):
         "what should the company choose after Blueberry Bash",
     ):
         result = run(stub, prompt, monkeypatch=monkeypatch)
-        assert result["decision"] != "ANSWER", prompt
-        assert "Official metrics" in result["message"]
+        assert result["decision"] == "STOP", prompt
     for prompt in (
         "Blueberry Bash sales lift last year",
         "compare Blueberry Bash sales lift with last year's version",

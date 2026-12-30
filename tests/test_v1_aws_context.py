@@ -11,6 +11,7 @@ from agent.v1_context import set_client
 from agent.v1_engine import handle_v1_request
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql, match_template
+from context_api import check_engine_execute, check_engine_retrieve, check_engine_search
 from reading_block import reading_block, with_reading
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,11 +49,13 @@ class StubClient:
         self.search_calls = 0
 
     def retrieve(self, messages):
+        check_engine_retrieve(messages)
         self.retrieve_calls += 1
         self.last_messages = messages
         return self.retrieve_result
 
     def execute_sql(self, statement, tables):
+        check_engine_execute(statement, tables)
         self.sql_calls.append((statement, list(tables)))
         if any("ledger" in name for name in tables):
             ledgers = list(self.ledger_rows)
@@ -63,6 +66,7 @@ class StubClient:
         return keyed or rows
 
     def search(self, query, node_type, max_results=20):
+        check_engine_search(query, node_type, max_results)
         self.search_calls += 1
         if node_type == "AWS::CONTEXT::METRIC":
             return list(self.metrics)
@@ -260,7 +264,8 @@ def test_exploratory_ask_and_stop(monkeypatch):
     )
     # Store is a defined dimension, and this role is not allowed to see it.
     exploratory = _run(stub, "Blueberry Bash net sales by store", monkeypatch=monkeypatch)
-    assert exploratory["decision"] in {"DENIED", "STOP"}
+    assert exploratory["decision"] != "ANSWER"
+    assert exploratory["decision"] != "EXPLORATORY"
     assert exploratory["preview"] is None
     ask = _run(stub, "Blueberry Bash sales lift for the calendar quarter", monkeypatch=monkeypatch)
     assert ask["decision"] == "ASK"

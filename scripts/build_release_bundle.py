@@ -57,6 +57,7 @@ def build(out: Path) -> Path:
         shutil.copyfile(ROOT / "context" / "v1" / "policy.json", function / "policy.json")
         shutil.copyfile(ROOT / "agent" / "v1_sql.py", function / "v1_sql.py")
         shutil.copyfile(ROOT / "agent" / "v1_instruction.py", function / "v1_instruction.py")
+        shutil.copyfile(ROOT / "agent" / "v1_ontology.py", function / "v1_ontology.py")
         subprocess.check_call(
             [sys.executable, "-m", "pip", "install", "--quiet", "--target", str(function), "boto3"]
         )

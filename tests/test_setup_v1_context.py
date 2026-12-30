@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from context_api import ContextApiGuard, check_context_call
 from scripts.setup_v1_context import load_policy, publish_graph, task_id_of, verify_published, wait_for_query
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = load_policy(ROOT / "context" / "v1" / "policy.json")
 
 
-class SetupStub:
+class SetupStub(ContextApiGuard):
     def __init__(self, drop_template="", fail_query_times=0):
         self.drop_template = drop_template
         self.fail_query_times = fail_query_times
@@ -22,6 +23,7 @@ class SetupStub:
         self.queries = 0
 
     def start_task(self, **kwargs):
+        check_context_call("start_task", kwargs)
         self.tasks += 1
         config = kwargs.get("inputConfiguration") or {}
         if "importVerifiedQueries" in config:
@@ -33,11 +35,13 @@ class SetupStub:
         return {"id": f"task-{self.tasks}"}
 
     def get_task(self, **kwargs):
+        check_context_call("get_task", kwargs)
         return {"status": "COMPLETED"}
 
     def create_change_set(self, **kwargs):
+        check_context_call("create_change_set", kwargs)
         for op in kwargs.get("operations") or []:
-            props = ((op.get("put") or {}).get("properties") or {})
+            props = ((op.get("put") or op.get("update") or {}).get("properties") or {})
             metric = ((props.get("metricId") or {}).get("stringValue"))
             if metric:
                 self.metrics.append(metric)
@@ -47,6 +51,7 @@ class SetupStub:
         return {"status": "SUCCEEDED"}
 
     def search_agent_context(self, **kwargs):
+        check_context_call("search_agent_context", kwargs)
         node = (((kwargs.get("filter") or {}).get("equalTo") or {}).get("value") or {}).get("stringValue")
         items = []
         if node == "AWS::CONTEXT::METRIC":
@@ -58,6 +63,7 @@ class SetupStub:
         return {"items": items}
 
     def execute_sql(self, **kwargs):
+        check_context_call("execute_sql", kwargs)
         self.queries += 1
         if self.queries <= self.fail_query_times:
             raise RuntimeError("No authorized DataAccessRole is configured")

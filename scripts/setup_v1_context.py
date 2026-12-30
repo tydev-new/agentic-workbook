@@ -30,6 +30,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent.v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+from agent.v1_ontology import reuse_ontology
 
 DEFAULT_POLICY = ROOT / "context" / "v1" / "policy.json"
 DEFAULT_ONTOLOGY = ROOT / "context" / "v1" / "ontology.ttl"
@@ -95,45 +96,70 @@ def verified_queries(policy: dict, account: str, aws_region: str, database: str)
     return items
 
 
-def metric_operations(policy: dict) -> list[dict]:
+def _node_ids(client, agent_id: str, node_type: str) -> dict[str, str]:
+    response = client.search_agent_context(
+        agentContextId=agent_id,
+        query=node_type,
+        searchType="AUTO",
+        maxResults=20,
+        filter={"equalTo": {"key": "nodeType", "value": {"stringValue": node_type}}},
+    )
+    found = {}
+    for item in response.get("items") or []:
+        node_id = str(item.get("nodeId") or "")
+        properties = item.get("properties") or {}
+        metric = ((properties.get("metricId") or {}).get("stringValue")) or ""
+        key = metric or node_id
+        if node_id:
+            found[key] = node_id
+            found[node_id] = node_id
+    return found
+
+
+def _write_op(node_id: str, properties: dict, exists: bool) -> dict:
+    kind = "update" if exists else "put"
+    return {kind: {"entity": {"nodeId": node_id}, "properties": properties}}
+
+
+def metric_operations(policy: dict, existing_metrics: dict | None = None, existing_instruction: str = "") -> list[dict]:
+    existing_metrics = existing_metrics or {}
     ops = []
     for metric_id, spec in (policy.get("metrics") or {}).items():
+        node_id = existing_metrics.get(metric_id) or existing_metrics.get(f"metric:{metric_id}") or f"metric:{metric_id}"
         ops.append(
-            {
-                "put": {
-                    "entity": {"nodeId": f"metric:{metric_id}"},
-                    "properties": {
-                        "nodeType": _sv("AWS::CONTEXT::METRIC"),
-                        "metricId": _sv(metric_id),
-                        "name": _sv(metric_id),
-                        "formula": _sv(str(spec.get("formula") or "")),
-                        "description": _sv(str(spec.get("definition") or "")),
-                        "source": _sv(str(spec.get("source") or "")),
-                    },
-                }
-            }
+            _write_op(
+                node_id,
+                {
+                    "nodeType": _sv("AWS::CONTEXT::METRIC"),
+                    "metricId": _sv(metric_id),
+                    "name": _sv(metric_id),
+                    "formula": _sv(str(spec.get("formula") or "")),
+                    "description": _sv(str(spec.get("definition") or "")),
+                    "source": _sv(str(spec.get("source") or "")),
+                },
+                bool(existing_metrics.get(metric_id) or existing_metrics.get(f"metric:{metric_id}")),
+            )
         )
     instruction = build_retrieval_instruction(policy, _ONTOLOGY_TEXT)
     if instruction:
+        node_id = existing_instruction or "https://ontology.context.aws.dev/retrievalInstruction:default"
         ops.append(
-            {
-                "put": {
-                    "entity": {"nodeId": "https://ontology.context.aws.dev/retrievalInstruction:default"},
-                    "properties": {
-                        "nodeType": _sv("AWS::CONTEXT::RETRIEVAL_INSTRUCTION"),
-                        "retrievalInstructionId": _sv("default"),
-                        "retrievalInstructionText": _sv(instruction),
-                    },
-                }
-            }
+            _write_op(
+                node_id,
+                {
+                    "nodeType": _sv("AWS::CONTEXT::RETRIEVAL_INSTRUCTION"),
+                    "retrievalInstructionId": _sv("default"),
+                    "retrievalInstructionText": _sv(instruction),
+                },
+                bool(existing_instruction),
+            )
         )
     return ops
 
 
-def ensure_ontology(client, name: str, ttl: str, ontology_id: str = "") -> str:
+def ensure_ontology(client, name: str, ttl: str, ontology_id: str = "", policy: dict | None = None, allow_mismatch: bool = False) -> str:
     if ontology_id:
-        client.update_ontology(ontologyId=ontology_id, source=ttl, sourceFormat="TURTLE")
-        return ontology_id
+        return reuse_ontology(client, ontology_id, ttl, policy or {}, allow_mismatch)
     created = client.create_ontology(
         name=name,
         description="AgenticWorkbook V1 ontology.",
@@ -279,7 +305,13 @@ def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account
         status = _wait_task(client, agent_id, task_id_of(task))
         if status not in {"SUCCEEDED", "COMPLETED"}:
             raise SystemExit(f"Verified query import status {status or 'unknown'}")
-    client.create_change_set(agentContextId=agent_id, operations=metric_operations(policy))
+    existing_metrics = _node_ids(client, agent_id, "AWS::CONTEXT::METRIC")
+    instruction_nodes = _node_ids(client, agent_id, "AWS::CONTEXT::RETRIEVAL_INSTRUCTION")
+    existing_instruction = next(iter(instruction_nodes.values()), "")
+    client.create_change_set(
+        agentContextId=agent_id,
+        operations=metric_operations(policy, existing_metrics, existing_instruction),
+    )
     verify_published(client, agent_id, policy)
 
 
@@ -291,7 +323,14 @@ def setup(client, args) -> dict:
     global _ONTOLOGY_TEXT
     ttl = Path(args.ontology).read_text(encoding="utf-8")
     _ONTOLOGY_TEXT = ttl
-    ontology_id = ensure_ontology(client, args.ontology_name, ttl, args.ontology_id)
+    ontology_id = ensure_ontology(
+        client,
+        args.ontology_name,
+        ttl,
+        args.ontology_id,
+        policy,
+        bool(getattr(args, "allow_ontology_mismatch", False)),
+    )
     connection_id = ensure_connection(
         client,
         args.connection_name,
@@ -338,6 +377,7 @@ def parse_args(argv=None):
     parser.add_argument("--ontology", default=os.environ.get("ONTOLOGY_PATH", str(DEFAULT_ONTOLOGY)))
     parser.add_argument("--dry-run", action="store_true", help="Print planned names and exit without calling AWS.")
     parser.add_argument("--overwrite-instruction", action="store_true", help="Replace a retrieval instruction that this setup did not write.")
+    parser.add_argument("--allow-ontology-mismatch", action="store_true", help="Reuse a given ontology even when its definitions differ from the policy.")
     return parser.parse_args(argv)
 
 

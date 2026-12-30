@@ -208,6 +208,8 @@ These are in the repo and need AWS before they do useful work:
 - V1 should use its own AWS Context agent context. The retrieval instruction belongs to the whole agent context.
 - An official answer needs a valid `READING` block from the retrieval agent. If the live agent omits that block, the checker asks instead of publishing a number.
 - The proposed retrieval instruction has not been run live. It must be tested on the development half before use.
+- A difference over more than two items reports every pair, labeled as the first item minus the second.
+- The context API cannot update an ontology. Setup reuses a given ontology id, and a changed definition needs a new ontology.
 - Denied, stopped, and clarification replies use fixed messages and do not repeat the retrieval agent text.
 - User identity is not passed through to AWS Context. Role checks stay in this runtime.
 - Team roles come from add-in settings and are not verified sign-in.

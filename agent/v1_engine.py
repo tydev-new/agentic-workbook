@@ -112,13 +112,9 @@ def _deny_before_retrieve(prompt: str, role: str, policy: dict, history=None) ->
     perms = role_permissions(policy, role)
     if not perms.get("official") and not perms.get("exploratory"):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
-    history_text = _history_text(history)
-    if requested_restricted(prompt, policy, role) or (history_text and requested_restricted(history_text, policy, role) and not prompt):
-        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
     if requested_restricted(prompt, policy, role):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
-    history_blob = _history_text(history)
-    if question_out_of_scope(prompt, policy, role) or question_out_of_scope(history_blob, policy, role):
+    if question_out_of_scope(prompt, policy, role):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for that scope.")
     return None
 
@@ -307,7 +303,13 @@ def _official_answer(policy, metric_id, rows, sql, definition, source, request=N
     if "compare" in operations and len(values_only) >= 2:
         derived += " Compared values: " + ", ".join(_format_value(spec, item) for item in values_only) + "."
     if "difference" in operations and len(values_only) >= 2:
-        derived += f" Difference: {_format_value(spec, values_only[0] - values_only[1])}."
+        pairs = []
+        for left in range(len(values_only)):
+            for right in range(left + 1, len(values_only)):
+                pairs.append(
+                    f"{names[left]} minus {names[right]}: {_format_value(spec, values_only[left] - values_only[right])}"
+                )
+        derived += " Difference: " + "; ".join(pairs) + "."
     if "ratio" in operations and len(values_only) == 2 and values_only[1] != 0:
         derived += f" Ratio: {values_only[0] / values_only[1]:.2f}."
     if "rank" in operations:
@@ -426,12 +428,11 @@ def handle_v1_request(payload: dict, client=None) -> dict:
             return _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, blocked.get("metric"), role)
         return blocked
 
-    if any(phrase in lowered for phrase in missing_phrases + unavailable_phrases):
-        return _result("STOP", "missing_data", "The requested data is missing. No estimate is used.")
-
     try:
         reading = parse_reading(answer_text, policy)
     except ReadingError:
+        if any(phrase in lowered for phrase in missing_phrases + unavailable_phrases):
+            return _result("STOP", "missing_data", "The requested data is missing. No estimate is used.")
         return _result("ASK", "missing_reading", "The reading block is missing or not valid. No official answer is used.")
 
     if reading.get("used_all") and not reading.get("items_included"):
@@ -461,6 +462,9 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     follow_block = _followup_block(prompt, history, policy, reading)
     if follow_block:
         return follow_block
+    carried = _carried_restriction(prompt, history, policy, role, reading)
+    if carried:
+        return carried
 
     metrics = list(reading.get("metrics") or [])
     if not metrics:
@@ -480,10 +484,13 @@ def handle_v1_request(payload: dict, client=None) -> dict:
 
     operations = list(reading.get("operations") or [])
     breakdown_id = str(reading.get("breakdown") or "")
-    asked_breakdown = detect_breakdown(prompt, policy)
-    if "breakdown" in operations or breakdown_id or asked_breakdown:
-        dimension_id = breakdown_id or str((asked_breakdown or {}).get("id") or "")
-        dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == dimension_id), None)
+    mentioned = _question_breakdown(prompt, policy)
+    if mentioned and not breakdown_id:
+        return _result("ASK", "reading_conflict", "The question asks for a breakdown the reading does not declare.")
+    if breakdown_id and not mentioned and "breakdown" not in operations:
+        return _result("ASK", "reading_conflict", "The reading names a breakdown the latest message did not ask for.")
+    if "breakdown" in operations or breakdown_id:
+        dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == breakdown_id), None)
         if not dimension:
             return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
         return _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, dimension)
@@ -528,7 +535,7 @@ def _block_from_phrases(prompt: str, policy: dict) -> dict | None:
         message = str(recommendation.get("message") or "That asks for a recommendation.")
         if labels:
             message += " Official metrics that can be answered: " + ", ".join(labels) + "."
-        return _result("ASK", "recommendation", message)
+        return _result("STOP", "recommendation", message)
     ask_hit = _first_match(compile_patterns(policy.get("ask_patterns")), prompt)
     if ask_hit:
         return _result("ASK", ask_hit.get("reason") or "ambiguous", ask_hit.get("message") or "Please clarify the question.")
@@ -696,11 +703,40 @@ def _filter_outcome(runtime, policy, prompt, source_queries, role, filters) -> d
     return _breakdown_outcome(runtime, policy, prompt, "", source_queries, role, dimension)
 
 
+def _question_breakdown(prompt: str, policy: dict) -> str:
+    """Return a dimension id only to detect a mismatch with the reading."""
+    found = detect_breakdown(prompt, policy)
+    if not found:
+        return ""
+    dimension_id = str(found.get("id") or "")
+    if dimension_id == "breakdown":
+        return "breakdown"
+    return dimension_id
+
+
+def _carried_restriction(prompt, history, policy, role, reading) -> dict | None:
+    if not history or reading.get("followup") not in {"keep", "add"}:
+        return None
+    perms = role_permissions(policy, role)
+    allowed = {str(item) for item in perms.get("metrics") or []}
+    for metric_id in reading.get("metrics") or []:
+        spec = (policy.get("metrics") or {}).get(metric_id) or {}
+        if allowed and metric_id not in allowed:
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
+        if spec.get("restricted") and metric_id not in allowed:
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
+    if _reading_scope_denied(reading, policy, role):
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that scope.")
+    return None
+
+
 def _lower_or_stop(runtime, policy, prompt, answer_text, source_queries, role, reading) -> dict:
-    asked = detect_breakdown(prompt, policy)
-    if reading.get("breakdown") or asked or "breakdown" in (reading.get("operations") or []):
-        dimension_id = reading.get("breakdown") or str((asked or {}).get("id") or "")
-        dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == dimension_id), None)
+    mentioned = _question_breakdown(prompt, policy)
+    breakdown_id = str(reading.get("breakdown") or "")
+    if mentioned and not breakdown_id:
+        return _result("ASK", "reading_conflict", "The question asks for a breakdown the reading does not declare.")
+    if breakdown_id or "breakdown" in (reading.get("operations") or []):
+        dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == breakdown_id), None)
         if not dimension:
             return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
         return _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, dimension)

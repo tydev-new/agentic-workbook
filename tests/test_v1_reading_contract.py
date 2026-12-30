@@ -11,7 +11,9 @@ from agent.v1_engine import handle_v1_request
 from agent.v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
 from agent.v1_policy import load_policy
 from agent.v1_sql import bind_subject_sql
+from context_api import check_engine_execute, check_engine_retrieve, check_engine_search
 from reading_block import reading_block, with_reading
+from context_api import ContextApiGuard, check_context_call
 from scripts.setup_v1_context import ensure_ontology, publish_graph
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,10 +30,12 @@ class Stub:
         self.sql_calls = []
 
     def retrieve(self, messages):
+        check_engine_retrieve(messages)
         self.last_messages = messages
         return self.retrieve_result
 
     def execute_sql(self, statement, tables):
+        check_engine_execute(statement, tables)
         self.sql_calls.append((statement, list(tables)))
         if any("ledger" in str(name) for name in tables):
             return list(self.ledger_rows)
@@ -40,6 +44,7 @@ class Stub:
         return keyed or rows
 
     def search(self, query, node_type, max_results=20):
+        check_engine_search(query, node_type, max_results)
         return []
 
 
@@ -272,6 +277,10 @@ def test_restricted_breakdown_only_when_asked(monkeypatch):
     stub = Stub(retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])), rows, ledgers)
     plain = run(stub, "Blueberry Bash sales lift for the approved window.", role="merchandising_analyst", monkeypatch=monkeypatch)
     assert plain["decision"] == "ANSWER"
+    stub.retrieve_result = retrieve(
+        _sql(GROCERY, "sales_lift", "PR-2602"),
+        reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="region"),
+    )
     asked = run(stub, "Blueberry Bash sales lift by region.", role="merchandising_analyst", monkeypatch=monkeypatch)
     assert asked["decision"] == "DENIED"
 
@@ -306,7 +315,7 @@ def test_scope_on_official_and_exploratory_paths(monkeypatch, tmp_path):
 
     exploratory_sql = 'SELECT store_id, net_sales, "st"."region" FROM daily_sales AS st WHERE "st"."region" = \'Pacific\''
     stub.retrieve_result = {
-        "answer": with_reading("rows", reading_block(["PR-2602"], "none")),
+        "answer": with_reading("rows", reading_block(["PR-2602"], "none", operation="breakdown", breakdown="store")),
         "retrievedContext": [{"nodeId": "q", "properties": {"sourceQuery": {"stringValue": exploratory_sql}}}],
     }
     stub.sql_rows = [{"store_id": "S1", "net_sales": 4, "region": "Pacific"}]
@@ -315,7 +324,7 @@ def test_scope_on_official_and_exploratory_paths(monkeypatch, tmp_path):
     assert stub.sql_calls[-1][1]
     assert "Pacific" in stub.sql_calls[-1][0]
     stub.retrieve_result = {
-        "answer": with_reading("rows", reading_block(["PR-2602"], "none")),
+        "answer": with_reading("rows", reading_block(["PR-2602"], "none", operation="breakdown", breakdown="store")),
         "retrievedContext": [
             {
                 "nodeId": "q",
@@ -531,6 +540,173 @@ def test_fixed_messages_do_not_include_agent_text(monkeypatch):
     assert "SECRET AGENT TEXT" not in denied["message"]
 
 
+def test_advice_stops_from_phrase_or_reading(monkeypatch):
+    rows, ledgers = grocery_rows()
+    stub = Stub(retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])), rows, ledgers)
+    phrase = run(stub, "should we keep Blueberry Bash", monkeypatch=monkeypatch)
+    assert phrase["decision"] == "STOP"
+    stub.retrieve_result = retrieve(
+        _sql(GROCERY, "sales_lift", "PR-2602"),
+        reading_block(["PR-2602"], ["sales_lift"], advice="yes"),
+    )
+    reading = run(stub, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
+    assert reading["decision"] == "STOP"
+    library = Stub(
+        retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"], advice="yes"), "hold_fill_rate"),
+        [_lrow()],
+        [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
+    )
+    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "STOP"
+
+
+def test_plain_question_is_not_lowered_by_breakdown_words_absent(monkeypatch):
+    rows, ledgers = grocery_rows()
+    stub = Stub(retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])), rows, ledgers)
+    plain = run(stub, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
+    assert plain["decision"] == "ANSWER"
+    mismatch = run(stub, "Blueberry Bash sales lift by region", monkeypatch=monkeypatch)
+    assert mismatch["decision"] == "ASK"
+    library = Stub(
+        retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"]), "hold_fill_rate"),
+        [_lrow()],
+        [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
+    )
+    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "ANSWER"
+
+
+def test_difference_labels_every_pair(monkeypatch):
+    rows, ledgers = grocery_rows()
+    stub = Stub(
+        retrieve(
+            _sql(GROCERY, "sales_lift", "PR-2602"),
+            reading_block(["PR-2501", "PR-2602", "PR-2603"], ["sales_lift"], operation="difference"),
+        ),
+        rows,
+        ledgers,
+    )
+    result = run(stub, "sales lift differences for Winter Citrus Push, Blueberry Bash, and Grape Glow", monkeypatch=monkeypatch)
+    assert result["decision"] == "ANSWER"
+    assert "Winter Citrus Push minus Blueberry Bash:" in result["message"]
+    assert "Winter Citrus Push minus Grape Glow:" in result["message"]
+    assert "Grape Glow minus Blueberry Bash:" in result["message"] or "Blueberry Bash minus Grape Glow:" in result["message"]
+    library_rows = [_lrow(), _lrow("LB-102", "Winter Catalog", 0.4), _lrow("LB-103", "Summer Stories", 0.55)]
+    library_ledgers = [
+        {"campaign_id": item, "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}
+        for item in ("LB-101", "LB-102", "LB-103")
+    ]
+    library = Stub(
+        retrieve(
+            _sql(LIBRARY, "hold_fill_rate", "LB-101"),
+            reading_block(["LB-101", "LB-102", "LB-103"], ["hold_fill_rate"], operation="difference"),
+            "hold_fill_rate",
+        ),
+        library_rows,
+        library_ledgers,
+    )
+    ranked = run(library, "hold fill rate differences across the three campaigns", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert ranked["decision"] == "ANSWER"
+    assert "Summer Reading minus Winter Catalog:" in ranked["message"]
+    assert "Summer Reading minus Summer Stories:" in ranked["message"]
+    assert "Winter Catalog minus Summer Stories:" in ranked["message"]
+
+
+def test_history_restriction_does_not_block_a_later_allowed_question(monkeypatch, tmp_path):
+    rows, ledgers = grocery_rows()
+    stub = Stub(retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])), rows, ledgers)
+    later = run(
+        stub,
+        "Blueberry Bash sales lift",
+        role="store_ops",
+        history=[{"role": "user", "content": "Blueberry Bash gross margin"}],
+        monkeypatch=monkeypatch,
+    )
+    # store_ops cannot run official reports, so this later question is still denied on its own.
+    assert later["decision"] == "DENIED"
+    allowed = run(
+        stub,
+        "Blueberry Bash sales lift",
+        history=[{"role": "user", "content": "Export shopper emails"}],
+        monkeypatch=monkeypatch,
+    )
+    assert allowed["decision"] == "ANSWER"
+    stub.retrieve_result = retrieve(
+        _sql(GROCERY, "gross_margin", "PR-2602"),
+        reading_block(["PR-2602"], ["gross_margin"], followup="keep"),
+        "gross_margin",
+    )
+    limited = deepcopy(GROCERY)
+    limited["role_permissions"]["merchandising_analyst"]["metrics"] = ["sales_lift"]
+    path = None
+    path = tmp_path / "limited.json"
+    path.write_text(json.dumps(limited), encoding="utf-8")
+    carried = run(
+        stub,
+        "same metric again",
+        history=[{"role": "user", "content": "Blueberry Bash gross margin"}],
+        policy_path=path,
+        monkeypatch=monkeypatch,
+    )
+    assert carried["decision"] == "DENIED"
+    library = Stub(
+        retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"]), "hold_fill_rate"),
+        [_lrow()],
+        [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
+    )
+    assert run(
+        library,
+        "Summer Reading hold fill rate",
+        role="librarian",
+        history=[{"role": "user", "content": "patron emails"}],
+        policy_path=LIBRARY_PATH,
+        monkeypatch=monkeypatch,
+    )["decision"] == "ANSWER"
+
+
+def test_valid_reading_ignores_loose_missing_words(monkeypatch):
+    rows, ledgers = grocery_rows()
+    stub = Stub(
+        retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])),
+        rows,
+        ledgers,
+    )
+    stub.retrieve_result["answer"] = with_reading(
+        "A related note was unavailable, but the approved query ran.",
+        reading_block(["PR-2602"], ["sales_lift"]),
+    )
+    result = run(stub, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
+    assert result["decision"] == "ANSWER"
+    assert result["preview"]["value"] is not None
+    library = Stub(
+        {
+            "answer": with_reading("The side note is missing.", reading_block(["LB-101"], ["hold_fill_rate"])),
+            "retrievedContext": [{"nodeId": "q", "properties": {"sourceQuery": {"stringValue": _sql(LIBRARY, "hold_fill_rate", "LB-101")}}}],
+        },
+        [_lrow()],
+        [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
+    )
+    library_result = run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
+    assert library_result["decision"] == "ANSWER"
+
+
+def test_fake_client_rejects_unknown_ontology_update():
+    stub = OntologyStub()
+    try:
+        stub.update_ontology(ontologyId="onto-1")
+    except AssertionError as error:
+        assert "update_ontology" in str(error)
+    else:
+        raise AssertionError("update_ontology must be rejected")
+
+
+def test_second_publish_updates_existing_instruction():
+    stub = SetupRunStub()
+    publish_graph(stub, "agent", "onto", GROCERY, "acct", "region", "db")
+    publish_graph(stub, "agent", "onto", GROCERY, "acct", "region", "db")
+    kinds = [next(iter(op)) for op in stub.last_operations]
+    assert "update" in kinds
+    assert "put" not in kinds
+
+
 def test_instruction_is_built_from_policy_fields():
     text = build_retrieval_instruction(GROCERY)
     assert INSTRUCTION_MARK in text
@@ -548,28 +724,36 @@ def test_instruction_is_built_from_policy_fields():
     assert "branch" in library
 
 
-class OntologyStub:
-    def __init__(self):
+class OntologyStub(ContextApiGuard):
+    def __init__(self, source=""):
         self.created = 0
-        self.updated = 0
+        self.source = source
 
-    def update_ontology(self, **kwargs):
-        self.updated += 1
-        return {}
+    def get_ontology(self, **kwargs):
+        check_context_call("get_ontology", kwargs)
+        return {"id": kwargs["ontologyId"], "status": "PUBLISHED", "source": self.source}
 
     def create_ontology(self, **kwargs):
+        check_context_call("create_ontology", kwargs)
         self.created += 1
         return {"id": "new"}
 
 
 def test_given_ontology_id_is_not_replaced():
-    stub = OntologyStub()
-    assert ensure_ontology(stub, "default-name", "ttl", "onto-1") == "onto-1"
-    assert stub.updated == 1
+    stub = OntologyStub(source="sales_lift gross_margin gross_margin_percent")
+    ttl = "sales_lift gross_margin gross_margin_percent"
+    assert ensure_ontology(stub, "default-name", ttl, "onto-1", GROCERY) == "onto-1"
     assert stub.created == 0
+    mismatch = OntologyStub(source="sales_lift gross_margin gross_margin_percent changed")
+    try:
+        ensure_ontology(mismatch, "default-name", ttl, "onto-1", GROCERY)
+    except RuntimeError as error:
+        assert "new ontology" in str(error)
+    else:
+        raise AssertionError("a changed ontology must stop setup")
 
 
-class SetupRunStub:
+class SetupRunStub(ContextApiGuard):
     def __init__(self):
         self.created_ontologies = 0
         self.updated_ontologies = 0
@@ -578,14 +762,13 @@ class SetupRunStub:
         self.metrics = []
         self.tasks = 0
 
-    def update_ontology(self, **kwargs):
-        self.updated_ontologies += 1
-
     def create_ontology(self, **kwargs):
+        check_context_call("create_ontology", kwargs)
         self.created_ontologies += 1
         return {"id": "onto"}
 
     def start_task(self, **kwargs):
+        check_context_call("start_task", kwargs)
         self.tasks += 1
         config = kwargs.get("inputConfiguration") or {}
         if "importVerifiedQueries" in config:
@@ -596,11 +779,14 @@ class SetupRunStub:
         return {"id": f"task-{self.tasks}"}
 
     def get_task(self, **kwargs):
+        check_context_call("get_task", kwargs)
         return {"status": "COMPLETED"}
 
     def create_change_set(self, **kwargs):
-        for op in kwargs.get("operations") or []:
-            props = ((op.get("put") or {}).get("properties") or {})
+        check_context_call("create_change_set", kwargs)
+        self.last_operations = kwargs.get("operations") or []
+        for op in self.last_operations:
+            props = ((op.get("put") or op.get("update") or {}).get("properties") or {})
             metric = (props.get("metricId") or {}).get("stringValue")
             if metric and metric not in self.metrics:
                 self.metrics.append(metric)
@@ -609,13 +795,14 @@ class SetupRunStub:
                 self.instruction = text
 
     def search_agent_context(self, **kwargs):
+        check_context_call("search_agent_context", kwargs)
         node = (((kwargs.get("filter") or {}).get("equalTo") or {}).get("value") or {}).get("stringValue")
         if node == "AWS::CONTEXT::METRIC":
-            return {"items": [{"metric": item} for item in self.metrics]}
+            return {"items": [{"nodeId": f"metric:{item}", "metric": item, "properties": {"metricId": {"stringValue": item}}} for item in self.metrics]}
         if node == "AWS::CONTEXT::VALID_SQL":
             return {"items": [{"template": item} for item in self.templates]}
         if node == "AWS::CONTEXT::RETRIEVAL_INSTRUCTION" and self.instruction:
-            return {"items": [{"text": self.instruction}]}
+            return {"items": [{"nodeId": "instruction:default", "text": self.instruction}]}
         return {"items": []}
 
 

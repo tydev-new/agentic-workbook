@@ -84,7 +84,7 @@ export INGESTION_ROLE_ARN=<INGESTION_ROLE_ARN>
 python scripts/setup_v1_context.py
 ```
 
-Optional ids, when the ontology, connection, or agent context already exist: `ONTOLOGY_ID`, `CONNECTION_ID`, `AGENT_CONTEXT_ID`. If `ONTOLOGY_ID` is set, setup updates that ontology and does not create a second one. Optional policy and ontology paths: `POLICY_PATH`, `ONTOLOGY_PATH`. `python scripts/setup_v1_context.py --dry-run` prints the metric and template ids and does not call AWS.
+Optional ids, when the ontology, connection, or agent context already exist: `ONTOLOGY_ID`, `CONNECTION_ID`, `AGENT_CONTEXT_ID`. If `ONTOLOGY_ID` is set, setup reuses that ontology and does not create a second one. The context API cannot update an ontology. If the stored definitions differ from the policy, setup stops and says a new ontology is needed, unless `--allow-ontology-mismatch` is passed. Optional policy and ontology paths: `POLICY_PATH`, `ONTOLOGY_PATH`. `python scripts/setup_v1_context.py --dry-run` prints the metric and template ids and does not call AWS.
 
 Use a dedicated agent context for V1. The retrieval instruction applies to the whole agent context. Setup writes that instruction from the policy file and ontology, including the subject type, default period, breakdown dimensions, and the `READING` block the agent must return. The generated instruction must stay within 2048 characters. Setup refuses to replace a retrieval instruction it did not write, unless you pass `--overwrite-instruction`. Running setup again with the same ids updates the existing graph.
 

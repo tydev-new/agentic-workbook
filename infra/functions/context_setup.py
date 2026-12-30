@@ -21,8 +21,10 @@ HERE = Path(__file__).resolve().parent
 
 try:
     from v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+    from v1_ontology import ontology_problem, reuse_ontology
 except ImportError:
     from agent.v1_instruction import INSTRUCTION_MARK, build_retrieval_instruction
+    from agent.v1_ontology import ontology_problem, reuse_ontology
 
 
 def _send(event: dict, context, status: str, data: dict, physical_id: str, reason: str = "") -> None:
@@ -164,12 +166,32 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
         status = _wait_task(client, agent_id, _task_id(task))
         if status not in {"SUCCEEDED", "COMPLETED"}:
             raise RuntimeError(f"verified query import status {status or 'unknown'}")
+    def _existing(node_type):
+        response = client.search_agent_context(
+            agentContextId=agent_id,
+            query=node_type,
+            searchType="AUTO",
+            maxResults=20,
+            filter={"equalTo": {"key": "nodeType", "value": {"stringValue": node_type}}},
+        )
+        found = {}
+        for item in response.get("items") or []:
+            node_id = str(item.get("nodeId") or "")
+            metric = (((item.get("properties") or {}).get("metricId") or {}).get("stringValue")) or ""
+            if node_id:
+                found[metric or node_id] = node_id
+        return found
+
+    existing_metrics = _existing("AWS::CONTEXT::METRIC")
+    existing_instruction = next(iter(_existing("AWS::CONTEXT::RETRIEVAL_INSTRUCTION").values()), "")
     ops = []
     for metric_id, spec in (policy.get("metrics") or {}).items():
+        node_id = existing_metrics.get(metric_id) or f"metric:{metric_id}"
+        kind = "update" if metric_id in existing_metrics else "put"
         ops.append(
             {
-                "put": {
-                    "entity": {"nodeId": f"metric:{metric_id}"},
+                kind: {
+                    "entity": {"nodeId": node_id},
                     "properties": {
                         "nodeType": _sv("AWS::CONTEXT::METRIC"),
                         "metricId": _sv(metric_id),
@@ -193,10 +215,12 @@ def publish_v1(client, agent_id: str, ontology_id: str, account: str, region: st
         ontology_text = ttl_path.read_text(encoding="utf-8")
     instruction = build_retrieval_instruction(policy, ontology_text)
     if instruction:
+        node_id = existing_instruction or "https://ontology.context.aws.dev/retrievalInstruction:default"
+        kind = "update" if existing_instruction else "put"
         ops.append(
             {
-                "put": {
-                    "entity": {"nodeId": "https://ontology.context.aws.dev/retrievalInstruction:default"},
+                kind: {
+                    "entity": {"nodeId": node_id},
                     "properties": {
                         "nodeType": _sv("AWS::CONTEXT::RETRIEVAL_INSTRUCTION"),
                         "retrievalInstructionId": _sv("default"),
@@ -322,15 +346,36 @@ def handler(event, context):
             client = boto3.client("context", region_name=region)
             props = event["ResourceProperties"]
             ttl_path = HERE / "v1_ontology.ttl"
-            if ttl_path.is_file():
-                try:
-                    client.update_ontology(
-                        ontologyId=ontology_id,
-                        source=ttl_path.read_text(encoding="utf-8"),
+            ttl = ttl_path.read_text(encoding="utf-8") if ttl_path.is_file() else ""
+            policy = _policy()
+            if ttl:
+                info = client.get_ontology(ontologyId=ontology_id, sourceFormat="TURTLE")
+                problem = ontology_problem(info, ttl, policy)
+                if problem:
+                    created = client.create_ontology(
+                        name=info.get("name") or "agenticworkbook-v1-ontology",
+                        description="AgenticWorkbook V1 ontology.",
+                        source=ttl,
                         sourceFormat="TURTLE",
                     )
-                except Exception as error:
-                    print(f"ontology update warning: {type(error).__name__}")
+                    new_id = created["id"]
+                    current = client.get_agent_context(agentContextId=agent_id)
+                    mappings = current.get("connectionMappings") or [
+                        {"connectionId": connection_id, "ontologyMappings": [{"ontologyId": new_id}]}
+                    ]
+                    for mapping in mappings:
+                        mapping["ontologyMappings"] = [{"ontologyId": new_id}]
+                    client.update_agent_context(agentContextId=agent_id, connectionMappings=mappings)
+                    publish_v1(client, agent_id, new_id, account, region, props["GlueDatabase"], connection_id)
+                    try:
+                        client.delete_ontology(ontologyId=ontology_id)
+                    except Exception as error:
+                        print(f"old ontology delete warning: {type(error).__name__}")
+                    physical_id = "|".join([agent_id, connection_id, new_id])
+                    data = {"AgentContextId": agent_id, "ConnectionId": connection_id}
+                    _send(event, context, "SUCCESS", data, physical_id)
+                    return
+                reuse_ontology(client, ontology_id, ttl, policy)
             publish_v1(client, agent_id, ontology_id, account, region, props["GlueDatabase"], connection_id)
             data = {"AgentContextId": agent_id, "ConnectionId": connection_id}
         else:

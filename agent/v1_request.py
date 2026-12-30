@@ -387,15 +387,6 @@ def requested_restricted(prompt: str, policy: dict, role: str) -> bool:
     column = detect_unofficial_column(prompt, policy)
     if column and allowed_columns and column not in allowed_columns and not perms.get("official"):
         return True
-    breakdown = detect_breakdown(prompt, policy)
-    if breakdown:
-        official = bool(breakdown.get("official"))
-        official_roles = {str(item).strip().lower() for item in breakdown.get("official_roles") or []}
-        exploratory_roles = {str(item).strip().lower() for item in breakdown.get("exploratory_roles") or []}
-        if official and official_roles and role not in official_roles:
-            return True
-        if not official and exploratory_roles and role not in exploratory_roles and role not in official_roles:
-            return True
     return False
 
 
