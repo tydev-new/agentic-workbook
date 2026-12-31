@@ -10,17 +10,23 @@ model never supplies an official number and never picks the outcome.
 
 from __future__ import annotations
 
+import contextvars
+
+import json
 import math
+import time
+import re
 import os
 from datetime import date
 
 
-from agent.sheets import _sourced, _write, provenance
+from agent.sheets import _sourced, _write, build_lineage, provenance
 from agent.v1_context import (
     build_messages,
     extract_source_queries,
     get_client,
 )
+from agent.v1_access import check_executed, dimension_status, load_access_policy, strip_unallowed_returned_columns
 from agent.v1_policy import (
     catalog_by_id,
     compile_patterns,
@@ -31,11 +37,6 @@ from agent.v1_policy import (
 
 from agent.v1_reading import ReadingError, exact_named_items, exact_named_metrics, parse_reading
 from agent.v1_request import (
-    detect_breakdown,
-    detect_recommendation,
-    detect_unofficial_column,
-    detect_unsupported,
-    requested_restricted,
     role_permissions,
     subject_names,
 )
@@ -44,11 +45,18 @@ from agent.v1_scope import (
     is_catalog_lookup,
     question_out_of_scope,
     restricted_output_columns,
+    restricted_row_columns,
+    dimension_permission_block,
+    guard_exploratory_measures,
     role_scope,
+    prove_result_scope,
     rows_within_scope,
     tables_from_sql,
 )
 from agent.v1_sql import bind_subject_sql, is_read_only
+
+_CURRENT_READING = contextvars.ContextVar("v1_reading", default=None)
+_CARRIED_NOTE = contextvars.ContextVar("v1_carried", default="")
 
 OUTCOME_BY_DECISION = {
     "ANSWER": "official",
@@ -101,10 +109,7 @@ def _first_match(patterns: list[dict], text: str) -> dict | None:
 
 
 def _deny_before_retrieve(prompt: str, role: str, policy: dict, history=None) -> dict | None:
-    denied = compile_patterns(policy.get("denied_patterns"))
-    hit = _first_match(denied, prompt)
-    if hit:
-        return _result("DENIED", hit.get("reason") or "denied", hit.get("message") or "This request is denied.")
+    del prompt, history
     if not role:
         return _result("DENIED", "denied", "Sign in required. No role was provided, so no data is returned.")
     if role not in known_roles(policy):
@@ -112,12 +117,18 @@ def _deny_before_retrieve(prompt: str, role: str, policy: dict, history=None) ->
     perms = role_permissions(policy, role)
     if not perms.get("official") and not perms.get("exploratory"):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
-    if requested_restricted(prompt, policy, role):
-        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that data.")
-    if question_out_of_scope(prompt, policy, role):
-        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that scope.")
     return None
 
+
+
+def official_metrics_line(policy: dict) -> str:
+    """Official metric ids from the loaded catalog: the synced local policy plus AWS Context metric nodes.
+
+    The retrieval instruction stored in AWS Context has a 2048 character limit, so the
+    current list is sent with each question instead of being written into the instruction.
+    """
+    ids = [str(metric_id) for metric_id in (policy.get("metrics") or {})]
+    return "OFFICIAL_METRICS (from the metric catalog): " + (", ".join(ids) or "none")
 
 def _load_catalog(client, policy: dict) -> dict:
     metrics = []
@@ -369,13 +380,10 @@ def _official_answer(policy, metric_id, rows, sql, definition, source, request=N
 
 
 def _exploratory(policy, prompt, answer_text, sql, metric, role="", rows=None, queries=None) -> dict:
-    if role_scope(policy, role):
-        ok, why = rows_within_scope(rows or [], policy, role)
-        if not ok:
-            return _result("DENIED", "denied", why or f"Role '{role}' is not authorized for that scope.")
-        blocked = restricted_output_columns(sql, policy, role)
-        if blocked:
-            return _result("DENIED", "denied", f"Role '{role}' is not authorized for that column.")
+    denial = check_executed(sql, rows or [], role, False)
+    if denial:
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
+    rows = strip_unallowed_returned_columns(rows or [], role)
     limit = int(((policy.get("exploratory") or {}).get("row_limit") or 20))
     assumed = str((policy.get("exploratory") or {}).get("assumed_definition") or "Not in the rulebook yet.")
     safe_sql = sql if is_read_only(sql) else ""
@@ -400,13 +408,634 @@ def _exploratory(policy, prompt, answer_text, sql, metric, role="", rows=None, q
     )
 
 
+
+_SESSION_STORE: dict[tuple[str, str, str], dict] = {}
+_SESSION_TTL_SECONDS = 30 * 60
+_LOST_CONTEXT = "I lost the earlier context. "
+
+
+def _session_key(body: dict, role: str) -> tuple[str, str, str] | None:
+    session = str(body.get("runtime_session_id") or body.get("session_id") or "").strip()
+    if not session:
+        return None
+    identity = str(body.get("user_email") or body.get("caller_identity") or "").strip().lower()
+    del role
+    return (session, identity)
+
+
+def _load_session(key):
+    if key is None:
+        return None
+    item = _SESSION_STORE.get(key)
+    if not item:
+        return None
+    if time.time() - float(item.get("saved_at") or 0) > _SESSION_TTL_SECONDS:
+        _SESSION_STORE.pop(key, None)
+        return None
+    return list(item.get("record") or [])
+
+
+def _save_session(key, record: list[dict]) -> None:
+    if key is None:
+        return
+    _SESSION_STORE[key] = {"record": list(record[-5:]), "saved_at": time.time()}
+
+
+def clear_session_store() -> None:
+    _SESSION_STORE.clear()
+
 def handle_v1_request(payload: dict, client=None) -> dict:
+    _CURRENT_READING.set(None)
+    _CARRIED_NOTE.set("")
+    result = _handle_v1_request(payload, client)
+    reading = _CURRENT_READING.get()
+    if isinstance(result, dict) and reading is not None and "checked_reading" not in result:
+        result["checked_reading"] = _snapshot(reading, result.get("decision"))
+    note = _CARRIED_NOTE.get() or ""
+    if isinstance(result, dict) and note and result.get("message") and not str(result.get("message")).startswith(note):
+        result["message"] = note + str(result.get("message"))
+    if isinstance(result, dict) and reading is not None:
+        result = _structural_match(result, reading)
+    if isinstance(result, dict) and reading is not None:
+        result = _append_aggregate(result, reading, load_policy())
+        result = _apply_rank_count(result, reading, load_policy())
+        incomplete = _completeness_block(result, reading)
+        if incomplete:
+            incomplete["checked_reading"] = result.get("checked_reading")
+            result = incomplete
+    if isinstance(result, dict):
+        _attach_lineage(result, str((payload or {}).get("prompt") or (payload or {}).get("input") or "").strip())
+    body = payload if isinstance(payload, dict) else {}
+    if isinstance(result, dict) and body.get("_lost_context") and result.get("message"):
+        if not str(result.get("message")).startswith(_LOST_CONTEXT):
+            result["message"] = _LOST_CONTEXT + str(result.get("message"))
+    if isinstance(result, dict) and not body.get("_skip_session_save"):
+        role = str(body.get("role") or "").strip().lower()
+        key = _session_key(body, role)
+        if key is not None:
+            previous = _load_session(key) or []
+            snap = dict(result.get("checked_reading") or {})
+            if not snap:
+                snap = {
+                    "items": [],
+                    "metrics": [],
+                    "operation": [],
+                    "breakdown": "none",
+                    "filter": "none",
+                    "period": "default",
+                    "decision": result.get("decision"),
+                    "verified": False,
+                }
+            if previous:
+                snap["turn"] = int(previous[-1].get("turn") or 0) + 1
+            else:
+                snap["turn"] = len(_user_turns(body.get("history") or [])) + 1
+            if snap.get("decision") not in {"ANSWER", "EXPLORATORY"}:
+                snap["verified"] = False
+            _save_session(key, previous + [snap])
+    return result
+
+
+def _placeholder_sql(sql: str) -> str:
+    text = str(sql or "")
+    text = re.sub(r"arn:aws:glue:[^:]+:[0-9]{12}:", "arn:aws:glue:<REGION>:<ACCOUNT_ID>:", text)
+    return text
+
+
+def _attach_lineage(result: dict, prompt: str) -> None:
+    """Append a hidden _lineage write for each official query that created a sheet write."""
+    if result.get("decision") != "ANSWER":
+        return
+    writes = [item for item in (result.get("writes") or []) if isinstance(item, dict) and item.get("sheet") != "_lineage"]
+    if not writes:
+        return
+    policy = _overlay_shared_access(load_policy())
+    parts = result.get("results") if isinstance(result.get("results"), list) and result.get("results") else None
+    steps = []
+    if parts and len(parts) == len(writes):
+        paired = list(zip(writes, parts))
+    else:
+        paired = [(writes[0], {"metric": result.get("metric"), "sql": result.get("sql"), "source": result.get("metric_source")})]
+        if len(writes) > 1 and parts:
+            paired = list(zip(writes, parts))
+    for write, part in paired:
+        metric_id = str(part.get("metric") or result.get("metric") or "")
+        spec = (policy.get("metrics") or {}).get(metric_id) or {}
+        values = write.get("values") or []
+        rules = spec.get("rules") or policy.get("rules") or []
+        if isinstance(rules, str):
+            rule_text = rules
+        else:
+            rule_text = ",".join(str(item) for item in rules)
+        steps.append(
+            {
+                "step": metric_id,
+                "target_tab": str(write.get("sheet") or ""),
+                "as_of_utc": str(policy.get("as_of_utc") or ""),
+                "row_count": max(len(values) - 1, 0),
+                "handbook_rules": rule_text,
+                "source": str(spec.get("source_table") or ""),
+                "sql": _placeholder_sql(str(part.get("sql") or result.get("sql") or "")),
+            }
+        )
+    state = {"applied_at_utc": "", "user_email": "", "as_of_utc": str(policy.get("as_of_utc") or ""), "steps": steps}
+    target = str(writes[0].get("sheet") or "")
+    result["writes"] = writes + [build_lineage(state, target, prompt)]
+
+
+
+
+def _structural_match(result: dict, reading: dict) -> dict:
+    """Stop before display when the reading and the executed query or rows disagree."""
+    decision = result.get("decision")
+    if decision not in {"ANSWER", "EXPLORATORY"}:
+        return result
+    items = [str(item) for item in reading.get("items_included") or [] if str(item).startswith("PR-")]
+    sql = str(result.get("sql") or "")
+    exploratory = result.get("exploratory") or {}
+    if not sql:
+        sql = str(exploratory.get("sql") or "")
+    rows = list(exploratory.get("rows") or [])
+    if decision == "ANSWER" and items and sql:
+        present = [item for item in items if item in sql]
+        sql_ids = set(__import__("re").findall(r"PR-\d{4}", sql))
+        if sql_ids and not present:
+            return _result("STOP", "coverage_mismatch", "The reading items do not match the executed query. No official answer is used.")
+        if sql_ids and present and not set(items) <= sql_ids and sql_ids - set(items):
+            return _result("STOP", "coverage_mismatch", "The reading items do not match the executed query. No official answer is used.")
+    breakdown = str(reading.get("breakdown") or "none").strip().lower()
+    if decision == "EXPLORATORY" and breakdown not in {"", "none"}:
+        blob = sql.lower() + " " + " ".join(str(key).lower() for row in rows for key in row)
+        if breakdown not in blob and not rows:
+            return _result("STOP", "coverage_mismatch", "The reading breakdown does not match the executed query. No result is used.")
+    return result
+
+def _snapshot(reading: dict, decision) -> dict:
+    verified = decision in {"ANSWER", "EXPLORATORY"}
+    return {
+        "items": list(reading.get("items_included") or []),
+        "metrics": list(reading.get("metrics") or []),
+        "operation": list(reading.get("operations") or []),
+        "breakdown": reading.get("breakdown") or "none",
+        "filter": reading.get("filters") or "none",
+        "period": reading.get("period") or "default",
+        "decision": decision,
+        "verified": verified,
+    }
+
+
+def _user_turns(history) -> list[str]:
+    turns = []
+    for turn in history or []:
+        if isinstance(turn, dict) and str(turn.get("role") or "user").lower() == "user":
+            content = str(turn.get("content") or "").strip()
+            if content:
+                turns.append(content)
+    return turns
+
+
+def _record_text(record: list[dict]) -> str:
+    lines = ["SESSION_RECORD oldest to newest. A turn with verified no is not a verified reading."]
+    for item in record:
+        lines.append(
+            "turn {turn}: items={items}; metrics={metrics}; operation={operation}; breakdown={breakdown}; filter={filter}; period={period}; decision={decision}; verified={verified}".format(
+                turn=item.get("turn"),
+                items=",".join(item.get("items") or []) or "none",
+                metrics=",".join(item.get("metrics") or []) or "none",
+                operation=",".join(item.get("operation") or []) or "none",
+                breakdown=item.get("breakdown") or "none",
+                filter=item.get("filter") or "none",
+                period=item.get("period") or "default",
+                decision=item.get("decision") or "none",
+                verified="yes" if item.get("verified") else "no",
+            )
+        )
+    return "\n".join(lines)
+
+
+
+def _rebuild_latest(history, role, client, body) -> list[dict]:
+    """Rebuild only the most recent earlier user turn. Never replay the whole chat."""
+    turns = _user_turns(history)
+    if not turns:
+        return []
+    latest = turns[-1]
+    replay = handle_v1_request(
+        {
+            "prompt": latest,
+            "history": [],
+            "role": role,
+            "user_email": body.get("user_email") or "",
+            "_internal_record": True,
+            "_session_record": [],
+            "_skip_session_save": True,
+        },
+        client,
+    )
+    snap = dict((replay or {}).get("checked_reading") or {})
+    if not snap:
+        snap = {
+            "items": [],
+            "metrics": [],
+            "operation": [],
+            "breakdown": "none",
+            "filter": "none",
+            "period": "default",
+            "decision": (replay or {}).get("decision"),
+            "verified": False,
+        }
+    snap["turn"] = len(turns)
+    if snap.get("decision") not in {"ANSWER", "EXPLORATORY"}:
+        snap["verified"] = False
+    return [snap]
+
+def _build_record(history, role, client) -> list[dict]:
+    turns = _user_turns(history)
+    record = []
+    for index, text in enumerate(turns):
+        earlier = [{"role": "user", "content": item} for item in turns[:index]]
+        replay = handle_v1_request(
+            {
+                "prompt": text,
+                "history": earlier,
+                "role": role,
+                "_session_record": list(record[-5:]),
+                "_replay": True,
+            },
+            client,
+        )
+        snap = dict((replay or {}).get("checked_reading") or {})
+        if not snap:
+            snap = {
+                "items": [],
+                "metrics": [],
+                "operation": [],
+                "breakdown": "none",
+                "filter": "none",
+                "period": "default",
+                "decision": (replay or {}).get("decision"),
+                "verified": False,
+            }
+        snap["turn"] = index + 1
+        if snap.get("decision") not in {"ANSWER", "EXPLORATORY"}:
+            snap["verified"] = False
+        record.append(snap)
+    return record[-5:]
+
+
+
+_CATALOG_DATES: dict[str, str] | None = None
+
+
+def _catalog_dates(runtime, policy) -> dict[str, str]:
+    """Catalog item start dates from the promotions table. Empty when they cannot be read."""
+    global _CATALOG_DATES
+    if _CATALOG_DATES is not None:
+        return _CATALOG_DATES
+    dates: dict[str, str] = {}
+    id_col = str((policy.get("subjects") or {}).get("id_column") or "id")
+    sql = (
+        'SELECT DISTINCT "' + id_col + '", "start_date" FROM '
+        '"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions"'
+    )
+    try:
+        rows = runtime.execute_sql(sql, ["promotions"])
+    except Exception:
+        rows = []
+    for row in rows or []:
+        item = str(row.get(id_col) or "").strip()
+        start = str(row.get("start_date") or "").strip()
+        if item and len(start) >= 4 and start[:4].isdigit():
+            dates[item] = start[:10]
+    known = {str(item.get("id") or "") for item in (policy.get("subjects") or {}).get("catalog") or []}
+    if dates and known and not (set(dates) & known):
+        dates = {}
+    if dates:
+        _CATALOG_DATES = dates
+    return dates
+
+
+def _session_items(record) -> list[str]:
+    ordered = []
+    for item in record or []:
+        for subject in item.get("items") or []:
+            if subject and subject not in ordered:
+                ordered.append(subject)
+    return ordered
+
+
+def _session_items_text(record, policy) -> str:
+    ordered = _session_items(record)
+    if not ordered:
+        return "SESSION_ITEMS oldest to newest: none"
+    names = subject_names(policy, ordered)
+    bits = [f"{index}. {subject} {name}" for index, (subject, name) in enumerate(zip(ordered, names), start=1)]
+    return "SESSION_ITEMS oldest to newest: " + "; ".join(bits)
+
+
+def _named_metrics(prompt, policy) -> list[str]:
+    """Defined metrics named in the latest question, by id, label, or alias. Longest name wins."""
+    blob = (prompt or "").lower()
+    spans = []
+    for metric_id, spec in (policy.get("metrics") or {}).items():
+        names = [metric_id, str(spec.get("label") or "")]
+        names.extend(str(item) for item in spec.get("aliases") or [])
+        for name in names:
+            token = name.strip().lower()
+            if not token:
+                continue
+            start = 0
+            while True:
+                index = blob.find(token, start)
+                if index < 0:
+                    break
+                before = blob[index - 1] if index else " "
+                after_index = index + len(token)
+                after = blob[after_index] if after_index < len(blob) else " "
+                if not (before.isalnum() or before == "_") and not (after.isalnum() or after == "_"):
+                    spans.append((index, after_index, metric_id, len(token)))
+                start = index + 1
+    spans.sort(key=lambda item: (-item[3], item[0]))
+    taken = []
+    found = []
+    for start, end, metric_id, _length in spans:
+        if any(not (end <= left or start >= right) for left, right in taken):
+            continue
+        taken.append((start, end))
+        if metric_id not in found:
+            found.append(metric_id)
+    return found
+
+
+
+def _metric_allowed_for_role(policy, role, metric_id) -> bool:
+    perms = role_permissions(policy, role)
+    allowed = {str(item) for item in perms.get("metrics") or []}
+    return bool(perms.get("official")) and (not allowed or metric_id in allowed)
+
+
+def _metric_cross_check(prompt, reading, policy, role, previous_metrics) -> dict | None:
+    named = _named_metrics(prompt, policy)
+    if not named:
+        return None
+    present = set(reading.get("metrics") or [])
+    missing = [metric for metric in named if metric not in present]
+    if reading.get("metrics_followup") == "replace":
+        missing = [metric for metric in missing if metric not in set(previous_metrics or [])]
+    # If the reading already kept a metric the question named, do not ask about
+    # another named metric. A named metric can be mentioned without being requested.
+    if missing and any(metric in present for metric in named):
+        missing = [metric for metric in missing if not _metric_allowed_for_role(policy, role, metric)]
+    if not missing:
+        return None
+    perms = role_permissions(policy, role)
+    allowed = {str(item) for item in perms.get("metrics") or []}
+    for metric_id in missing:
+        if not perms.get("official") or (allowed and metric_id not in allowed):
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for official reports.", metric_id)
+    return _result("ASK", "ambiguous", "A named metric is missing from the reading. Please confirm the metric.")
+
+
+def _missing_catalog_items(runtime, policy, subjects) -> dict | None:
+    dates = _catalog_dates(runtime, policy)
+    if not dates:
+        return None
+    missing = [item for item in subjects or [] if item not in dates]
+    if missing:
+        return _result("STOP", "missing_data", "A selected item is not in the catalog data. No estimate is used.")
+    return None
+
+
+def _requested_period_block(reading, policy, runtime, subjects) -> dict | None:
+    requested = str(reading.get("requested_period") or "none").strip().lower()
+    if requested in {"", "none"}:
+        return None
+    missing = _missing_catalog_items(runtime, policy, subjects)
+    if missing:
+        return missing
+    if requested == "unclear":
+        return _result("ASK", "ambiguous", "Please clarify the period.")
+    if requested == "other":
+        return _result("STOP", "missing_data", "That period is not a catalog period. No estimate is used.")
+    if not requested.isdigit():
+        return _result("ASK", "ambiguous", "That period label cannot be checked against catalog dates.")
+    dates = _catalog_dates(runtime, policy)
+    if not dates:
+        return _result("ASK", "ambiguous", "Catalog dates are not available to check the requested period.")
+    years = {value[:4] for value in dates.values()}
+    if requested not in years:
+        return _result("STOP", "missing_data", "That period is not in the catalog dates. No estimate is used.")
+    selected = [dates.get(item, "")[:4] for item in subjects or []]
+    if selected and requested not in selected:
+        return _result("STOP", "missing_data", "The requested period does not match the selected catalog dates. No estimate is used.")
+    missing_items = [item for item in subjects or [] if item not in dates]
+    if missing_items and dates:
+        return _result("STOP", "missing_data", "A selected item is not in the catalog dates. No estimate is used.")
+    return None
+
+
+def _resolve_item_reference(reading, record, policy) -> dict | None:
+    reference = str(reading.get("item_reference") or "none").strip().lower()
+    if reference in {"", "none"}:
+        return None
+    if reference == "unclear":
+        return _result("ASK", "ambiguous", "Which earlier item should I use? Please name it.")
+    ordered = _session_items(record)
+    positions = [part.strip() for part in reference.split(",") if part.strip()]
+    if not positions or any(not part.isdigit() for part in positions):
+        return _result("ASK", "ambiguous", "Which earlier item should I use? Please name it.")
+    resolved = []
+    for part in positions:
+        index = int(part)
+        if index < 1 or index > len(ordered):
+            return _result("ASK", "ambiguous", "That earlier item is not in the session list. Please name it.")
+        subject = ordered[index - 1]
+        if subject not in resolved:
+            resolved.append(subject)
+    listed = [item for item in (reading.get("items_included") or []) if item]
+    if str(reading.get("items_followup") or "").strip().lower() == "add" and listed:
+        merged = list(listed)
+        for subject in resolved:
+            if subject not in merged:
+                merged.append(subject)
+        reading["items_included"] = merged
+    else:
+        reading["items_included"] = resolved
+    return None
+
+
+def _aggregate_kind(operations) -> str:
+    ops = set(operations or [])
+    if "average" in ops and "total" in ops:
+        return "both"
+    if "average" in ops:
+        return "average"
+    if "total" in ops:
+        return "total"
+    return "none"
+
+
+def _apply_rank_count(result, reading, policy) -> dict:
+    if result.get("decision") != "ANSWER":
+        return result
+    rank_count = str(reading.get("rank_count") or "none").strip().lower()
+    operations = list(reading.get("operations") or [])
+    if rank_count in {"", "none", "all"}:
+        return result
+    if rank_count == "unclear" or not rank_count.isdigit():
+        return _result("ASK", "ambiguous", "Please clarify how many ranked items to show.")
+    if "rank" not in operations:
+        return result
+    if set(operations) & {"difference", "ratio", "compare"}:
+        return result
+    n = int(rank_count)
+    writes = [item for item in (result.get("writes") or []) if isinstance(item, dict) and item.get("sheet") != "_lineage"]
+    if not writes:
+        return result
+    values = writes[0].get("values") or []
+    shown = max(len(values) - 1, 0)
+    if n <= 0 or n > shown:
+        return _result("ASK", "ambiguous", "The requested rank count does not match the ranked items.")
+    if shown == n:
+        return result
+    kept = values[: n + 1]
+    names = [str(row[0]) for row in kept[1:]]
+    result = dict(result)
+    result["writes"] = [dict(writes[0], values=kept)] + [item for item in (result.get("writes") or []) if isinstance(item, dict) and item.get("sheet") == "_lineage"]
+    message = str(result.get("message") or "")
+    result["message"] = message + " Rank count: " + str(n) + ". Shown: " + ", ".join(names) + "."
+    result["rank_count"] = n
+    return result
+
+
+def _completeness_block(result, reading) -> dict | None:
+    if result.get("decision") != "ANSWER":
+        return None
+    message = str(result.get("message") or "")
+    operations = set(reading.get("operations") or [])
+    missing = []
+    if "difference" in operations and "Difference:" not in message:
+        missing.append("difference")
+    if "ratio" in operations and "Ratio:" not in message:
+        missing.append("ratio")
+    if "compare" in operations and "Compared values:" not in message and "Operation: compare" not in message and "compare" not in message.lower():
+        missing.append("compare")
+    if "rank" in operations and "Rank:" not in message and "rank" not in message.lower():
+        missing.append("rank")
+    if "average" in operations and "Average:" not in message:
+        missing.append("average")
+    if "total" in operations and "Total:" not in message:
+        missing.append("total")
+    rank_count = str(reading.get("rank_count") or "none").strip().lower()
+    if rank_count.isdigit() and "rank" in operations and not (operations & {"difference", "ratio", "compare"}):
+        writes = [item for item in (result.get("writes") or []) if isinstance(item, dict) and item.get("sheet") != "_lineage"]
+        shown = max(len((writes[0].get("values") or [])) - 1, 0) if writes else 0
+        if shown != int(rank_count):
+            missing.append("rank count")
+    if not missing:
+        return None
+    return _result("ASK", "incomplete", "The official reply does not include every requested part. Please confirm the request.")
+
+
+def _append_aggregate(result, reading, policy) -> dict:
+    if result.get("decision") != "ANSWER":
+        return result
+    kind = _aggregate_kind(reading.get("operations") or [])
+    if kind == "none":
+        return result
+    writes = [item for item in (result.get("writes") or []) if isinstance(item, dict) and item.get("sheet") != "_lineage"]
+    if not writes:
+        return result
+    numbers = []
+    for row in (writes[0].get("values") or [])[1:]:
+        if len(row) < 2:
+            continue
+        value = row[1]
+        if isinstance(value, dict):
+            value = value.get("value", value.get("v"))
+        text = str(value).strip()
+        if text.startswith("="):
+            text = text[1:]
+        text = text.split("+", 1)[0].strip()
+        try:
+            numbers.append(float(text))
+        except (TypeError, ValueError):
+            continue
+    if not numbers:
+        return result
+    bits = []
+    if kind in {"average", "both"}:
+        bits.append(f"Average: {sum(numbers) / len(numbers):.6g}")
+    if kind in {"total", "both"}:
+        bits.append(f"Total: {sum(numbers):.6g}")
+    result = dict(result)
+    result["message"] = str(result.get("message") or "") + " " + ". ".join(bits) + "."
+    return result
+
+
+
+def _overlay_shared_access(policy: dict) -> dict:
+    """Replace V1 access declarations with the shared access rulebook."""
+    access = load_access_policy()
+    merged = json.loads(json.dumps(policy))
+    if access is None:
+        merged["role_permissions"] = {}
+        merged["dimensions"] = []
+        return merged
+    roles = {}
+    for role, decl in (access.roles or {}).items():
+        columns = []
+        for item in decl.get("exploratoryColumns") or []:
+            columns.append(str(item).split(".")[-1])
+        for item in decl.get("exploratoryDerived") or []:
+            if str(item) not in columns:
+                columns.append(str(item))
+        metrics = [
+            metric_id
+            for metric_id, spec in (access.metrics or {}).items()
+            if role in (spec.get("roles") or [])
+        ]
+        scope = {}
+        raw_scope = decl.get("scope") or {}
+        values = [str(item) for item in raw_scope.get("values") or []]
+        for column in raw_scope.get("columns") or []:
+            scope[str(column).split(".")[-1]] = values
+        roles[role] = {
+            "official": bool(decl.get("official")),
+            "metrics": metrics if decl.get("official") else [],
+            "exploratory": bool(columns) or bool(decl.get("exploratoryDerived")),
+            "columns": columns,
+        }
+        if scope:
+            roles[role]["scope"] = scope
+    merged["role_permissions"] = roles
+    merged["known_roles"] = sorted(roles)
+    merged["allowed_roles"] = sorted(roles)
+    exploratory = dict(merged.get("exploratory") or {})
+    exploratory["roles"] = {role: {"columns": roles[role].get("columns") or []} for role in roles}
+    merged["exploratory"] = exploratory
+    dimensions = []
+    for dim_id, spec in (access.dimensions or {}).items():
+        local_id = "product" if dim_id == "sku" else dim_id
+        dimensions.append({
+            "id": local_id,
+            "aliases": [],
+            "official": False,
+            "official_roles": [],
+            "exploratory_roles": sorted(roles),
+            "access_id": dim_id,
+        })
+    merged["dimensions"] = dimensions
+    return merged
+
+
+def _handle_v1_request(payload: dict, client=None) -> dict:
     """Run the V1 path. Tests pass a stub client and never call AWS."""
     body = payload if isinstance(payload, dict) else {}
     prompt = str(body.get("prompt") or body.get("input") or "").strip()
     history = body.get("history") or []
     role = str(body.get("role") or "").strip().lower()
-    policy = load_policy()
+    policy = _overlay_shared_access(load_policy())
     denied = _deny_before_retrieve(prompt, role, policy, history)
     if denied:
         denied["agent_called"] = False
@@ -415,25 +1044,45 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     runtime = client or get_client()
     policy = _load_catalog(runtime, policy)
 
-    retrieve = runtime.retrieve(build_messages(prompt, history))
+    lost_context = False
+    if body.get("_internal_record"):
+        record = list(body.get("_session_record") or [])
+    else:
+        saved = _load_session(_session_key(body, role))
+        if saved is not None:
+            record = saved
+        elif history:
+            record = _rebuild_latest(history, role, runtime, body)
+            lost_context = True
+        else:
+            record = []
+    body["_lost_context"] = lost_context
+    recent = [{"role": "user", "content": item} for item in _user_turns(history)[-2:]]
+    context_prompt = prompt
+    if record:
+        context_prompt = _record_text(record) + chr(10) + _session_items_text(record, policy) + chr(10) + "LATEST_QUESTION" + chr(10) + prompt
+    retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + context_prompt, recent))
     answer_text = str((retrieve or {}).get("answer") or "")
     source_queries = extract_source_queries(retrieve)
     lowered = answer_text.lower()
     missing_phrases = [str(item).lower() for item in policy.get("missing_answer_phrases") or []]
     unavailable_phrases = [str(item).lower() for item in policy.get("unavailable_phrases") or ["unavailable", "not available", "cannot access", "no authorized"]]
 
-    blocked = _block_from_phrases(prompt, policy)
-    if blocked:
-        if blocked["decision"] == "EXPLORATORY":
-            return _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, blocked.get("metric"), role)
-        return blocked
-
     try:
         reading = parse_reading(answer_text, policy)
     except ReadingError:
-        if any(phrase in lowered for phrase in missing_phrases + unavailable_phrases):
-            return _result("STOP", "missing_data", "The requested data is missing. No estimate is used.")
-        return _result("ASK", "missing_reading", "The reading block is missing or not valid. No official answer is used.")
+        retry_prompt = context_prompt + chr(10) + "Return one READING block. Use only the listed value for each field."
+        retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + retry_prompt, recent))
+        answer_text = str((retrieve or {}).get("answer") or "")
+        source_queries = extract_source_queries(retrieve)
+        lowered = answer_text.lower()
+        try:
+            reading = parse_reading(answer_text, policy)
+        except ReadingError:
+            return _result("ASK", "missing_reading", "The reading block is missing or not valid. No official answer is used.")
+
+    _CURRENT_READING.set(reading)
+
 
     if reading.get("used_all") and not reading.get("items_included"):
         return _result("STOP", "missing_data", "Every catalog item was excluded. No official answer is used.")
@@ -442,54 +1091,130 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     if not reading.get("items_included") and reading.get("metrics"):
         return _result("ASK", "ambiguous", str(policy.get("ambiguous_subject_message") or "Which catalog item should I use?"))
 
-    if reading.get("ambiguous"):
-        return _result("ASK", "ambiguous", "The question is unclear. Please clarify the item, metric, or period.")
+    if reading.get("restricted") == "denied":
+        return _result("DENIED", "denied", "Contact information is denied. No data is returned.")
+    if reading.get("restricted") == "unclear":
+        return _result("ASK", "ambiguous", "Please clarify whether restricted contact data is requested.")
+    candidates = list(reading.get("candidates") or [])
+    identification = reading.get("identification") or {}
+    if len(candidates) > 1 and any(kind != "exact" for kind in identification.values()):
+        reading["identification_unclear"] = True
+    if reading.get("identification_unclear") or reading.get("ambiguous"):
+        names = subject_names(policy, list(reading.get("candidates") or []))
+        message = "Which catalog item should I use?"
+        if names:
+            message = "Which catalog item should I use: " + ", ".join(names) + "?"
+        return _result("ASK", "ambiguous", message)
+    if reading.get("metric_choice") == "other" and reading.get("request_kind") == "exploratory":
+        reading["metrics"] = []
+    elif reading.get("metric_choice") == "other" or reading.get("request_kind") == "other":
+        return _result("STOP", "unsupported_metric", "That measure is not an official metric. No estimate is used.")
+    if reading.get("metric_choice") == "unclear" or reading.get("request_kind") == "unclear":
+        return _result("ASK", "ambiguous", "Please clarify the metric.")
     if reading.get("advice_requested"):
         return _result("STOP", "recommendation", "A recommendation is not an official answer.")
-    if reading.get("unanswered"):
+    unanswered_part = str(reading.get("unanswered") or "").strip()
+    if unanswered_part and reading.get("request_kind") != "mixed":
         return _result("STOP", "missing_data", "Part of the question cannot be answered. No estimate is used.")
-    if reading.get("followup") == "unclear":
-        return _result("ASK", "ambiguous", "The follow-up is unclear. Please restate the item and metric.")
+
+    _CARRIED_NOTE.set("")
+    early_perms = role_permissions(policy, role)
+    early_allowed = {str(item) for item in early_perms.get("metrics") or []}
+    for metric_id in reading.get("metrics") or []:
+        if not early_perms.get("official") or (early_allowed and metric_id not in early_allowed):
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for official reports.", metric_id)
+    previous_metrics = []
+    if record:
+        previous_metrics = list((record[-1] or {}).get("metrics") or [])
+        carry = _apply_record(reading, record, policy)
+        if isinstance(carry, dict):
+            return carry
+        _CARRIED_NOTE.set(carry or "")
+        reference_block = _resolve_item_reference(reading, record, policy)
+        if reference_block:
+            return reference_block
+    elif str(reading.get("item_reference") or "none").strip().lower() not in {"", "none"}:
+        return _result("ASK", "ambiguous", "Which earlier item should I use? Please name it.")
+
+    if not body.get("_internal_record") and not body.get("_replay"):
+        metric_block = _metric_cross_check(prompt, reading, policy, role, previous_metrics)
+        if metric_block:
+            return metric_block
 
     subjects = list(reading.get("items_included") or [])
     excluded = list(reading.get("items_excluded") or [])
-    named = exact_named_items(prompt, policy)
-    if named and reading.get("followup") != "add" and not reading.get("used_all"):
-        extra = [item for item in subjects if item not in named]
-        omitted = [item for item in named if item not in subjects and item not in set(excluded)]
-        if extra or omitted:
-            return _result("ASK", "reading_conflict", "The reading does not match the items named in the latest message.")
-    follow_block = _followup_block(prompt, history, policy, reading)
-    if follow_block:
-        return follow_block
     carried = _carried_restriction(prompt, history, policy, role, reading)
     if carried:
         return carried
 
     metrics = list(reading.get("metrics") or [])
+    breakdown_id = str(reading.get("breakdown") or "").strip()
+    if breakdown_id.lower() == "other":
+        return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
+    if breakdown_id.lower() == "unclear":
+        return _result("ASK", "ambiguous", "Please clarify the breakdown.")
+
     if not metrics:
         return _lower_or_stop(runtime, policy, prompt, answer_text, source_queries, role, reading)
-
-    period_block = _period_block(reading, policy, metrics)
-    if period_block:
-        return period_block
 
     filters = _parse_filters(reading.get("filters") or "", policy)
     if filters is None:
         return _result("STOP", "unsupported_metric", "A filter could not be read. No official answer is used.")
+    catalog_filters = _catalog_selection_filters(filters)
+    filters = _row_filters(filters)
+    if catalog_filters and reading.get("items_included"):
+        # A date or attribute that only selects catalog items is not the measured period.
+        if str(reading.get("period") or "").strip().lower() == "other":
+            reading["period"] = str(policy.get("default_period") or "default")
+        reading["filters"] = "none" if not filters else reading.get("filters")
+
+    period_block = _period_block(reading, policy, metrics)
+    if period_block:
+        return period_block
+    requested_block = _requested_period_block(reading, policy, runtime, list(reading.get("items_included") or []))
+    if requested_block:
+        return requested_block
     if _filters_out_of_scope(filters, policy, role) or _reading_scope_denied(reading, policy, role):
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for that scope.")
-    if filters:
-        return _filter_outcome(runtime, policy, prompt, source_queries, role, filters)
 
-    operations = list(reading.get("operations") or [])
-    breakdown_id = str(reading.get("breakdown") or "")
-    mentioned = _question_breakdown(prompt, policy)
-    if mentioned and not breakdown_id:
-        return _result("ASK", "reading_conflict", "The question asks for a breakdown the reading does not declare.")
-    if breakdown_id and not mentioned and "breakdown" not in operations:
-        return _result("ASK", "reading_conflict", "The reading names a breakdown the latest message did not ask for.")
-    if "breakdown" in operations or breakdown_id:
+    operations = _normalize_operations(list(reading.get("operations") or []), subjects, breakdown_id)
+    reading["operations"] = operations
+    ops = list(reading.get("operations") or [])
+    breakdown_only = (
+        bool(breakdown_id)
+        and breakdown_id.lower() not in {"none", ""}
+        and set(ops) <= {"breakdown"}
+        and not unanswered_part
+    )
+    mixed = (
+        reading.get("request_kind") == "mixed"
+        and bool(breakdown_id)
+        and breakdown_id.lower() not in {"none", ""}
+        and not breakdown_only
+    )
+    if reading.get("request_kind") == "mixed" and unanswered_part and not mixed:
+        official = _official_parts(runtime, policy, role, metrics, subjects, excluded, source_queries, operations, reading)
+        if official.get("decision") == "ANSWER":
+            official = dict(official)
+            official["message"] = str(official.get("message") or "") + " The other part cannot be answered. No estimate is used."
+            official["reason"] = "mixed"
+            return official
+        return official
+    if mixed:
+        dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == breakdown_id), None)
+        if not dimension:
+            return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
+        item_ops = set(operations) & {"compare", "difference", "ratio"}
+        if "rank" in operations and not item_ops:
+            # A rank plus a dimension breakdown ranks that dimension, not the catalog items.
+            return _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, dimension)
+        official = _official_parts(runtime, policy, role, metrics, subjects, excluded, source_queries, operations, reading)
+        exploratory = _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, dimension)
+        return _mixed_result(official, exploratory)
+    if filters:
+        outcome = _filter_outcome(runtime, policy, prompt, source_queries, role, filters)
+        return _apply_typed_filters(outcome, filters)
+    if ("breakdown" in operations or breakdown_id) and breakdown_id:
         dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == breakdown_id), None)
         if not dimension:
             return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
@@ -518,28 +1243,209 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     return _combine_official(built)
 
 
-def _block_from_phrases(prompt: str, policy: dict) -> dict | None:
-    stop_hit = _first_match(compile_patterns(policy.get("stop_patterns")), prompt)
-    if stop_hit:
-        return _result("STOP", stop_hit.get("reason") or "missing_data", stop_hit.get("message") or "No estimate is used.")
-    unsupported = detect_unsupported(prompt, policy)
-    if unsupported:
-        outcome = str(unsupported.get("outcome") or "stop")
-        decision = {"stop": "STOP", "ask": "ASK", "exploratory": "EXPLORATORY", "denied": "DENIED"}.get(outcome, "STOP")
-        payload = _result(decision, unsupported.get("reason") or "unsupported_metric", unsupported.get("message") or "That request is not an official report.")
-        payload["metric"] = unsupported.get("metric")
-        return payload
-    recommendation = detect_recommendation(prompt, policy)
-    if recommendation:
-        labels = [str((policy.get("metrics") or {}).get(metric_id, {}).get("label") or metric_id) for metric_id in (policy.get("metrics") or {})]
-        message = str(recommendation.get("message") or "That asks for a recommendation.")
-        if labels:
-            message += " Official metrics that can be answered: " + ", ".join(labels) + "."
-        return _result("STOP", "recommendation", message)
-    ask_hit = _first_match(compile_patterns(policy.get("ask_patterns")), prompt)
-    if ask_hit:
-        return _result("ASK", ask_hit.get("reason") or "ambiguous", ask_hit.get("message") or "Please clarify the question.")
-    return None
+
+
+def _select_record(reading, record):
+    refers = str(reading.get("refers_to") or "none").strip().lower()
+    actions = {reading.get("items_followup"), reading.get("metrics_followup"), reading.get("breakdown_followup"), reading.get("filter_followup"), reading.get("period_followup")}
+    if refers in {"", "none"} and not reading.get("refers_stated") and actions & {"keep", "add", "replace"}:
+        refers = "latest"
+    if refers in {"", "none"}:
+        return None, None
+    if refers == "latest":
+        return record[-1], None
+    if refers.isdigit():
+        wanted = int(refers)
+        for item in record:
+            if int(item.get("turn") or 0) == wanted:
+                return item, None
+        return None, _result("ASK", "ambiguous", "That earlier turn is not in the session record.")
+    return None, _result("ASK", "ambiguous", "Please clarify which earlier turn to use.")
+
+
+def _apply_record(reading, record, policy):
+    actions = [
+        reading.get("items_followup"),
+        reading.get("metrics_followup"),
+        reading.get("breakdown_followup"),
+        reading.get("filter_followup"),
+        reading.get("period_followup"),
+    ]
+    if "unclear" in actions or str(reading.get("refers_to") or "").lower() == "unclear":
+        return _result("ASK", "ambiguous", "The follow-up is unclear. Please restate the item and metric.")
+    target, error = _select_record(reading, record)
+    if error:
+        return error
+    if target is None:
+        return ""
+    if not target.get("verified"):
+        return _result("ASK", "ambiguous", "That earlier turn was not a verified reading. Please restate the item and metric.")
+    carried = []
+    carried_metrics = []
+    excluded = set(reading.get("items_excluded") or [])
+    if reading.get("items_followup") in {"add", "keep"}:
+        items = list(reading.get("items_included") or [])
+        for item in target.get("items") or []:
+            if item in excluded:
+                continue
+            if item not in carried:
+                carried.append(item)
+            if item not in items:
+                items.append(item)
+        reading["items_included"] = items
+    elif reading.get("items_followup") == "replace":
+        previous = list(target.get("items") or [])
+        items = list(reading.get("items_included") or [])
+        if excluded:
+            kept = [item for item in previous if item not in excluded]
+            merged = []
+            for item in kept + items:
+                if item not in merged and item not in excluded:
+                    merged.append(item)
+            reading["items_included"] = merged or items
+        elif items:
+            # Replacement keeps the full set the reading listed, including items named again.
+            reading["items_included"] = items
+    if reading.get("metrics_followup") in {"add", "keep"}:
+        metrics = list(reading.get("metrics") or [])
+        for metric in target.get("metrics") or []:
+            if metric not in carried_metrics:
+                carried_metrics.append(metric)
+            if metric not in metrics:
+                metrics.append(metric)
+        reading["metrics"] = metrics
+    elif reading.get("metrics_followup") == "replace":
+        # The reading lists the full metric set to use afterward.
+        reading["metrics"] = list(reading.get("metrics") or [])
+    if reading.get("breakdown_followup") in {"keep", "add"} and not reading.get("breakdown"):
+        reading["breakdown"] = "" if target.get("breakdown") in {None, "none"} else target.get("breakdown")
+    if reading.get("period_followup") in {"keep", "add"}:
+        if str(reading.get("period") or "default") == "default" and target.get("period"):
+            reading["period"] = target.get("period")
+    previous_filter = str(target.get("filter") or "none")
+    current_filter = str(reading.get("filters") or "none")
+    if previous_filter.lower() != "none":
+        action = reading.get("filter_followup") or "none"
+        if action in {"keep", "add"}:
+            if current_filter.lower() == "none":
+                reading["filters"] = previous_filter
+        elif action == "replace":
+            pass
+        elif current_filter.lower() == "none":
+            return _result("ASK", "ambiguous", "Please say whether the earlier filter should be kept or dropped.")
+    bits = []
+    if carried:
+        bits.append(", ".join(subject_names(policy, carried)))
+    if carried_metrics:
+        bits.append(", ".join(carried_metrics))
+    if reading.get("filter_followup") in {"keep", "add"} and str(reading.get("filters") or "none").lower() != "none":
+        bits.append("filter " + str(reading.get("filters")))
+    if reading.get("period_followup") in {"keep", "add"} and str(reading.get("period") or "default") != "default":
+        bits.append("period " + str(reading.get("period")))
+    if not bits:
+        return ""
+    return "Using " + "; ".join(bits) + " from your earlier question. "
+
+
+def _is_followup(reading: dict) -> bool:
+    actions = {reading.get("items_followup"), reading.get("metrics_followup"), reading.get("followup")}
+    return bool(actions & {"keep", "replace", "add"})
+
+
+
+
+def _apply_followup(reading: dict, previous: dict | None) -> None:
+    if not previous:
+        return
+    excluded = set(reading.get("items_excluded") or [])
+    prev_items = [item for item in previous.get("items_included") or [] if item not in excluded]
+    prev_metrics = list(previous.get("metrics") or [])
+    items = list(reading.get("items_included") or [])
+    metrics = list(reading.get("metrics") or [])
+    item_action = reading.get("items_followup") or reading.get("followup")
+    metric_action = reading.get("metrics_followup") or reading.get("followup")
+    if item_action in {"add", "keep"}:
+        for item in prev_items:
+            if item not in items:
+                items.append(item)
+    elif item_action == "replace" and any(item not in prev_items for item in items):
+        items = [item for item in items if item not in set(prev_items)] or items
+    if metric_action in {"add", "keep"}:
+        for metric in prev_metrics:
+            if metric not in metrics:
+                metrics.append(metric)
+    elif metric_action == "replace" and any(metric not in prev_metrics for metric in metrics):
+        metrics = [metric for metric in metrics if metric not in set(prev_metrics)] or metrics
+    reading["items_included"] = items
+    reading["metrics"] = metrics
+
+
+def _normalize_operations(operations, subjects, breakdown) -> list[str]:
+    ops = list(operations)
+    count = len(subjects)
+    calculated = [op for op in ops if op in {"compare", "difference", "ratio", "rank"}]
+    if "single" in ops and calculated:
+        ops = [op for op in ops if op != "single"]
+    if "breakdown" in ops and not breakdown:
+        ops = [op for op in ops if op != "breakdown"]
+    if "single" in ops and count > 1 and not calculated:
+        ops = ["compare" if op == "single" else op for op in ops]
+    if not ops:
+        ops = ["single"] if count <= 1 else ["compare"]
+    return ops
+
+
+def _official_parts(runtime, policy, role, metrics, subjects, excluded, source_queries, operations, reading):
+    perms = role_permissions(policy, role)
+    allowed_metrics = {str(item) for item in perms.get("metrics") or []}
+    built = []
+    for metric_id in metrics:
+        if not perms.get("official") or (allowed_metrics and metric_id not in allowed_metrics):
+            return _result("DENIED", "denied", f"Role '{role}' is not authorized for official reports.", metric_id)
+        if metric_id not in (policy.get("templates") or {}):
+            return _result("STOP", "unsupported_metric", "An official metric needs a verified query template.", metric_id)
+        outcome = _official_metric(runtime, policy, role, metric_id, subjects, excluded, source_queries, operations, reading)
+        if outcome.get("decision") != "ANSWER":
+            return outcome
+        built.append(outcome)
+    if not built:
+        return _result("ASK", "ambiguous", "Please name one official metric.")
+    if len(built) == 1:
+        return built[0]
+    return _combine_official(built)
+
+
+def _mixed_result(official: dict, exploratory: dict) -> dict:
+    official_ok = official.get("decision") == "ANSWER"
+    exploratory_ok = exploratory.get("decision") == "EXPLORATORY"
+    if official_ok and exploratory_ok:
+        combined = dict(official)
+        combined["decision"] = "ANSWER"
+        combined["outcome"] = "official"
+        combined["reason"] = "mixed"
+        combined["message"] = (
+            "Official part: " + str(official.get("message") or "")
+            + " Exploratory part, not in the rulebook yet: " + str(exploratory.get("message") or "")
+        )
+        combined["exploratory"] = exploratory.get("exploratory")
+        return combined
+    if official_ok:
+        combined = dict(official)
+        combined["message"] = (
+            "Official part: " + str(official.get("message") or "")
+            + " Exploratory part is missing: " + str(exploratory.get("message") or "")
+        )
+        return combined
+    if exploratory_ok:
+        combined = dict(exploratory)
+        combined["message"] = (
+            "Exploratory part, not in the rulebook yet: " + str(exploratory.get("message") or "")
+            + " Official part is missing: " + str(official.get("message") or "")
+        )
+        return combined
+    return official
+
+
 
 
 def _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, metric, role) -> dict:
@@ -548,7 +1454,8 @@ def _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, met
         return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
     sql = next((item["sql"] for item in source_queries if item.get("sql") and not is_catalog_lookup(item["sql"], policy)), "")
     if not sql:
-        sql = next((item["sql"] for item in source_queries if item.get("sql")), "")
+        # A catalog lookup is not the requested result. Do not show it in place of that result.
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
     sql = apply_role_scope(sql, policy, role)
     rows = []
     tables = tables_from_sql(sql)
@@ -557,13 +1464,9 @@ def _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, met
             rows = runtime.execute_sql(sql, tables)
         except Exception:
             rows = []
-    if role_scope(policy, role):
-        ok, why = rows_within_scope(rows, policy, role)
-        if not ok:
-            return _result("DENIED", "denied", why or f"Role '{role}' is not authorized for that scope.")
-        blocked = restricted_output_columns(sql, policy, role)
-        if blocked:
-            return _result("DENIED", "denied", f"Role '{role}' is not authorized for that column.")
+    denial = check_executed(sql, rows, role, False)
+    if denial:
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
     return _exploratory(policy, prompt, "", sql, metric, role, rows, source_queries)
 
 
@@ -576,35 +1479,77 @@ def _lower_unofficial(runtime, policy, prompt, answer_text, source_queries, role
 
 def _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, breakdown) -> dict:
     breakdown = breakdown or {}
-    official = bool(breakdown.get("official"))
-    official_roles = {str(item).strip().lower() for item in breakdown.get("official_roles") or []}
-    exploratory_roles = {str(item).strip().lower() for item in breakdown.get("exploratory_roles") or []}
-    if official and role in official_roles:
-        return _result("STOP", "unsupported_metric", "An official breakdown needs a verified query template. No total is substituted.")
-    if exploratory_roles and role not in exploratory_roles and role not in official_roles:
-        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that breakdown.")
-    if role in exploratory_roles or (not exploratory_roles and role_permissions(policy, role).get("exploratory")):
+    # Dimension access is decided by the shared SQL and row check after execution.
+    if role_permissions(policy, role).get("exploratory") or role_permissions(policy, role).get("official"):
         return _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, breakdown.get("id"), role)
     return _result("DENIED", "denied", f"Role '{role}' is not authorized for that breakdown.")
+
+
+def _known_filter_dimensions(policy: dict) -> set[str]:
+    known = set(scope_columns(policy))
+    known.update(str(item.get("id") or "") for item in policy.get("dimensions") or [])
+    return {item for item in known if item}
+
+
+def _allowed_filter_values(policy: dict, dimension: str) -> set[str]:
+    values = set()
+    for item in (policy.get("scope_columns") or {}).get(dimension) or []:
+        values.add(str(item).lower())
+    return values
 
 
 def _parse_filters(text: str, policy: dict):
     raw = (text or "").strip()
     if not raw or raw.lower() == "none":
         return []
-    known = set(scope_columns(policy))
-    known.update(str(item.get("id") or "") for item in policy.get("dimensions") or [])
+    known = _known_filter_dimensions(policy)
     parsed = []
+    current_dimension = ""
+    current_mode = "include"
     for part in raw.split(","):
-        if "=" not in part:
+        piece = part.strip()
+        if not piece:
+            continue
+        mode = "include"
+        dimension = ""
+        value = ""
+        if "!=" in piece or "<>" in piece:
+            sep = "!=" if "!=" in piece else "<>"
+            dimension, value = piece.split(sep, 1)
+            mode = "exclude"
+        elif "=" in piece:
+            dimension, value = piece.split("=", 1)
+            if dimension.rstrip().endswith("!"):
+                dimension = dimension.rstrip()[:-1]
+                mode = "exclude"
+        elif current_dimension:
+            dimension = current_dimension
+            value = piece
+            mode = current_mode
+        else:
             return None
-        dimension, value = part.split("=", 1)
         dimension = dimension.strip()
-        value = value.strip().strip("'\"")
-        if not dimension or not value or dimension not in known:
+        value = value.strip().strip(chr(39) + chr(34))
+        current_dimension = dimension
+        current_mode = mode
+        if not dimension or not value:
             return None
-        parsed.append((dimension, value))
+        if dimension not in known:
+            parsed.append((dimension, value, "catalog"))
+            continue
+        allowed = _allowed_filter_values(policy, dimension)
+        if allowed and value.lower() not in allowed:
+            return None
+        parsed.append((dimension, value, mode))
     return parsed
+
+
+def _row_filters(filters):
+    return [item for item in filters or [] if len(item) < 3 or item[2] != "catalog"]
+
+
+def _catalog_selection_filters(filters):
+    return [item for item in filters or [] if len(item) >= 3 and item[2] == "catalog"]
 
 
 def scope_columns(policy: dict) -> set[str]:
@@ -615,8 +1560,12 @@ def _filters_out_of_scope(filters, policy, role) -> bool:
     allowed = role_scope(policy, role)
     if not allowed:
         return False
-    for dimension, value in filters or []:
-        permitted = {item.lower() for item in allowed.get(dimension) or []}
+    for item in filters or []:
+        dimension, value = item[0], item[1]
+        mode = item[2] if len(item) > 2 else "include"
+        if mode == "exclude":
+            continue
+        permitted = {entry.lower() for entry in allowed.get(dimension) or []}
         if permitted and value.lower() not in permitted:
             return True
     return False
@@ -635,6 +1584,13 @@ def _reading_scope_denied(reading, policy, role) -> bool:
 
 def _period_block(reading, policy, metrics) -> dict | None:
     period = str(reading.get("period") or "").strip().lower()
+    if period == "catalog selection":
+        reading["period"] = str(policy.get("default_period") or "default")
+        period = str(reading.get("period") or "").strip().lower()
+    if period == "unclear":
+        return _result("ASK", "ambiguous", "Please clarify the period.")
+    if period == "other":
+        return _result("STOP", "missing_data", "That period is not the approved period for this metric.")
     default = str(policy.get("default_period") or "default").strip().lower()
     for metric_id in metrics:
         spec = (policy.get("metrics") or {}).get(metric_id) or {}
@@ -664,38 +1620,41 @@ def _operation_block(operations, subjects, rank_order) -> dict | None:
     return None
 
 
-def _followup_block(prompt, history, policy, reading) -> dict | None:
-    if not history:
-        return None
-    latest_items = exact_named_items(prompt, policy)
-    latest_metrics = exact_named_metrics(prompt, policy)
-    history_text = _history_text(history)
-    earlier_items = exact_named_items(history_text, policy)
-    earlier_metrics = exact_named_metrics(history_text, policy)
-    included = list(reading.get("items_included") or [])
-    metrics = list(reading.get("metrics") or [])
-    followup = reading.get("followup")
-    if followup == "replace":
-        if any(item in earlier_items and item not in latest_items for item in included):
-            return _result("ASK", "followup", "The follow-up replaced the item. Please confirm the item to use.")
-        if any(metric in earlier_metrics and metric not in latest_metrics for metric in metrics):
-            return _result("ASK", "followup", "The follow-up replaced the metric. Please confirm the metric to use.")
-    if latest_items and followup != "add":
-        extra = [item for item in included if item not in latest_items and not reading.get("used_all")]
-        if extra:
-            return _result("ASK", "followup", "The reading includes an earlier item the latest message does not name.")
-    if len(metrics) > 1 and followup not in {"add", "keep"}:
-        return _result("ASK", "followup", "Please confirm whether those metrics were requested together.")
-    if latest_items:
-        omitted = [item for item in latest_items if item not in included and item not in set(reading.get("items_excluded") or [])]
-        if omitted and followup != "replace":
-            return _result("ASK", "reading_conflict", "The reading does not match the items named in the latest message.")
-    return None
 
+
+
+def _apply_typed_filters(outcome: dict, filters) -> dict:
+    if outcome.get("decision") != "EXPLORATORY":
+        return outcome
+    payload = outcome.get("exploratory") or {}
+    rows = list(payload.get("rows") or [])
+    kept = []
+    for row in rows:
+        drop = False
+        for item in filters or []:
+            dimension, value = item[0], item[1]
+            mode = item[2] if len(item) > 2 else "include"
+            if dimension not in row or row.get(dimension) in (None, ""):
+                return _result("STOP", "missing_data", "The filter column is not in the returned rows, so the filter cannot be checked.")
+            actual = str(row.get(dimension)).lower()
+            if mode == "exclude" and actual == value.lower():
+                drop = True
+            if mode == "include" and actual != value.lower():
+                # include is a set: keep if any include value matches this dimension
+                includes = [entry[1].lower() for entry in filters if entry[0] == dimension and (len(entry) < 3 or entry[2] == "include")]
+                if includes and actual not in includes:
+                    drop = True
+        if not drop:
+            kept.append(row)
+    payload = dict(payload)
+    payload["rows"] = kept
+    outcome = dict(outcome)
+    outcome["exploratory"] = payload
+    return outcome
 
 def _filter_outcome(runtime, policy, prompt, source_queries, role, filters) -> dict:
     supported = {str(item) for item in policy.get("supported_filters") or []}
-    if filters and all(dimension in supported for dimension, _value in filters):
+    if filters and all(item[0] in supported for item in filters):
         return _result("STOP", "unsupported_metric", "The approved template cannot apply that filter.")
     dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == filters[0][0]), None)
     if not dimension:
@@ -703,15 +1662,6 @@ def _filter_outcome(runtime, policy, prompt, source_queries, role, filters) -> d
     return _breakdown_outcome(runtime, policy, prompt, "", source_queries, role, dimension)
 
 
-def _question_breakdown(prompt: str, policy: dict) -> str:
-    """Return a dimension id only to detect a mismatch with the reading."""
-    found = detect_breakdown(prompt, policy)
-    if not found:
-        return ""
-    dimension_id = str(found.get("id") or "")
-    if dimension_id == "breakdown":
-        return "breakdown"
-    return dimension_id
 
 
 def _carried_restriction(prompt, history, policy, role, reading) -> dict | None:
@@ -731,18 +1681,14 @@ def _carried_restriction(prompt, history, policy, role, reading) -> dict | None:
 
 
 def _lower_or_stop(runtime, policy, prompt, answer_text, source_queries, role, reading) -> dict:
-    mentioned = _question_breakdown(prompt, policy)
     breakdown_id = str(reading.get("breakdown") or "")
-    if mentioned and not breakdown_id:
-        return _result("ASK", "reading_conflict", "The question asks for a breakdown the reading does not declare.")
     if breakdown_id or "breakdown" in (reading.get("operations") or []):
         dimension = next((item for item in policy.get("dimensions") or [] if str(item.get("id")) == breakdown_id), None)
         if not dimension:
             return _result("STOP", "unsupported_metric", "That breakdown dimension is not defined. No total is substituted.")
         return _breakdown_outcome(runtime, policy, prompt, answer_text, source_queries, role, dimension)
-    unofficial = detect_unofficial_column(prompt, policy)
-    if unofficial:
-        return _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, unofficial, role)
+    if reading.get("request_kind") == "exploratory" or reading.get("items_included") or source_queries:
+        return _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, None, role)
     return _result("ASK", "ambiguous", "Please name one official metric.")
 
 
@@ -763,10 +1709,11 @@ def _official_metric(runtime, policy, role, metric_id, subjects, excluded, sourc
     if set(counts) - set(wanted) or any(counts.get(item, 0) != 1 for item in wanted):
         return _result("STOP", "missing_data", "The approved query did not return exactly one row for every requested item.", metric_id)
     rows = [row for row in rows if str(row.get(key) or "") in set(wanted)]
-    if role_scope(policy, role):
-        ok, why = rows_within_scope(rows, policy, role)
-        if not ok:
-            return _result("DENIED", "denied", why or f"Role '{role}' is not authorized for that scope.", metric_id)
+    order = {subject_id: index for index, subject_id in enumerate(wanted)}
+    rows = sorted(rows, key=lambda row: order.get(str(row.get(key) or ""), len(order)))
+    denial = check_executed(sql, rows, role, True)
+    if denial:
+        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.", metric_id)
 
     report_day = date.fromisoformat(str(policy.get("as_of_utc") or "1970-01-01")[:10])
     freshness_days = int(policy.get("freshness_days") or 0)

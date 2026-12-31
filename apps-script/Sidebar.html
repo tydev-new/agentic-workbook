@@ -181,6 +181,14 @@
       var latest = null;
       var previewVersion = 0;
       var thread = [];
+      var chatSessionId = newChatSessionId();
+      function newChatSessionId() {
+        var raw = "";
+        if (typeof crypto !== "undefined" && crypto.randomUUID) raw = crypto.randomUUID().replace(/-/g, "");
+        else raw = String(Date.now()) + Math.random().toString(16).slice(2);
+        while (raw.length < 33) raw += "0";
+        return raw;
+      }
       var HISTORY_CAP = 6;
 
       var booted = false;
@@ -284,6 +292,7 @@
 
       function onNewConversation() {
         previewVersion += 1;
+        chatSessionId = newChatSessionId();
         thread = [];
         latest = null;
         var box = document.getElementById("prompt");
@@ -324,7 +333,7 @@
               .listSheetNames();
           })
           .withFailureHandler(failCurrent)
-          .callAgent(prompt, history);
+          .callAgent(prompt, history, chatSessionId);
       }
 
       function commitTurn(version, prompt, payload, names) {

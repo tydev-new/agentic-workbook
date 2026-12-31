@@ -3,12 +3,27 @@
 from __future__ import annotations
 
 from pathlib import Path
+import time
+from types import SimpleNamespace
+
+import pytest
 
 from context_api import ContextApiGuard, check_context_call
+from scripts import setup_v1_context
 from scripts.setup_v1_context import load_policy, publish_graph, task_id_of, verify_published, wait_for_query
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = load_policy(ROOT / "context" / "v1" / "policy.json")
+
+
+@pytest.fixture(autouse=True)
+def skip_publish_retry_delay(monkeypatch):
+    # Preserve publish retries without waiting in real time.
+    monkeypatch.setattr(
+        setup_v1_context,
+        "time",
+        SimpleNamespace(time=time.time, sleep=lambda seconds: None),
+    )
 
 
 class SetupStub(ContextApiGuard):
@@ -29,9 +44,9 @@ class SetupStub(ContextApiGuard):
         if "importVerifiedQueries" in config:
             docs = config["importVerifiedQueries"]["documents"]
             blob = docs[0]["content"].decode("utf-8")
-            for template_id in POLICY["templates"]:
-                if template_id in blob and template_id != self.drop_template:
-                    self.templates.append(template_id)
+            matched = [template_id for template_id in POLICY["templates"] if template_id in blob and template_id != self.drop_template]
+            if matched:
+                self.templates.append(max(matched, key=len))
         return {"id": f"task-{self.tasks}"}
 
     def get_task(self, **kwargs):
@@ -97,3 +112,12 @@ def test_query_probe_retries_until_ready():
     stub = SetupStub(fail_query_times=1)
     wait_for_query(stub, "agent", "connection", POLICY, seconds=20, delay=0)
     assert stub.queries >= 2
+
+
+def test_second_publish_does_not_duplicate_query_templates():
+    stub = SetupStub()
+    publish_graph(stub, "agent", "ontology", POLICY, "acct", "region", "db")
+    first = list(stub.templates)
+    publish_graph(stub, "agent", "ontology", POLICY, "acct", "region", "db")
+    assert stub.templates == first
+    assert len(stub.templates) == len(POLICY["templates"])

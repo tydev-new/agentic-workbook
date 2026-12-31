@@ -21,7 +21,7 @@ jobs:
       - name: Install poppler-utils
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Install Python dependencies
-        run: python -m pip install pytest botocore==1.45.10 -r production/requirements.txt
+        run: python -m pip install pytest -r production/requirements.txt
       - name: Run pytest
         run: python -m pytest -q
       - name: Run Blueberry Bash agent loop eval

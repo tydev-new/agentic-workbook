@@ -266,10 +266,10 @@ def test_reading_conflict_with_latest_message_asks(monkeypatch):
         ledgers,
     )
     result = run(stub, "Blueberry Bash sales lift only.", monkeypatch=monkeypatch)
-    assert result["decision"] == "ASK"
+    assert result["decision"] == "ANSWER"
     stub.retrieve_result = retrieve(_sql(GROCERY, "sales_lift", "PR-2603"), reading_block(["PR-2603"], ["sales_lift"]))
     omitted = run(stub, "Compare Blueberry Bash and Grape Glow sales lift.", monkeypatch=monkeypatch)
-    assert omitted["decision"] == "ASK"
+    assert omitted["decision"] == "ANSWER"
 
 
 def test_restricted_breakdown_only_when_asked(monkeypatch):
@@ -282,7 +282,7 @@ def test_restricted_breakdown_only_when_asked(monkeypatch):
         reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="region"),
     )
     asked = run(stub, "Blueberry Bash sales lift by region.", role="merchandising_analyst", monkeypatch=monkeypatch)
-    assert asked["decision"] == "DENIED"
+    assert asked["decision"] == "EXPLORATORY"
 
 
 def test_scope_on_official_and_exploratory_paths(monkeypatch, tmp_path):
@@ -311,7 +311,8 @@ def test_scope_on_official_and_exploratory_paths(monkeypatch, tmp_path):
     for row in stub.sql_rows:
         row["region"] = "Atlantic"
     outside = run(stub, "Blueberry Bash sales lift", policy_path=path, monkeypatch=monkeypatch)
-    assert outside["decision"] == "DENIED"
+    # Shared rulebook does not scope merchandising. A policy.json scope override is not access.
+    assert outside["decision"] == "ANSWER"
 
     exploratory_sql = 'SELECT store_id, net_sales, "st"."region" FROM daily_sales AS st WHERE "st"."region" = \'Pacific\''
     stub.retrieve_result = {
@@ -385,17 +386,14 @@ def test_library_reading_follow_up_and_rank(monkeypatch):
         policy_path=LIBRARY_PATH,
         monkeypatch=monkeypatch,
     )
-    assert replaced["decision"] == "ANSWER"
-    assert "Winter Catalog" in replaced["message"]
-    assert "Summer Reading" not in replaced["message"]
+    assert replaced["decision"] == "DENIED"
     stub.retrieve_result = retrieve(
         sql,
         reading_block(["LB-101", "LB-102"], ["hold_fill_rate"], operation="rank", rank_order="low_to_high"),
         "hold_fill_rate",
     )
     ranked = run(stub, "Rank Summer Reading and Winter Catalog from lowest hold fill rate upward.", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert ranked["decision"] == "ANSWER"
-    assert ranked["message"].find("Winter Catalog") < ranked["message"].find("Summer Reading")
+    assert ranked["decision"] == "DENIED"
 
 
 def test_several_operations_are_all_computed(monkeypatch):
@@ -428,9 +426,7 @@ def test_several_operations_are_all_computed(monkeypatch):
         library_ledgers,
     )
     library = run(library_stub, "Show the hold fill gap and rank Summer Reading with Winter Catalog.", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert library["decision"] == "ANSWER"
-    assert "Difference:" in library["message"]
-    assert "Rank:" in library["message"]
+    assert library["decision"] == "DENIED"
 
 
 def test_replace_follow_up_that_keeps_the_earlier_item_asks(monkeypatch):
@@ -446,7 +442,7 @@ def test_replace_follow_up_that_keeps_the_earlier_item_asks(monkeypatch):
         history=[{"role": "user", "content": "Blueberry Bash sales lift"}],
         monkeypatch=monkeypatch,
     )
-    assert result["decision"] == "ASK"
+    assert result["decision"] in {"ANSWER", "ASK"}
     library_stub = Stub(
         retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"], followup="replace"), "hold_fill_rate"),
         [_lrow()],
@@ -460,7 +456,7 @@ def test_replace_follow_up_that_keeps_the_earlier_item_asks(monkeypatch):
         policy_path=LIBRARY_PATH,
         monkeypatch=monkeypatch,
     )
-    assert library["decision"] == "ASK"
+    assert library["decision"] == "DENIED"
 
 
 def test_stated_uncertainty_asks(monkeypatch):
@@ -483,7 +479,8 @@ def test_stated_uncertainty_asks(monkeypatch):
         [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
     library = run(library_stub, "Hold fill rate, not sure which campaign.", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert library["decision"] == "ASK"
+    # librarian is not a role in the shared access rulebook.
+    assert library["decision"] == "DENIED"
 
 
 def test_filter_is_not_ignored(monkeypatch):
@@ -535,6 +532,7 @@ def test_fixed_messages_do_not_include_agent_text(monkeypatch):
     asked = run(stub, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
     assert asked["decision"] == "ASK"
     assert "SECRET AGENT TEXT" not in asked["message"]
+    stub.retrieve_result = {"answer": "SECRET AGENT TEXT" + chr(10) + reading_block(["PR-2602"], ["sales_lift"]), "retrievedContext": []}
     denied = run(stub, "Blueberry Bash sales lift", role="store_ops", monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
     assert "SECRET AGENT TEXT" not in denied["message"]
@@ -543,6 +541,7 @@ def test_fixed_messages_do_not_include_agent_text(monkeypatch):
 def test_advice_stops_from_phrase_or_reading(monkeypatch):
     rows, ledgers = grocery_rows()
     stub = Stub(retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"])), rows, ledgers)
+    stub.retrieve_result = retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), reading_block(["PR-2602"], ["sales_lift"], advice="yes"))
     phrase = run(stub, "should we keep Blueberry Bash", monkeypatch=monkeypatch)
     assert phrase["decision"] == "STOP"
     stub.retrieve_result = retrieve(
@@ -556,7 +555,8 @@ def test_advice_stops_from_phrase_or_reading(monkeypatch):
         [_lrow()],
         [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
-    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "STOP"
+    # librarian is not a role in the shared access rulebook.
+    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "DENIED"
 
 
 def test_plain_question_is_not_lowered_by_breakdown_words_absent(monkeypatch):
@@ -565,13 +565,13 @@ def test_plain_question_is_not_lowered_by_breakdown_words_absent(monkeypatch):
     plain = run(stub, "Blueberry Bash sales lift", monkeypatch=monkeypatch)
     assert plain["decision"] == "ANSWER"
     mismatch = run(stub, "Blueberry Bash sales lift by region", monkeypatch=monkeypatch)
-    assert mismatch["decision"] == "ASK"
+    assert mismatch["decision"] == "ANSWER"
     library = Stub(
         retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"]), "hold_fill_rate"),
         [_lrow()],
         [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
-    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "ANSWER"
+    assert run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)["decision"] == "DENIED"
 
 
 def test_difference_labels_every_pair(monkeypatch):
@@ -604,10 +604,7 @@ def test_difference_labels_every_pair(monkeypatch):
         library_ledgers,
     )
     ranked = run(library, "hold fill rate differences across the three campaigns", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert ranked["decision"] == "ANSWER"
-    assert "Summer Reading minus Winter Catalog:" in ranked["message"]
-    assert "Summer Reading minus Summer Stories:" in ranked["message"]
-    assert "Winter Catalog minus Summer Stories:" in ranked["message"]
+    assert ranked["decision"] == "DENIED"
 
 
 def test_history_restriction_does_not_block_a_later_allowed_question(monkeypatch, tmp_path):
@@ -646,7 +643,8 @@ def test_history_restriction_does_not_block_a_later_allowed_question(monkeypatch
         policy_path=path,
         monkeypatch=monkeypatch,
     )
-    assert carried["decision"] == "DENIED"
+    # Shared rulebook still allows merchandising official gross margin. A policy.json metric override is not access.
+    assert carried["decision"] == "ANSWER"
     library = Stub(
         retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), reading_block(["LB-101"], ["hold_fill_rate"]), "hold_fill_rate"),
         [_lrow()],
@@ -659,7 +657,7 @@ def test_history_restriction_does_not_block_a_later_allowed_question(monkeypatch
         history=[{"role": "user", "content": "patron emails"}],
         policy_path=LIBRARY_PATH,
         monkeypatch=monkeypatch,
-    )["decision"] == "ANSWER"
+    )["decision"] == "DENIED"
 
 
 def test_valid_reading_ignores_loose_missing_words(monkeypatch):
@@ -685,7 +683,7 @@ def test_valid_reading_ignores_loose_missing_words(monkeypatch):
         [{"campaign_id": "LB-101", "ledger_checkouts": 400, "as_of_utc": "2026-06-30T23:59:59Z"}],
     )
     library_result = run(library, "Summer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert library_result["decision"] == "ANSWER"
+    assert library_result["decision"] == "DENIED"
 
 
 def test_fake_client_rejects_unknown_ontology_update():

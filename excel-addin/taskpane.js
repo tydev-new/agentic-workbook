@@ -71,6 +71,15 @@ var PRESETS = [
 var latest = null;
 var previewVersion = 0;
 var thread = [];
+var chatSessionId = newChatSessionId();
+
+function newChatSessionId() {
+  var raw = "";
+  if (typeof crypto !== "undefined" && crypto.randomUUID) raw = crypto.randomUUID().replace(/-/g, "");
+  else raw = String(Date.now()) + Math.random().toString(16).slice(2);
+  while (raw.length < 33) raw += "0";
+  return raw;
+}
 var HISTORY_CAP = 6;
 
 function clampSheetName(name) {
@@ -388,7 +397,7 @@ function fillSettingsForm(settings) {
 }
 
 async function authHeaders(settings) {
-  var headers = { "Content-Type": "application/json" };
+  var headers = { "Content-Type": "application/json", "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": chatSessionId };
   if (settings.authMode === "entra") {
     if (typeof Office === "undefined" || !Office.auth || !Office.auth.getAccessToken) {
       throw new Error("Entra ID needs Office.auth. Use a dev token or proxy mode in Settings.");
@@ -423,6 +432,7 @@ function agentRequestBody(prompt, history, email, role) {
   var body = {
     prompt: prompt,
     history: recentUserHistory(history),
+    session_id: chatSessionId,
   };
   if (email) body.user_email = email;
   if (role) body.role = role;
@@ -537,6 +547,7 @@ function bootUi() {
 
 function onNewConversation() {
   previewVersion += 1;
+  chatSessionId = newChatSessionId();
   thread = [];
   latest = null;
   var box = document.getElementById("prompt");

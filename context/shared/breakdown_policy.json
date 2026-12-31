@@ -1,0 +1,8 @@
+{
+  "breakdownClassification": "exploratory",
+  "note": "Default until decided. exploratory means a dimension breakdown listed as exploratory for a metric is exploratory and limited to roles whose exploratory columns include that metric. official means that breakdown is an official report for allowed official roles.",
+  "allowedValues": [
+    "exploratory",
+    "official"
+  ]
+}

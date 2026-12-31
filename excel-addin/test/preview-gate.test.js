@@ -132,7 +132,12 @@ async function excel() {
   );
   const eight = Array.from({ length: 8 }, (_, i) => ({ prompt: "q" + i }));
   assert.deepEqual(plain(c.recentUserHistory(eight)).map((turn) => turn.content), ["q2", "q3", "q4", "q5", "q6", "q7"]);
-  assert.deepEqual(plain(c.agentRequestBody("same thing for July", eight, "analyst@example.com", "merchandising_analyst")), {
+  const excelBody = plain(c.agentRequestBody("same thing for July", eight, "analyst@example.com", "merchandising_analyst"));
+  assert.equal(typeof excelBody.session_id, "string");
+  assert.ok(excelBody.session_id.length >= 33);
+  assert.equal(excelBody.session_id, plain(c.agentRequestBody("again", eight, "analyst@example.com", "merchandising_analyst")).session_id);
+  delete excelBody.session_id;
+  assert.deepEqual(excelBody, {
     prompt: "same thing for July",
     history: plain(c.recentUserHistory(eight)),
     user_email: "analyst@example.com",
@@ -275,11 +280,15 @@ function sheets() {
   const server = vm.createContext({});
   vm.runInContext(read("apps-script/Code.gs"), server);
   server.PropertiesService = { getScriptProperties: () => ({ getProperty: () => "" }) };
-  assert.deepEqual(plain(server.agentRequestBody("same thing for July", [
+  const sheetBody = plain(server.agentRequestBody("same thing for July", [
     { role: "user", content: "Blueberry Bash sales lift" },
     { role: "assistant", content: "27.0 percent" },
     { role: "user", content: "  " },
-  ], "analyst@example.com", "merchandising_analyst")), {
+  ], "analyst@example.com", "merchandising_analyst"));
+  assert.equal(typeof sheetBody.session_id, "string");
+  assert.ok(sheetBody.session_id.length >= 33);
+  delete sheetBody.session_id;
+  assert.deepEqual(sheetBody, {
     prompt: "same thing for July",
     history: [{ role: "user", content: "Blueberry Bash sales lift" }],
     user_email: "analyst@example.com",

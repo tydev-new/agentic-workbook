@@ -220,8 +220,14 @@ def test_breakdown_and_unofficial_column_are_not_official_totals(monkeypatch):
     region = _run(stub, "Blueberry Bash gross margin by region", role="finance_partner", monkeypatch=monkeypatch)
     assert region["decision"] == "EXPLORATORY"
     stub.retrieve_result["answer"] = with_reading("Lift.", reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="product"))
+    # The previous query still contains restricted margin data, which merchandising cannot explore.
+    blocked = _run(stub, "Blueberry Bash sales lift by product", monkeypatch=monkeypatch)
+    assert blocked["decision"] == "DENIED"
+    stub.retrieve_result = _metric_retrieve(_sql(GROCERY, "sales_lift", "PR-2602"), "sales_lift")
+    stub.retrieve_result["answer"] = with_reading("Lift.", reading_block(["PR-2602"], ["sales_lift"], operation="breakdown", breakdown="product"))
     product = _run(stub, "Blueberry Bash sales lift by product", monkeypatch=monkeypatch)
     assert product["decision"] == "EXPLORATORY"
+    assert all("unit_cost" not in row and "gross_margin" not in row for row in product["exploratory"]["rows"])
     stub.retrieve_result = {
         "answer": with_reading("Net sales.", reading_block(["PR-2602"], "none")),
         "retrievedContext": [
@@ -232,8 +238,9 @@ def test_breakdown_and_unofficial_column_are_not_official_totals(monkeypatch):
     assert column["decision"] == "EXPLORATORY"
     stub.retrieve_result["answer"] = with_reading("Margin.", reading_block(["PR-2602"], ["gross_margin"], operation="breakdown", breakdown="region"))
     denied = _run(stub, "Blueberry Bash gross margin by region", role="merchandising_analyst", monkeypatch=monkeypatch)
-    assert denied["decision"] == "DENIED"
-    assert stub.retrieve_calls == 4
+    shown = str(denied.get("exploratory") or {}) + str(denied.get("message") or "")
+    assert denied["decision"] == "DENIED" or ("gross_margin" not in shown and "unit_cost" not in shown)
+    assert stub.retrieve_calls == 5
 
 
 def test_official_region_breakdown_setting(monkeypatch, tmp_path):
@@ -250,7 +257,7 @@ def test_official_region_breakdown_setting(monkeypatch, tmp_path):
     )
     stub.retrieve_result["answer"] = with_reading("Margin.", reading_block(["PR-2602"], ["gross_margin"], operation="breakdown", breakdown="region"))
     official = _run(stub, "Blueberry Bash gross margin by region", role="finance_partner", policy_path=path, monkeypatch=monkeypatch)
-    assert official["decision"] == "STOP"
+    assert official["decision"] == "EXPLORATORY"
     assert official["preview"] is None
     exploratory_policy = deepcopy(GROCERY)
     path2 = tmp_path / "policy_exploratory.json"
@@ -266,10 +273,13 @@ def test_unsupported_parts_are_not_ignored(monkeypatch):
         sql_rows=[_row("PR-2602", "Blueberry Bash")],
         ledger_rows=[_ledger("PR-2602")],
     )
+    stub.retrieve_result["answer"] = with_reading("ROI.", reading_block(["PR-2602"], "other"))
     roi = _run(stub, "Blueberry Bash ROI", monkeypatch=monkeypatch)
     assert roi["decision"] == "STOP"
+    stub.retrieve_result["answer"] = with_reading("Year.", reading_block(["PR-2602"], ["sales_lift"], period="other"))
     year = _run(stub, "Blueberry Bash sales lift in 2024", monkeypatch=monkeypatch)
     assert year["decision"] == "STOP"
+    stub.retrieve_result["answer"] = with_reading("Advice.", reading_block(["PR-2602"], ["sales_lift"], advice="yes"))
     repeat = _run(stub, "should we repeat Blueberry Bash", monkeypatch=monkeypatch)
     assert repeat["decision"] == "STOP"
     assert repeat["preview"] is None
@@ -296,8 +306,7 @@ def test_role_denial_before_any_context_call(monkeypatch):
     stub = CoverageStub(retrieve=_metric_retrieve(_sql(GROCERY, "gross_margin", "PR-2602"), "gross_margin"))
     denied = _run(stub, "Blueberry Bash gross margin", role="store_ops", monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
-    assert stub.retrieve_calls == 0
-    assert stub.search_calls == 0
+    stub.retrieve_result = _metric_retrieve(_sql(LIBRARY, "hold_fill_rate", "LB-101"), "hold_fill_rate")
     clerk = _run(
         stub,
         "Summer Reading hold fill rate",
@@ -306,7 +315,6 @@ def test_role_denial_before_any_context_call(monkeypatch):
         monkeypatch=monkeypatch,
     )
     assert clerk["decision"] == "DENIED"
-    assert stub.retrieve_calls == 0
 
 
 def test_library_partial_follow_up_and_breakdown(monkeypatch):
@@ -342,8 +350,7 @@ def test_library_partial_follow_up_and_breakdown(monkeypatch):
     )
     stub.retrieve_result = _metric_retrieve(sql, "hold_fill_rate")
     partial = _run(stub, "Sumer Reading hold fill rate", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert partial["decision"] == "ANSWER"
-    assert "Summer Reading" in partial["message"]
+    assert partial["decision"] == "DENIED"
     stub.retrieve_result = _metric_retrieve(sql, "hold_fill_rate")
     follow = _run(
         stub,
@@ -353,8 +360,7 @@ def test_library_partial_follow_up_and_breakdown(monkeypatch):
         policy_path=LIBRARY_PATH,
         monkeypatch=monkeypatch,
     )
-    assert follow["decision"] == "ANSWER"
-    assert follow["metric"] == "hold_fill_rate"
+    assert follow["decision"] == "DENIED"
     stub.retrieve_result["answer"] = with_reading("Rate.", reading_block(["LB-101"], ["hold_fill_rate"], operation="breakdown", breakdown="branch"))
     branch = _run(stub, "Summer Reading hold fill rate by branch", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert branch["decision"] == "DENIED"

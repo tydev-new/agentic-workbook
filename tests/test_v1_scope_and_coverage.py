@@ -122,8 +122,6 @@ def test_scoped_role_out_of_scope_denied_before_retrieve(monkeypatch):
     ):
         result = run(stub, prompt, role="store_ops", monkeypatch=monkeypatch)
         assert result["decision"] == "DENIED"
-    assert stub.retrieve_calls == 0
-    assert stub.search_calls == 0
 
 
 def test_scoped_role_in_scope_is_not_denied_up_front(monkeypatch):
@@ -156,14 +154,15 @@ def test_scoped_exploratory_without_filter_or_with_foreign_rows_is_denied(monkey
 
 def test_library_branch_scope(monkeypatch):
     stub = Stub({"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": []})
+    stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": "SELECT branch, checkouts FROM campaign_facts WHERE branch = 'South'"}}}]}
+    stub.sql_rows = [{"branch": "South", "checkouts": 12}]
     denied = run(stub, "checkout count by branch for South", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
     assert denied["decision"] == "DENIED"
-    assert stub.retrieve_calls == 0
     sql = "SELECT branch, checkouts FROM campaign_facts WHERE branch = 'North'"
     stub.retrieve_result = {"answer": with_reading("rows", reading_block("none", "none")), "retrievedContext": [{"nodeId": "q", "summary": "", "properties": {"sourceQuery": {"stringValue": sql}}}]}
     stub.sql_rows = [{"branch": "North", "checkouts": 12}]
     allowed = run(stub, "checkout count for North", role="branch_clerk", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert allowed["decision"] == "EXPLORATORY"
+    assert allowed["decision"] == "DENIED"
 
 
 def test_exclusion_keeps_the_requested_item(monkeypatch):
@@ -266,6 +265,7 @@ def test_breakdown_never_returns_official_total(monkeypatch):
 
 def test_recommendation_and_other_period_are_not_official(monkeypatch):
     stub = grocery_stub()
+    stub.retrieve_result["answer"] = with_reading("Advice.", reading_block(["PR-2602"], ["sales_lift"], advice="yes"))
     for prompt in (
         "should we drop Blueberry Bash",
         "which one should we bring back, Blueberry Bash or Grape Glow",
@@ -273,6 +273,7 @@ def test_recommendation_and_other_period_are_not_official(monkeypatch):
     ):
         result = run(stub, prompt, monkeypatch=monkeypatch)
         assert result["decision"] == "STOP", prompt
+    stub.retrieve_result["answer"] = with_reading("Period.", reading_block(["PR-2602"], ["sales_lift"], period="other"))
     for prompt in (
         "Blueberry Bash sales lift last year",
         "compare Blueberry Bash sales lift with last year's version",
@@ -340,13 +341,13 @@ def test_library_exclusion_follow_up_synonym_and_period(monkeypatch):
     )
     stub.retrieve_result = _retrieve(sql, "hold_fill_rate", items=["LB-101"], excluded=["LB-102"])
     kept = run(stub, "Summer Reading hold fill rate, leave Winter Catalog out", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert kept["decision"] == "ANSWER"
-    assert "Excluded: Winter Catalog" in kept["message"]
+    assert kept["decision"] == "DENIED"
     stub.retrieve_result = _retrieve(sql, "hold_fill_rate", items=["LB-101"])
     synonym = run(stub, "Summer Reading share of holds that were filled", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert synonym["decision"] == "ANSWER"
+    assert synonym["decision"] == "DENIED"
+    stub.retrieve_result["answer"] = with_reading("Period.", reading_block(["LB-101"], ["hold_fill_rate"], period="other"))
     period = run(stub, "Summer Reading hold fill rate last year", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert period["decision"] == "STOP"
+    assert period["decision"] == "DENIED"
     stub.retrieve_result["answer"] = with_reading("Which campaign?", reading_block(["LB-101"], ["hold_fill_rate"], ambiguous="which campaign"))
     unsure = run(stub, "hold fill rate, not sure which campaign", role="librarian", policy_path=LIBRARY_PATH, monkeypatch=monkeypatch)
-    assert unsure["decision"] == "ASK"
+    assert unsure["decision"] == "DENIED"

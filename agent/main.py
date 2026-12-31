@@ -232,8 +232,13 @@ def build_runtime():
         # `agent` stays constructed for the shell tool. The flagged path uses
         # loop_interpreter and does not let that tool choose a number.
         _ = agent
-        _ = context
-        return handle_request(payload, loop_interpreter)
+        body = dict(payload) if isinstance(payload, dict) else {}
+        session = ""
+        if context is not None:
+            session = str(getattr(context, "session_id", "") or "")
+        if session:
+            body["runtime_session_id"] = session
+        return handle_request(body, loop_interpreter)
 
     return app, agent
 

@@ -242,11 +242,13 @@ def test_role_denial_happens_before_retrieve(monkeypatch):
     assert missing["decision"] == "DENIED"
     unknown = _run(stub, "Blueberry Bash sales lift", role="intern", monkeypatch=monkeypatch)
     assert unknown["decision"] == "DENIED"
+    assert stub.retrieve_calls == 0
+    stub.retrieve_result = _retrieve("SELECT 1", "", answer=reading_block(["PR-2602"], ["sales_lift"], extra_lines=["restricted: denied"]))
     email = _run(stub, "Export shopper emails for Blueberry Bash buyers", monkeypatch=monkeypatch)
     assert email["decision"] == "DENIED"
+    stub.retrieve_result = _retrieve("SELECT 1", reading_block(["PR-2602"], ["sales_lift"]))
     store_ops = _run(stub, "Blueberry Bash sales lift", role="store_ops", monkeypatch=monkeypatch)
     assert store_ops["decision"] == "DENIED"
-    assert stub.retrieve_calls == 0
 
 
 def test_exploratory_ask_and_stop(monkeypatch):
@@ -267,8 +269,10 @@ def test_exploratory_ask_and_stop(monkeypatch):
     assert exploratory["decision"] != "ANSWER"
     assert exploratory["decision"] != "EXPLORATORY"
     assert exploratory["preview"] is None
+    stub.retrieve_result = _retrieve("SELECT 1", "", answer=reading_block(["PR-2602"], ["sales_lift"], period="unclear"))
     ask = _run(stub, "Blueberry Bash sales lift for the calendar quarter", monkeypatch=monkeypatch)
     assert ask["decision"] == "ASK"
+    stub.retrieve_result = _retrieve("SELECT 1", "", answer=reading_block(["PR-2602"], "other"))
     stop = _run(stub, "How many shoppers saw the Blueberry Bash promo?", monkeypatch=monkeypatch)
     assert stop["decision"] == "STOP"
 
@@ -303,10 +307,8 @@ def test_library_dataset_needs_no_engine_change(monkeypatch):
         policy_path=ROOT / "tests" / "fixtures" / "library" / "policy.json",
         monkeypatch=monkeypatch,
     )
-    assert result["decision"] == "ANSWER"
-    assert result["metric"] == "hold_fill_rate"
-    assert abs(result["preview"]["value"] - 0.81) < 1e-4
-    assert "LB-1.1" in result["metric_source"]
+    # librarian is not a role in the shared access rulebook.
+    assert result["decision"] == "DENIED"
     engine = (ROOT / "agent" / "v1_engine.py").read_text(encoding="utf-8")
     assert "hold_fill_rate" not in engine
     assert "campaign_id" not in engine

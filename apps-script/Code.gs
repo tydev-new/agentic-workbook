@@ -1,3 +1,16 @@
+var chatSessionId = "";
+
+function newChatSessionId() {
+  var raw = (typeof Utilities !== "undefined" && Utilities.getUuid) ? Utilities.getUuid().replace(/-/g, "") : String(Date.now());
+  while (raw.length < 33) raw += "0";
+  return raw;
+}
+
+function resetChatSession() {
+  chatSessionId = newChatSessionId();
+  return chatSessionId;
+}
+
 /**
  * AgenticWorkbook for Google Sheets.
  * Bearer token: ScriptApp.getIdentityToken().
@@ -113,10 +126,11 @@ function callerRole() {
   return PropertiesService.getScriptProperties().getProperty("CALLER_ROLE") || "merchandising_analyst";
 }
 
-function agentRequestBody(prompt, history, email, role) {
+function agentRequestBody(prompt, history, email, role, sessionId) {
   var body = {
     prompt: String(prompt || ""),
     history: recentUserHistory(history),
+    session_id: sessionId || chatSessionId || newChatSessionId(),
   };
   if (email) {
     body.user_email = email;
@@ -128,7 +142,7 @@ function agentRequestBody(prompt, history, email, role) {
   return body;
 }
 
-function callAgent(prompt, history) {
+function callAgent(prompt, history, sessionId) {
   var url = PropertiesService.getScriptProperties().getProperty("AGENT_RUNTIME_URL");
   if (!url) {
     throw new Error("Set script property AGENT_RUNTIME_URL to the AgentCore invocations URL.");
@@ -138,8 +152,8 @@ function callAgent(prompt, history) {
     method: "post",
     contentType: "application/json",
     muteHttpExceptions: true,
-    headers: { Authorization: "Bearer " + token },
-    payload: JSON.stringify(agentRequestBody(prompt, history, identityEmail(), callerRole())),
+    headers: { Authorization: "Bearer " + token, "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": sessionId || chatSessionId || newChatSessionId() },
+    payload: JSON.stringify(agentRequestBody(prompt, history, identityEmail(), callerRole(), sessionId)),
   });
   var code = response.getResponseCode();
   if (code < 200 || code >= 300) {

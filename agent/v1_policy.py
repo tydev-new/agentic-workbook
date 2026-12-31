@@ -69,18 +69,25 @@ def overlay_from_context(policy: dict, metrics: list[dict], queries: list[dict])
     templates = dict(merged.get("templates") or {})
     for item in queries or []:
         sql = str(item.get("sql") or "")
-        question = str(item.get("question") or "")
+        template_question = str(item.get("question") or "")
         template_id = str(item.get("template_id") or "")
         if not template_id:
             for metric_id in metric_map:
-                if metric_id and metric_id in question:
+                if metric_id and metric_id in template_question:
                     template_id = metric_id
                     break
+        placeholder = str((merged.get("subject_filter") or {}).get("placeholder") or "<SUBJECT_ID>")
+        if template_id and sql and placeholder not in sql and placeholder not in template_question:
+            continue
+        if template_id and sql and placeholder not in sql:
+            continue
+        if template_id and sql and "arn:aws" not in sql.lower():
+            continue
         if template_id and sql:
             current = dict(templates.get(template_id) or {})
             current["sql"] = sql
-            if question:
-                current["question"] = question
+            if template_question:
+                current["question"] = template_question
             templates[template_id] = current
     merged["templates"] = templates
     return merged

@@ -22,11 +22,30 @@ REQUIRED_FIELDS = (
     "unanswered",
     "rank_order",
 )
-OPERATIONS = {"single", "compare", "difference", "ratio", "rank", "breakdown"}
+OPTIONAL_FIELDS = (
+    "item_identification",
+    "candidates",
+    "items_followup",
+    "metrics_followup",
+    "request_kind",
+    "restricted",
+    "breakdown_followup",
+    "filter_followup",
+    "period_followup",
+    "refers_to",
+    "rank_count",
+    "requested_period",
+    "item_reference",
+)
+IDENTIFICATIONS = {"exact", "partial", "unclear"}
+FOLLOWUP_ACTIONS = {"none", "keep", "replace", "add", "unclear"}
+REQUEST_KINDS = {"official", "exploratory", "mixed", "other", "unclear"}
+RESTRICTED = {"none", "denied", "denied for contact data", "unclear"}
+OPERATIONS = {"single", "compare", "difference", "ratio", "rank", "breakdown", "average", "total"}
 FOLLOWUPS = {"none", "replace", "add", "keep", "unclear"}
 RANK_ORDERS = {"high_to_low", "low_to_high", "none"}
 YES_NO = {"yes", "no"}
-BLOCK_RE = re.compile(r"READING\s*(.*?)\s*END_READING", re.I | re.S)
+BLOCK_RE = re.compile(r"(?:^|\n)[ \t]*READING[ \t]*\r?\n(.*?)\r?\n[ \t]*END_READING", re.I | re.S)
 
 
 class ReadingError(ValueError):
@@ -80,8 +99,8 @@ def parse_reading(answer: str, policy: dict) -> dict:
         key, value = line.split(":", 1)
         key = key.strip().lower()
         value = value.strip()
-        if key not in REQUIRED_FIELDS:
-            raise ReadingError(f"Unknown READING field {key}.")
+        if key not in REQUIRED_FIELDS and key not in OPTIONAL_FIELDS:
+            continue
         if key in fields:
             raise ReadingError(f"Duplicate READING field {key}.")
         if not value:
@@ -116,8 +135,12 @@ def parse_reading(answer: str, policy: dict) -> dict:
             included.append(resolved)
 
     metrics = []
+    metric_choice = ""
     known_metrics = set((policy.get("metrics") or {}).keys())
     for metric in _split_list(fields["metrics"]):
+        if metric.lower() in {"other", "unclear"}:
+            metric_choice = metric.lower()
+            continue
         if metric not in known_metrics:
             raise ReadingError(f"Unknown metric {metric}.")
         if metric in metrics:
@@ -156,8 +179,106 @@ def parse_reading(answer: str, policy: dict) -> dict:
     if unanswered.lower() == "none":
         unanswered = ""
 
+    identification = {}
+    identification_unclear = False
+    if "item_identification" in fields:
+        raw_ident = fields["item_identification"].strip()
+        if raw_ident.lower() == "unclear":
+            identification_unclear = True
+        elif raw_ident.lower() != "none":
+            for part in raw_ident.split(","):
+                piece = part.strip()
+                if not piece:
+                    continue
+                if "=" not in piece:
+                    raise ReadingError("item_identification must be id=exact, id=partial, or id=unclear.")
+                item, kind = piece.split("=", 1)
+                kind = kind.strip().lower()
+                if kind not in IDENTIFICATIONS:
+                    raise ReadingError(f"Unknown item identification {kind}.")
+                if item.strip().lower() == "all":
+                    identification["all"] = kind
+                    continue
+                resolved = resolve_catalog_entry(item.strip(), policy)
+                identification[resolved] = kind
+                if kind == "unclear":
+                    identification_unclear = True
+
+    candidates = []
+    if "candidates" in fields and fields["candidates"].strip().lower() != "none":
+        for item in _split_list(fields["candidates"]):
+            resolved = resolve_catalog_entry(item, policy)
+            if resolved not in candidates:
+                candidates.append(resolved)
+
+    def _follow_action(name, fallback):
+        if name not in fields:
+            return fallback
+        value = fields[name].strip().lower()
+        if value not in FOLLOWUP_ACTIONS:
+            raise ReadingError(f"Unknown {name} {value}.")
+        return value
+
+    items_followup = _follow_action("items_followup", followup)
+    metrics_followup = _follow_action("metrics_followup", followup)
+    breakdown_followup = _follow_action("breakdown_followup", "none")
+    filter_followup = _follow_action("filter_followup", "none")
+    period_followup = _follow_action("period_followup", "none")
+    refers_to = "none"
+    refers_stated = "refers_to" in fields
+    if "refers_to" in fields:
+        refers_to = fields["refers_to"].strip().lower()
+        if refers_to not in {"none", "latest"} and not refers_to.isdigit():
+            raise ReadingError(f"Unknown refers_to {refers_to}.")
+
+    request_kind = ""
+    if "request_kind" in fields:
+        request_kind = fields["request_kind"].strip().lower()
+        if request_kind not in REQUEST_KINDS:
+            raise ReadingError(f"Unknown request_kind {request_kind}.")
+
+    restricted = "none"
+    if "restricted" in fields:
+        restricted = fields["restricted"].strip().lower()
+        if restricted not in RESTRICTED:
+            raise ReadingError(f"Unknown restricted {restricted}.")
+        if restricted == "denied for contact data":
+            restricted = "denied"
+
+    rank_count = "none"
+    if "rank_count" in fields:
+        rank_count = fields["rank_count"].strip().lower()
+        if rank_count not in {"none", "all"} and not rank_count.isdigit():
+            rank_count = "unclear"
+    requested_period = "none"
+    if "requested_period" in fields:
+        requested_period = fields["requested_period"].strip().lower()
+        if not requested_period:
+            requested_period = "none"
+    item_reference = "none"
+    if "item_reference" in fields:
+        item_reference = fields["item_reference"].strip().lower()
+        if not item_reference:
+            item_reference = "none"
+
     return {
+        "rank_count": rank_count,
+        "requested_period": requested_period,
+        "item_reference": item_reference,
         "items_included": included,
+        "metric_choice": metric_choice,
+        "identification": identification,
+        "identification_unclear": identification_unclear,
+        "candidates": candidates,
+        "items_followup": items_followup,
+        "metrics_followup": metrics_followup,
+        "breakdown_followup": breakdown_followup,
+        "filter_followup": filter_followup,
+        "period_followup": period_followup,
+        "refers_to": refers_to,
+        "refers_stated": refers_stated,
+        "request_kind": request_kind,
+        "restricted": restricted,
         "items_excluded": excluded,
         "included_raw": included_raw,
         "used_all": use_all,

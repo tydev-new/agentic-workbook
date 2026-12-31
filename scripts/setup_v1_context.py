@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import time
 from pathlib import Path
@@ -242,7 +243,20 @@ def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seco
     recon = policy.get("reconciliation") or {}
     sql = str(recon.get("sql") or "SELECT 1")
     sql = sql.replace("<SUBJECT_IDS>", "'setup-probe'")
+    aws_region = os.environ.get("AWS_REGION", "us-east-1").strip() or "us-east-1"
+    account = os.environ.get("AWS_ACCOUNT_ID", "").strip()
+    if not account:
+        import boto3
+        account = boto3.client("sts").get_caller_identity()["Account"]
+    database = os.environ.get("GLUE_DATABASE", "").strip()
+    sql = sql.replace("<REGION>", aws_region).replace("<ACCOUNT_ID>", account)
+    if database:
+        sql = sql.replace("<GLUE_DATABASE>", database)
     tables = list(recon.get("tables") or [])
+    tables = [
+        name if str(name).startswith("arn:") else f"arn:aws:glue:{aws_region}:{account}:table/{database}/{name}"
+        for name in tables
+    ]
     deadline = time.time() + seconds
     last_error = ""
     while time.time() < deadline:
@@ -284,9 +298,22 @@ def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account
     )
     status = _wait_task(client, agent_id, task_id_of(task))
     if status not in {"SUCCEEDED", "COMPLETED"}:
-        raise SystemExit(f"Ontology import status {status or 'unknown'}")
+        reason = ""
+        try:
+            reason = str(client.get_task(agentContextId=agent_id, taskId=task_id_of(task)).get("statusReasonCode") or "")
+        except Exception:
+            reason = ""
+        if not (status == "FAILED" and reason == "ONTOLOGY_ALREADY_IMPORTED"):
+            raise SystemExit(f"Ontology import status {status or 'unknown'}")
     queries = verified_queries(policy, account, aws_region, database)
+    existing_queries = _search_text(client, agent_id, "verified query template", "AWS::CONTEXT::VALID_SQL")
+    template_ids = list((policy.get("templates") or {}).keys())
     for index, query in enumerate(queries):
+        marker = str(query.get("question") or "").strip().lower()
+        template_id = template_ids[index].lower() if index < len(template_ids) else ""
+        id_present = bool(template_id) and re.search(r"(?<![a-z0-9_])" + re.escape(template_id) + r"(?![a-z0-9_])", existing_queries)
+        if (marker and marker in existing_queries) or id_present:
+            continue
         task = client.start_task(
             agentContextId=agent_id,
             description=f"Import V1 verified query template {index + 1}",
@@ -312,7 +339,14 @@ def publish_graph(client, agent_id: str, ontology_id: str, policy: dict, account
         agentContextId=agent_id,
         operations=metric_operations(policy, existing_metrics, existing_instruction),
     )
-    verify_published(client, agent_id, policy)
+    for attempt in range(12):
+        try:
+            verify_published(client, agent_id, policy)
+            break
+        except SystemExit:
+            if attempt == 11:
+                raise
+            time.sleep(5)
 
 
 def setup(client, args) -> dict:
