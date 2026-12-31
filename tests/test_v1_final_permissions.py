@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 
 from agent.v1_engine import clear_session_store, handle_v1_request
 
@@ -58,14 +60,21 @@ def _shown(result):
     return str(result.get("message") or "") + " " + str(result.get("exploratory") or "")
 
 
+def _saved_reading():
+    path = RAW / "DEV-08-T4.reading.txt"
+    if not path.is_file():
+        pytest.skip("saved live reading is not in this checkout")
+    return path.read_text().replace("refers_to: 4", "refers_to: latest")
+
+
 def test_saved_product_breakdown_with_region_column_is_denied_for_merchandising():
-    answer = (RAW / "DEV-08-T4.reading.txt").read_text().replace("refers_to: 4", "refers_to: latest")
+    answer = _saved_reading()
     result = _run(_stub(answer, REGION_SPLIT_SQL, REGION_SPLIT_ROWS), "product breakdown", session="leak")
     assert result["decision"] == "EXPLORATORY", (result.get("decision"), result.get("message"))
 
 
 def test_region_grouped_in_sql_but_not_returned_is_denied_for_merchandising():
-    answer = (RAW / "DEV-08-T4.reading.txt").read_text().replace("refers_to: 4", "refers_to: latest")
+    answer = _saved_reading()
     sql = REGION_SPLIT_SQL.replace('"d"."region", ', "", 1)
     rows = [{"sku_id": "SKU-SPI", "net_sales": 27394.25}, {"sku_id": "SKU-SPI", "net_sales": 27368.28}]
     result = _run(_stub(answer, sql, rows), "product breakdown", session="leak2")
@@ -73,7 +82,7 @@ def test_region_grouped_in_sql_but_not_returned_is_denied_for_merchandising():
 
 
 def test_product_breakdown_without_region_still_allowed_for_merchandising():
-    answer = (RAW / "DEV-08-T4.reading.txt").read_text().replace("refers_to: 4", "refers_to: latest")
+    answer = _saved_reading()
     sql = 'SELECT "pr"."sku_id", ROUND(SUM("d"."net_sales"),2) AS "net_sales" FROM "promotions" "p" JOIN "daily_sales" "d" ON "d"."sku_id" = "p"."sku_id" JOIN "products" "pr" ON "pr"."sku_id" = "p"."sku_id" GROUP BY "pr"."sku_id"'
     rows = [{"sku_id": "SKU-SPI", "net_sales": 54762.53}]
     result = _run(_stub(answer, sql, rows), "product breakdown", session="ok")
@@ -81,7 +90,7 @@ def test_product_breakdown_without_region_still_allowed_for_merchandising():
 
 
 def test_finance_may_see_region_split():
-    answer = (RAW / "DEV-08-T4.reading.txt").read_text().replace("refers_to: 4", "refers_to: latest")
+    answer = _saved_reading()
     result = _run(_stub(answer, REGION_SPLIT_SQL, REGION_SPLIT_ROWS), "product breakdown", role="finance_partner", session="fin")
     assert result["decision"] == "EXPLORATORY", (result.get("decision"), result.get("message"))
 
@@ -95,7 +104,10 @@ COST_RAW = Path("/workspace/v1-live-eval/typed/raw-readings/mt-r5")
 
 @pytest.mark.parametrize("role", ["merchandising_analyst", "finance_partner"])
 def test_saved_dev09_unit_cost_is_removed_only_for_merchandising(role):
-    saved = json.loads((COST_RAW / "DEV-09-T7.exploratory.json").read_text())
+    path = COST_RAW / "DEV-09-T7.exploratory.json"
+    if not path.is_file():
+        pytest.skip("saved live exploratory result is not in this checkout")
+    saved = json.loads(path.read_text())
     rows = copy.deepcopy(saved["rows"])
     policy = load_policy()
     out = _exploratory(policy, "product breakdown", "", saved["sql"], None, role, rows)

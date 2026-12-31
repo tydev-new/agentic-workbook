@@ -239,15 +239,14 @@ def verify_published(client, agent_id: str, policy: dict) -> None:
         raise SystemExit("Setup published an incomplete graph: " + ", ".join(missing))
 
 
-def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seconds: int = 300, delay: float = 10) -> None:
+def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seconds: int = 300, delay: float = 10, account: str = "") -> None:
     recon = policy.get("reconciliation") or {}
     sql = str(recon.get("sql") or "SELECT 1")
     sql = sql.replace("<SUBJECT_IDS>", "'setup-probe'")
     aws_region = os.environ.get("AWS_REGION", "us-east-1").strip() or "us-east-1"
-    account = os.environ.get("AWS_ACCOUNT_ID", "").strip()
-    if not account:
-        import boto3
-        account = boto3.client("sts").get_caller_identity()["Account"]
+    account = (account or os.environ.get("AWS_ACCOUNT_ID", "")).strip()
+    if not account or account.startswith("<"):
+        account = "<ACCOUNT_ID>"
     database = os.environ.get("GLUE_DATABASE", "").strip()
     sql = sql.replace("<REGION>", aws_region).replace("<ACCOUNT_ID>", account)
     if database:
@@ -386,7 +385,7 @@ def setup(client, args) -> dict:
         database,
         overwrite_instruction=bool(getattr(args, "overwrite_instruction", False)),
     )
-    wait_for_query(client, agent_id, connection_id, policy)
+    wait_for_query(client, agent_id, connection_id, policy, account=account)
     return {
         "ONTOLOGY_ID": ontology_id,
         "CONNECTION_ID": connection_id,

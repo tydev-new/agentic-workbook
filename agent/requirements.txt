@@ -1,3 +1,4 @@
 bedrock-agentcore
 strands-agents>=1.69,<2
 boto3
+sqlglot
