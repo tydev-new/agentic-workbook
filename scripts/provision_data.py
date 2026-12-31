@@ -49,6 +49,11 @@ TABLES = {
         ("cases", "bigint"),
         ("received_units", "bigint"),
     ],
+    "promo_ledger": [
+        ("promo_id", "string"),
+        ("ledger_net_sales", "double"),
+        ("as_of_utc", "string"),
+    ],
 }
 
 

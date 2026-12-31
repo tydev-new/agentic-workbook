@@ -69,6 +69,8 @@
       .reply { border-left: 4px solid var(--pine); }
       .reply .tag { margin: 0; }
       .reply-text { margin: 6px 0 0; }
+      .official-preview { margin-top: 8px; }
+      .official-line { margin: 4px 0 0; font-size: 12px; }
       .reply .chips { margin-top: 8px; }
       .reply .apply { margin-top: 8px; }
       label { display: block; margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #5c675f; }
@@ -179,6 +181,14 @@
       var latest = null;
       var previewVersion = 0;
       var thread = [];
+      var chatSessionId = newChatSessionId();
+      function newChatSessionId() {
+        var raw = "";
+        if (typeof crypto !== "undefined" && crypto.randomUUID) raw = crypto.randomUUID().replace(/-/g, "");
+        else raw = String(Date.now()) + Math.random().toString(16).slice(2);
+        while (raw.length < 33) raw += "0";
+        return raw;
+      }
       var HISTORY_CAP = 6;
 
       var booted = false;
@@ -260,6 +270,19 @@
         return payload && payload.message ? String(payload.message) : "";
       }
 
+      function officialPreviewLines(payload) {
+        if (!payload || payload.decision !== "ANSWER") return [];
+        var preview = payload.preview || {};
+        var lines = [];
+        var display = preview.display || (preview.value != null ? String(preview.value) : "");
+        if (display) lines.push("Value: " + display);
+        var definition = payload.metric_definition || preview.metric_definition || "";
+        var source = payload.metric_source || preview.metric_source || "";
+        if (definition) lines.push("Definition: " + definition);
+        if (source) lines.push("Source: " + source);
+        return lines;
+      }
+
       function extraHighlights(payload) {
         var message = replyText(payload);
         return ((payload && payload.highlights) || []).filter(function (text) {
@@ -269,6 +292,7 @@
 
       function onNewConversation() {
         previewVersion += 1;
+        chatSessionId = newChatSessionId();
         thread = [];
         latest = null;
         var box = document.getElementById("prompt");
@@ -309,7 +333,7 @@
               .listSheetNames();
           })
           .withFailureHandler(failCurrent)
-          .callAgent(prompt, history);
+          .callAgent(prompt, history, chatSessionId);
       }
 
       function commitTurn(version, prompt, payload, names) {
@@ -415,6 +439,19 @@
           body.className = "reply-text";
           body.textContent = message;
           reply.appendChild(body);
+        }
+
+        var official = officialPreviewLines(turn.payload);
+        if (official.length) {
+          var officialBox = document.createElement("div");
+          officialBox.className = "official-preview";
+          official.forEach(function (line) {
+            var item = document.createElement("p");
+            item.className = "official-line";
+            item.textContent = line;
+            officialBox.appendChild(item);
+          });
+          reply.appendChild(officialBox);
         }
 
         var highlights = extraHighlights(turn.payload);

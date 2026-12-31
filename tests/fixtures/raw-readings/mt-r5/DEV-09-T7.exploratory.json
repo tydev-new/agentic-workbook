@@ -1,0 +1,17 @@
+{
+  "label": "not in the rulebook yet",
+  "assumed_definition": "Not in the rulebook yet. Exploratory read of governed tables. This is not an official workbook preview.",
+  "sql": "SELECT \"pr\".*, \"x\".\"net_sales\", \"x\".\"units\" FROM \"arn:aws:glue:us-east-1:<redacted>:table/aw_eval_v2_dev/products\" \"pr\" JOIN (SELECT \"p\".\"sku_id\", ROUND(SUM(\"d\".\"net_sales\"),2) AS \"net_sales\", ROUND(SUM(\"d\".\"units\"),2) AS \"units\" FROM \"arn:aws:glue:us-east-1:<redacted>:table/aw_eval_v2_dev/promotions\" \"p\" JOIN \"arn:aws:glue:us-east-1:<redacted>:table/aw_eval_v2_dev/daily_sales\" \"d\" ON \"d\".\"sku_id\" = \"p\".\"sku_id\" JOIN \"arn:aws:glue:us-east-1:<redacted>:table/aw_eval_v2_dev/stores\" \"s\" ON \"d\".\"store_id\" = \"s\".\"store_id\" WHERE \"p\".\"promo_id\" = 'PR-2505' AND \"d\".\"sale_date\" BETWEEN \"p\".\"start_date\" AND \"p\".\"end_date\" AND \"s\".\"opened_on\" <= \"p\".\"end_date\" - INTERVAL '60' DAY GROUP BY \"p\".\"sku_id\") \"x\" ON \"x\".\"sku_id\" = \"pr\".\"sku_id\" LIMIT 20",
+  "row_limit": 20,
+  "rows": [
+    {
+      "sku_id": "SKU-HON",
+      "sku_name": "Honeycrisp Apples",
+      "unit": "lb",
+      "base_price": 2.49,
+      "unit_cost": 1.4193,
+      "net_sales": 133194.21,
+      "units": 59435.17
+    }
+  ]
+}

@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 
 from common import ROOT  # noqa: F401  (puts the repo root on sys.path)
-from agent.catalog import PROMOS, SKUS, STORES
-from agent.metrics import iter_daily_facts, iter_shipments
+from agent.catalog import AS_OF_UTC, PROMOS, SKUS, STORES
+from agent.metrics import iter_daily_facts, iter_shipments, promo_network_row
 
 
 def _table(rows: list[dict]):
@@ -88,12 +88,21 @@ def main() -> None:
         for promo in PROMOS
     ]
     shipments = list(iter_shipments())
+    ledger = [
+        {
+            "promo_id": promo.promo_id,
+            "ledger_net_sales": promo_network_row(promo)["promo_sales"],
+            "as_of_utc": AS_OF_UTC,
+        }
+        for promo in PROMOS
+    ]
     counts = {
         "daily_sales": _write(out, "daily_sales", sales),
         "stores": _write(out, "stores", stores),
         "products": _write(out, "products", products),
         "promotions": _write(out, "promotions", promotions),
         "shipments": _write(out, "shipments", shipments),
+        "promo_ledger": _write(out, "promo_ledger", ledger),
     }
     (out / "manifest.json").write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"out": str(out), "counts": counts}, indent=2))

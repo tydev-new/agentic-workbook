@@ -1,7 +1,8 @@
 """Bedrock AgentCore entrypoint for AgenticWorkbook.
 
-The HTTP handler returns the deterministic shell unless AGENT_LOOP is 1.
-That flag runs a bounded proposal, read-only lookups, and code-owned checks.
+The HTTP handler returns the deterministic shell in local mode.
+EXECUTION_MODE=context runs the V1 AWS Context path: retrieve, then the
+Policy Checker. AGENT_LOOP=1 is a V2 preview and stays off by default.
 Handbook rules HB-1.1 through HB-4.4 live in
 ``context/handbook/merchandising_ops_handbook.md``.
 """
@@ -74,11 +75,15 @@ def handle_request(payload, interpreter=None, world=None):
     """HTTP request logic. Tests pass a mock interpreter and never call AWS."""
     body = payload if isinstance(payload, dict) else {}
     prompt = str(body.get("prompt") or body.get("input") or "")
-    if not agent_loop_enabled():
-        return run_governed(prompt, body)
-    result = run_agent_loop(prompt, body, interpreter, world)
-    log_decision(prompt, result)
-    return result
+    if agent_loop_enabled():
+        result = run_agent_loop(prompt, body, interpreter, world)
+        log_decision(prompt, result)
+        return result
+    from agent.v1_engine import handle_v1_request, v1_enabled
+
+    if v1_enabled():
+        return handle_v1_request(body)
+    return run_governed(prompt, body)
 
 
 def planner_max_tokens() -> int:
@@ -227,8 +232,13 @@ def build_runtime():
         # `agent` stays constructed for the shell tool. The flagged path uses
         # loop_interpreter and does not let that tool choose a number.
         _ = agent
-        _ = context
-        return handle_request(payload, loop_interpreter)
+        body = dict(payload) if isinstance(payload, dict) else {}
+        session = ""
+        if context is not None:
+            session = str(getattr(context, "session_id", "") or "")
+        if session:
+            body["runtime_session_id"] = session
+        return handle_request(body, loop_interpreter)
 
     return app, agent
 

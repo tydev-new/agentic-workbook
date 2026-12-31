@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import v2_core as core
+import rulebook_context as rctx
 
 HERE = Path(__file__).resolve().parent
 RB = HERE / "rulebooks"
@@ -65,6 +66,11 @@ If you cannot map something, list it under unmapped with a reason.
 If you are unsure, list it under unsure with a reason.
 Do not drop a live rule unless you list its id under removed_rules.
 Confidence is a number from 0 to 1. Use 0.9 or higher only when the handbook states the value in words and in the parameter list.
+If the handbook defines an official metric, add it under metric_definitions beside the rulebook:
+metric_id (lower case letters, digits, underscores), label, definition, formula, source (the handbook section),
+formula_expression (the handbook formula written with catalog measures: sum(daily_sales.net_sales), sum(daily_sales.units), products.unit_cost, sum(daily_sales.baseline_net_sales), sum(daily_sales.baseline_units), numbers, and plus (+), minus (-), times (*), divide (/), and parentheses),
+and roles (roles that may see official results). Code builds and checks the query template from formula_expression. For a metric that already exists, give metric_id, definition, formula, and source only.
+If the handbook adds only metric definitions, propose the live rulebook unchanged.
 You have at most """ + str(MAX_TOOL_CALLS) + """ tool calls.
 
 Finish with a short summary of what you proposed, what you could not map, and what you were unsure about."""
@@ -375,7 +381,31 @@ def _flag(flags, reasons, code, detail):
     flags.append({"code": code, "detail": detail})
 
 
-def evaluate_proposal(proposal, handbook_path, rb_dir=RB, agent_notes="", step_cap_hit=False, agent_error=False):
+def split_metric_definitions_checked(proposal, flags, reasons):
+    definitions = rctx.split_metric_definitions(proposal)
+    return definitions
+
+
+def _catalog_policy(path=None):
+    target = Path(path) if path else rctx.DEFAULT_POLICY
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _catalog_access(path=None):
+    target = Path(path) if path else rctx.DEFAULT_ACCESS
+    if not target.is_file():
+        return None
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def evaluate_proposal(proposal, handbook_path, rb_dir=RB, agent_notes="", step_cap_hit=False, agent_error=False,
+                      catalog_policy_path=None, catalog_access_path=None):
     """Plain code gate. The model does not set the status, and nothing here publishes."""
     handbook_path = Path(handbook_path)
     rb_dir = Path(rb_dir)
@@ -439,6 +469,12 @@ def evaluate_proposal(proposal, handbook_path, rb_dir=RB, agent_notes="", step_c
         if isinstance(conf, (int, float)) and not isinstance(conf, bool) and conf < CONFIDENCE_MIN:
             _flag(flags, reasons, "low_confidence", "confidence below " + str(CONFIDENCE_MIN) + " for " + str(rule.get("rule_id")))
 
+    definitions = split_metric_definitions_checked(proposal, flags, reasons)
+    metric_clean, metric_problems = rctx.check_metric_definitions(definitions, _catalog_policy(catalog_policy_path), _catalog_access(catalog_access_path))
+    if metric_problems:
+        _flag(flags, reasons, "metric_definition", "; ".join(metric_problems))
+    metric_changed = [] if metric_problems else rctx.metric_changes(metric_clean, _catalog_policy(catalog_policy_path))
+
     live, live_note = find_live(clean, rb_dir)
     if live_note and live is None and clean.get("supersedes"):
         _flag(flags, reasons, "live_rulebook", live_note)
@@ -458,12 +494,13 @@ def evaluate_proposal(proposal, handbook_path, rb_dir=RB, agent_notes="", step_c
 
     diff = compute_diff(live, clean)
     score = _known_score(clean, rb_dir)
-    schema_failed = any(flag["code"] == "schema" for flag in flags)
+    schema_failed = any(flag["code"] in ("schema", "metric_definition") for flag in flags)
     if schema_failed:
         status = "REJECTED"
     elif flags:
         status = "NEEDS_HUMAN_REVIEW"
-    elif diff and not diff["changes"] and isinstance(live, dict) and live.get("rulebook_id") == clean.get("rulebook_id"):
+    elif (diff and not diff["changes"] and isinstance(live, dict) and live.get("rulebook_id") == clean.get("rulebook_id")
+          and not metric_changed):
         status = "UNCHANGED"
     else:
         status = "AWAITING_APPROVAL"
@@ -471,11 +508,13 @@ def evaluate_proposal(proposal, handbook_path, rb_dir=RB, agent_notes="", step_c
                  "rulebook": clean, "diff": diff, "score": score,
                  "live_rulebook_id": live.get("rulebook_id") if isinstance(live, dict) else None,
                  "required_approver": None if not diff else diff["approval"]["required_approver"],
-                 "silent_removals": silent, "unmapped": unmapped, "unsure": unsure})
+                 "silent_removals": silent, "unmapped": unmapped, "unsure": unsure,
+                 "metric_definitions": metric_clean, "metric_changes": metric_changed})
     return base
 
 
-def approve(review, approved_by, publish_dir, rb_dir=None):
+def approve(review, approved_by, publish_dir, rb_dir=None, context_store=None,
+            catalog_policy_path=None, catalog_access_path=None):
     """Owner approval. Re-runs the gate and writes one rulebook JSON. This is the only publish path."""
     if not str(approved_by or "").strip():
         raise ValueError("approved_by is required")
@@ -486,7 +525,8 @@ def approve(review, approved_by, publish_dir, rb_dir=None):
     if publish_dir is None:
         raise ValueError("publish_dir is required")
     source = Path(rb_dir or review.get("rb_dir") or RB)
-    recheck = evaluate_proposal(review.get("proposal"), review["handbook_path"], source)
+    recheck = evaluate_proposal(review.get("proposal"), review["handbook_path"], source,
+                                catalog_policy_path=catalog_policy_path, catalog_access_path=catalog_access_path)
     if recheck["status"] != "AWAITING_APPROVAL":
         return {"status": recheck["status"], "reasons": recheck["reasons"], "published": False, "auto_publish": False}
     if approved_by != recheck.get("required_approver"):
@@ -501,8 +541,24 @@ def approve(review, approved_by, publish_dir, rb_dir=None):
     path = out / (doc["rulebook_id"] + ".json")
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
     loaded = core.load_rulebook(out, doc["rulebook_id"])
-    return {"status": "PUBLISHED", "published": True, "auto_publish": False, "approved_by": approved_by,
-            "rulebook_id": loaded["rulebook_id"], "path": str(path)}
+    result = {"status": "PUBLISHED", "published": True, "auto_publish": False, "approved_by": approved_by,
+              "rulebook_id": loaded["rulebook_id"], "path": str(path)}
+    changed = recheck.get("metric_changes") or []
+    if changed and context_store is None:
+        path.unlink(missing_ok=True)
+        return {"status": "PUBLISH_FAILED", "published": False, "auto_publish": False,
+                "reasons": ["metric definitions need an AWS Context store to publish"]}
+    if changed:
+        try:
+            published = rctx.publish_metric_definitions(
+                changed, catalog_policy_path or rctx.DEFAULT_POLICY,
+                catalog_access_path or rctx.DEFAULT_ACCESS, context_store, out)
+        except Exception as exc:
+            path.unlink(missing_ok=True)
+            return {"status": "PUBLISH_FAILED", "published": False, "auto_publish": False,
+                    "reasons": ["AWS Context publish failed: " + type(exc).__name__]}
+        result["metric_definitions"] = published
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -642,7 +698,8 @@ def build_agent(session, model_id=None):
                  tools=[read_handbook, get_rulebook_schema, get_live_rulebook, propose_rulebook, preview_diff])
 
 
-def run_rulebook_intake(handbook_path, rb_dir=RB, agent_factory=build_agent):
+def run_rulebook_intake(handbook_path, rb_dir=RB, agent_factory=build_agent,
+                        catalog_policy_path=None, catalog_access_path=None):
     """Read a handbook and return a review. This function never publishes."""
     session = RulebookSession(handbook_path, rb_dir)
     agent = agent_factory(session)
@@ -656,7 +713,8 @@ def run_rulebook_intake(handbook_path, rb_dir=RB, agent_factory=build_agent):
         agent_error = True
         notes = "agent error: " + type(exc).__name__ + ": " + str(exc)[:300]
     review = evaluate_proposal(session.proposal, handbook_path, rb_dir, agent_notes=notes,
-                               step_cap_hit=session.cap_hit, agent_error=agent_error)
+                               step_cap_hit=session.cap_hit, agent_error=agent_error,
+                               catalog_policy_path=catalog_policy_path, catalog_access_path=catalog_access_path)
     review.update({"tool_calls": session.calls, "transcript": session.transcript, "usage": usage})
     review["published"] = False
     review["auto_publish"] = False

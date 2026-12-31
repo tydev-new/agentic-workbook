@@ -1,0 +1,130 @@
+{
+  "note": "Access declarations read by engine.py. Column classes: identifier (keys, names, dates, dimension values), measure (numeric facts), restricted (never shown). Roles list the measure columns they may read in exploratory results, and optional scope limits. Derived measures list their source columns and the inputs that may be shown together with them. Official metrics list the source columns they are built from and the inputs that may be shown with an official result. Breakdown dimensions list which official metrics are exploratory or unsupported on that dimension.",
+  "datasets": {
+    "grocery": {
+      "tables": {
+        "daily_sales": {
+          "sale_date": "identifier", "store_id": "identifier", "sku_id": "identifier", "region": "identifier",
+          "units": "measure", "net_sales": "measure", "cogs": "measure", "shrink": "measure", "promo_id": "identifier"
+        },
+        "products": {
+          "sku_id": "identifier", "sku_name": "identifier", "unit": "identifier", "base_price": "measure", "unit_cost": "measure"
+        },
+        "promo_ledger": {
+          "promo_id": "identifier", "promo_name": "identifier", "sku_id": "identifier",
+          "ledger_net_sales": "measure", "ledger_units": "measure", "as_of_utc": "identifier"
+        },
+        "promotions": {
+          "promo_id": "identifier", "promo_name": "identifier", "sku_id": "identifier", "start_date": "identifier", "end_date": "identifier"
+        },
+        "shipments": {
+          "shipment_date": "identifier", "store_id": "identifier", "sku_id": "identifier", "cases": "measure", "received_units": "measure"
+        },
+        "stores": {
+          "store_id": "identifier", "store_name": "identifier", "region": "identifier", "city": "identifier", "opened_on": "identifier"
+        }
+      },
+      "roles": {
+        "merchandising_analyst": {"official": true, "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"]},
+        "finance_partner": {"official": true, "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"], "exploratoryDerived": ["gross_margin"]},
+        "store_ops": {
+          "official": false,
+          "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"],
+          "scope": {"columns": ["daily_sales.region", "stores.region"], "values": ["Pacific"]}
+        }
+      },
+      "derivedMeasures": {
+        "gross_margin": {
+          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
+          "protectedInputs": ["products.unit_cost"]
+        }
+      },
+      "officialMetrics": {
+        "sales_lift": {
+          "sourceColumns": ["daily_sales.net_sales"],
+          "shownInputs": ["daily_sales.net_sales"],
+          "roles": ["merchandising_analyst", "finance_partner"]
+        },
+        "gross_margin": {
+          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
+          "shownInputs": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
+          "roles": ["merchandising_analyst", "finance_partner"]
+        },
+        "gross_margin_percent": {
+          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
+          "shownInputs": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
+          "roles": ["merchandising_analyst", "finance_partner"]
+        }
+      },
+      "breakdownDimensions": {
+        "region": {
+          "columns": ["daily_sales.region", "stores.region"],
+          "officialFor": ["sales_lift"],
+          "exploratoryFor": ["gross_margin", "gross_margin_percent"],
+          "unsupportedFor": []
+        },
+        "store": {
+          "columns": ["daily_sales.store_id", "stores.store_id", "stores.store_name"],
+          "officialFor": [],
+          "exploratoryFor": ["sales_lift"],
+          "unsupportedFor": ["gross_margin", "gross_margin_percent"]
+        },
+        "sku": {
+          "columns": ["daily_sales.sku_id", "products.sku_id", "products.sku_name"],
+          "officialFor": [],
+          "exploratoryFor": ["sales_lift", "gross_margin", "gross_margin_percent"],
+          "unsupportedFor": []
+        }
+      },
+      "breakdownSetting": {
+        "dimensions": ["region"],
+        "metrics": ["gross_margin", "gross_margin_percent"]
+      }
+    },
+    "saas": {
+      "tables": {
+        "monthly_metrics": {
+          "plan_id": "identifier", "segment": "identifier", "starting_mrr": "measure", "expansion_mrr": "measure",
+          "churned_mrr": "measure", "ending_mrr": "measure", "active_accounts": "measure"
+        },
+        "plans": {"plan_id": "identifier", "plan_name": "identifier", "tier_code": "identifier"}
+      },
+      "roles": {
+        "revops_analyst": {"official": true, "exploratoryColumns": ["monthly_metrics.ending_mrr", "monthly_metrics.active_accounts"]},
+        "cfo": {"official": true, "exploratoryColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.expansion_mrr", "monthly_metrics.churned_mrr", "monthly_metrics.ending_mrr", "monthly_metrics.active_accounts"]},
+        "smb_lead": {
+          "official": false,
+          "exploratoryColumns": ["monthly_metrics.ending_mrr"],
+          "scope": {"columns": ["monthly_metrics.segment"], "values": ["SMB"]}
+        }
+      },
+      "derivedMeasures": {},
+      "officialMetrics": {
+        "net_revenue_retention": {
+          "sourceColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.ending_mrr"],
+          "shownInputs": ["monthly_metrics.starting_mrr", "monthly_metrics.ending_mrr"],
+          "roles": ["revops_analyst", "cfo"]
+        },
+        "gross_churn_rate": {
+          "sourceColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.churned_mrr"],
+          "shownInputs": ["monthly_metrics.starting_mrr", "monthly_metrics.churned_mrr"],
+          "roles": ["revops_analyst", "cfo"]
+        }
+      },
+      "breakdownDimensions": {
+        "segment": {
+          "columns": ["monthly_metrics.segment"],
+          "officialFor": ["net_revenue_retention", "gross_churn_rate"],
+          "exploratoryFor": [],
+          "unsupportedFor": []
+        },
+        "account": {
+          "columns": [],
+          "officialFor": [],
+          "exploratoryFor": ["gross_churn_rate"],
+          "unsupportedFor": ["net_revenue_retention"]
+        }
+      }
+    }
+  }
+}

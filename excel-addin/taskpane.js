@@ -71,6 +71,15 @@ var PRESETS = [
 var latest = null;
 var previewVersion = 0;
 var thread = [];
+var chatSessionId = newChatSessionId();
+
+function newChatSessionId() {
+  var raw = "";
+  if (typeof crypto !== "undefined" && crypto.randomUUID) raw = crypto.randomUUID().replace(/-/g, "");
+  else raw = String(Date.now()) + Math.random().toString(16).slice(2);
+  while (raw.length < 33) raw += "0";
+  return raw;
+}
 var HISTORY_CAP = 6;
 
 function clampSheetName(name) {
@@ -361,6 +370,7 @@ function readSettings() {
     authMode: stored.authMode || "entra",
     devToken: stored.devToken || "",
     callerEmail: stored.callerEmail || "",
+    callerRole: stored.callerRole || "merchandising_analyst",
   };
 }
 
@@ -374,6 +384,7 @@ function settingsFromForm() {
     authMode: document.getElementById("authMode").value,
     devToken: document.getElementById("devToken").value.trim(),
     callerEmail: document.getElementById("callerEmail").value.trim(),
+    callerRole: document.getElementById("callerRole").value.trim(),
   };
 }
 
@@ -382,10 +393,11 @@ function fillSettingsForm(settings) {
   document.getElementById("authMode").value = settings.authMode;
   document.getElementById("devToken").value = settings.devToken;
   document.getElementById("callerEmail").value = settings.callerEmail;
+  document.getElementById("callerRole").value = settings.callerRole;
 }
 
 async function authHeaders(settings) {
-  var headers = { "Content-Type": "application/json" };
+  var headers = { "Content-Type": "application/json", "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": chatSessionId };
   if (settings.authMode === "entra") {
     if (typeof Office === "undefined" || !Office.auth || !Office.auth.getAccessToken) {
       throw new Error("Entra ID needs Office.auth. Use a dev token or proxy mode in Settings.");
@@ -416,13 +428,28 @@ function recentUserHistory(turns) {
   return items;
 }
 
-function agentRequestBody(prompt, history, email) {
+function agentRequestBody(prompt, history, email, role) {
   var body = {
     prompt: prompt,
     history: recentUserHistory(history),
+    session_id: chatSessionId,
   };
   if (email) body.user_email = email;
+  if (role) body.role = role;
   return body;
+}
+
+function officialPreviewLines(payload) {
+  if (!payload || payload.decision !== "ANSWER") return [];
+  var preview = payload.preview || {};
+  var lines = [];
+  var display = preview.display || (preview.value != null ? String(preview.value) : "");
+  if (display) lines.push("Value: " + display);
+  var definition = payload.metric_definition || preview.metric_definition || "";
+  var source = payload.metric_source || preview.metric_source || "";
+  if (definition) lines.push("Definition: " + definition);
+  if (source) lines.push("Source: " + source);
+  return lines;
 }
 
 function askOptions(payload) {
@@ -470,7 +497,7 @@ async function callAgent(prompt, history) {
     throw new Error("Set the runtime endpoint in Settings.");
   }
   var headers = await authHeaders(settings);
-  var body = agentRequestBody(prompt, history, settings.callerEmail);
+  var body = agentRequestBody(prompt, history, settings.callerEmail, settings.callerRole);
   var response = await fetch(settings.endpoint, {
     method: "POST",
     headers: headers,
@@ -520,6 +547,7 @@ function bootUi() {
 
 function onNewConversation() {
   previewVersion += 1;
+  chatSessionId = newChatSessionId();
   thread = [];
   latest = null;
   var box = document.getElementById("prompt");
@@ -631,6 +659,19 @@ function renderTurn(turn) {
     body.className = "reply-text";
     body.textContent = message;
     reply.appendChild(body);
+  }
+
+  var official = officialPreviewLines(turn.payload);
+  if (official.length) {
+    var officialBox = document.createElement("div");
+    officialBox.className = "official-preview";
+    official.forEach(function (line) {
+      var item = document.createElement("p");
+      item.className = "official-line";
+      item.textContent = line;
+      officialBox.appendChild(item);
+    });
+    reply.appendChild(officialBox);
   }
 
   var highlights = extraHighlights(turn.payload);
@@ -752,5 +793,6 @@ if (typeof module !== "undefined" && module.exports) {
     recentUserHistory: recentUserHistory,
     agentRequestBody: agentRequestBody,
     askOptions: askOptions,
+    officialPreviewLines: officialPreviewLines,
   };
 }

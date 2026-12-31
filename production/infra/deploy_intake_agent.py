@@ -61,7 +61,7 @@ def ensure_role(iam, account, region, raw_bucket):
     ]}
     try:
         arn = iam.create_role(RoleName=ROLE, AssumeRolePolicyDocument=json.dumps(trust),
-                              Description="AgenticWorkbook V2 intake agent runtime")["Role"]["Arn"]
+                              Description="AgenticWorkbook intake agent runtime")["Role"]["Arn"]
         time.sleep(10)
     except iam.exceptions.EntityAlreadyExistsException:
         arn = iam.get_role(RoleName=ROLE)["Role"]["Arn"]
@@ -89,7 +89,7 @@ def main():
               roleArn=role, networkConfiguration={"networkMode": "PUBLIC"},
               protocolConfiguration={"serverProtocol": "HTTP"},
               environmentVariables={"MODEL_ID": os.environ.get("MODEL_ID", "us.anthropic.claude-haiku-5-5")},
-              description="AgenticWorkbook V2 intake agent. Proposes header mappings only.")
+              description="AgenticWorkbook intake agent. Proposes header mappings only.")
     existing = [r for r in ac.list_agent_runtimes()["agentRuntimes"] if r["agentRuntimeName"] == NAME]
     for attempt in range(6):
         try:

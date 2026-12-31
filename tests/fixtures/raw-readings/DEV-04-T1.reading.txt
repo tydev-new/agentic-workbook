@@ -1,0 +1,24 @@
+READING
+items_included: PR-2502, PR-2601
+items_excluded: none
+item_identification: PR-2502=partial, PR-2601=partial
+candidates: PR-2502, PR-2601
+metrics: gross_margin_percent
+operation: single
+breakdown: none
+period: default
+filters: none
+items_followup: none
+metrics_followup: none
+breakdown_followup: none
+filter_followup: none
+period_followup: none
+refers_to: none
+followup: none
+advice_requested: no
+restricted: none
+request_kind: official
+ambiguous: none
+unanswered: none
+rank_order: none
+END_READING
