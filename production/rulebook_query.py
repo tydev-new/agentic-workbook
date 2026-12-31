@@ -175,11 +175,11 @@ def build_template_sql(metric_id: str, formula_expression: str) -> tuple[str, li
         tables.append("products")
     where = 'WHERE p."promo_id" = \'<SUBJECT_ID>\''
     if "baseline" in kinds:
-        where += (' AND d."sale_date" >= p."start_date" - (DATE_DIFF(\'day\', p."start_date", p."end_date") + 1) * INTERVAL \'1\' DAY')
+        where += (' AND d."sale_date" >= p."start_date"-(DATE_DIFF(\'day\', p."start_date", p."end_date") + 1) * INTERVAL \'1\' DAY')
     else:
         where += ' AND d."sale_date" >= p."start_date"'
     where += (' AND d."sale_date" <= p."end_date"'
-              ' AND s."opened_on" <= p."end_date" - INTERVAL \'' + str(ELIGIBLE_STORE_DAYS) + '\' DAY')
+              ' AND s."opened_on" <= p."end_date"-INTERVAL \'' + str(ELIGIBLE_STORE_DAYS) + '\' DAY')
     inner = ("SELECT " + ", ".join(inner_cols) + " FROM " + GLUE.format(table="promotions") + " AS p "
              + " ".join(joins) + " " + where + ' GROUP BY p."promo_id", p."promo_name", d."store_id"')
     outer_cols = [

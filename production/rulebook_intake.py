@@ -68,7 +68,7 @@ Do not drop a live rule unless you list its id under removed_rules.
 Confidence is a number from 0 to 1. Use 0.9 or higher only when the handbook states the value in words and in the parameter list.
 If the handbook defines an official metric, add it under metric_definitions beside the rulebook:
 metric_id (lower case letters, digits, underscores), label, definition, formula, source (the handbook section),
-formula_expression (the handbook formula written with catalog measures: sum(daily_sales.net_sales), sum(daily_sales.units), products.unit_cost, sum(daily_sales.baseline_net_sales), sum(daily_sales.baseline_units), numbers, and + - * / parentheses),
+formula_expression (the handbook formula written with catalog measures: sum(daily_sales.net_sales), sum(daily_sales.units), products.unit_cost, sum(daily_sales.baseline_net_sales), sum(daily_sales.baseline_units), numbers, and plus (+), minus (-), times (*), divide (/), and parentheses),
 and roles (roles that may see official results). Code builds and checks the query template from formula_expression. For a metric that already exists, give metric_id, definition, formula, and source only.
 If the handbook adds only metric definitions, propose the live rulebook unchanged.
 You have at most """ + str(MAX_TOOL_CALLS) + """ tool calls.

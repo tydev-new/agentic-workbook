@@ -137,7 +137,7 @@ def check_metric_definitions(definitions, policy: dict, access: dict | None = No
         if not isinstance(item, dict):
             problems.append(where + " must be an object")
             continue
-        extra = sorted(set(item) - DEFINITION_KEYS)
+        extra = sorted(set(item).difference(DEFINITION_KEYS))
         if extra:
             problems.append(where + " has unexpected field " + str(extra[0]))
         metric_id = item.get("metric_id")
