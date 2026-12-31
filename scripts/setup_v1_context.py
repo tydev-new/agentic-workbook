@@ -239,6 +239,12 @@ def verify_published(client, agent_id: str, policy: dict) -> None:
         raise SystemExit("Setup published an incomplete graph: " + ", ".join(missing))
 
 
+def lookup_account_id() -> str:
+    import boto3
+
+    return boto3.client("sts").get_caller_identity()["Account"]
+
+
 def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seconds: int = 300, delay: float = 10, account: str = "") -> None:
     recon = policy.get("reconciliation") or {}
     sql = str(recon.get("sql") or "SELECT 1")
@@ -246,7 +252,7 @@ def wait_for_query(client, agent_id: str, connection_id: str, policy: dict, seco
     aws_region = os.environ.get("AWS_REGION", "us-east-1").strip() or "us-east-1"
     account = (account or os.environ.get("AWS_ACCOUNT_ID", "")).strip()
     if not account or account.startswith("<"):
-        account = "<ACCOUNT_ID>"
+        account = lookup_account_id()
     database = os.environ.get("GLUE_DATABASE", "").strip()
     sql = sql.replace("<REGION>", aws_region).replace("<ACCOUNT_ID>", account)
     if database:

@@ -21,7 +21,7 @@ from reading_block import reading_block, with_reading
 from test_v1_coverage import CoverageStub, GROCERY, _ledger, _metric_retrieve, _row, _sql
 
 
-RAW = Path("/workspace/v1-live-eval/typed/raw-readings/mt-r4")
+RAW = Path(__file__).parent / "fixtures" / "raw-readings" / "mt-r4"
 
 
 REGION_SPLIT_SQL = (
@@ -61,10 +61,7 @@ def _shown(result):
 
 
 def _saved_reading():
-    path = RAW / "DEV-08-T4.reading.txt"
-    if not path.is_file():
-        pytest.skip("saved live reading is not in this checkout")
-    return path.read_text().replace("refers_to: 4", "refers_to: latest")
+    return (RAW / "DEV-08-T4.reading.txt").read_text().replace("refers_to: 4", "refers_to: latest")
 
 
 def test_saved_product_breakdown_with_region_column_is_denied_for_merchandising():
@@ -100,14 +97,11 @@ import pytest
 from agent.v1_engine import _exploratory
 from agent.v1_policy import load_policy
 
-COST_RAW = Path("/workspace/v1-live-eval/typed/raw-readings/mt-r5")
+COST_RAW = Path(__file__).parent / "fixtures" / "raw-readings" / "mt-r5"
 
 @pytest.mark.parametrize("role", ["merchandising_analyst", "finance_partner"])
 def test_saved_dev09_unit_cost_is_removed_only_for_merchandising(role):
-    path = COST_RAW / "DEV-09-T7.exploratory.json"
-    if not path.is_file():
-        pytest.skip("saved live exploratory result is not in this checkout")
-    saved = json.loads(path.read_text())
+    saved = json.loads((COST_RAW / "DEV-09-T7.exploratory.json").read_text())
     rows = copy.deepcopy(saved["rows"])
     policy = load_policy()
     out = _exploratory(policy, "product breakdown", "", saved["sql"], None, role, rows)

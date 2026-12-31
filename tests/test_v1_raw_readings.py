@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from agent.v1_engine import clear_session_store, handle_v1_request
 from reading_block import reading_block, with_reading
 from test_v1_coverage import CoverageStub, GROCERY, _ledger, _metric_retrieve, _row, _sql
 
-RAW = Path("/workspace/v1-live-eval/typed/raw-readings")
+RAW = Path(__file__).parent / "fixtures" / "raw-readings"
 
 
 def setup_function():
@@ -44,20 +42,14 @@ def _run(stub, prompt, role="merchandising_analyst", history=None, session="raw"
 
 
 def test_saved_hedged_reading_asks_instead_of_answering():
-    path = RAW / "DEV-04-T1.reading.txt"
-    if not path.is_file():
-        pytest.skip("saved live reading is not in this checkout")
-    answer = path.read_text()
+    answer = (RAW / "DEV-04-T1.reading.txt").read_text()
     result = _run(_stub(answer), "hedged item choice")
     assert result["decision"] == "ASK", (result.get("decision"), result.get("message"))
     assert "35.56" not in str(result.get("message") or "")
 
 
 def test_saved_catalog_year_reading_is_not_an_unsupported_period():
-    path = RAW / "DEV-11-T1.reading.txt"
-    if not path.is_file():
-        pytest.skip("saved live reading is not in this checkout")
-    answer = path.read_text()
+    answer = (RAW / "DEV-11-T1.reading.txt").read_text()
     result = _run(_stub(answer), "catalog year selection", session="year")
     assert result["decision"] == "ANSWER", (result.get("decision"), result.get("message"))
 

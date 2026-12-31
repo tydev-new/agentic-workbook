@@ -108,7 +108,8 @@ def test_missing_template_fails_clearly():
         raise AssertionError("setup should fail when a template is missing")
 
 
-def test_query_probe_retries_until_ready():
+def test_query_probe_retries_until_ready(monkeypatch):
+    monkeypatch.setattr("scripts.setup_v1_context.lookup_account_id", lambda: "offline-probe")
     stub = SetupStub(fail_query_times=1)
     wait_for_query(stub, "agent", "connection", POLICY, seconds=20, delay=0)
     assert stub.queries >= 2

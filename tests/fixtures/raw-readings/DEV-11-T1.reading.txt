@@ -1,0 +1,24 @@
+READING
+items_included: all
+items_excluded: none
+item_identification: all=exact
+candidates: none
+metrics: gross_margin_percent
+operation: rank
+breakdown: none
+period: other
+filters: promotion run year = 2026
+items_followup: none
+metrics_followup: none
+breakdown_followup: none
+filter_followup: none
+period_followup: none
+refers_to: none
+followup: none
+advice_requested: no
+restricted: none
+request_kind: official
+ambiguous: none
+unanswered: none
+rank_order: high_to_low
+END_READING

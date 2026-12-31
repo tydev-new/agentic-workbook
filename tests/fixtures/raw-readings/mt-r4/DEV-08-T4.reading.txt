@@ -1,0 +1,24 @@
+READING
+items_included: PR-2601
+items_excluded: none
+item_identification: PR-2601=exact
+candidates: none
+metrics: other
+operation: breakdown
+breakdown: product
+period: default
+filters: region = Atlantic, region = Pacific
+items_followup: keep
+metrics_followup: replace
+breakdown_followup: replace
+filter_followup: keep
+period_followup: keep
+refers_to: 2
+followup: replace
+advice_requested: no
+restricted: none
+request_kind: exploratory
+ambiguous: none
+unanswered: none
+rank_order: none
+END_READING
