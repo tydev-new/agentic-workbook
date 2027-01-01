@@ -35,6 +35,7 @@ from agent.v1_policy import (
     overlay_from_context,
 )
 
+from agent.reading_contract import SCHEMA_VERSION, classify_failure_reason
 from agent.v1_reading import ReadingError, exact_named_items, exact_named_metrics, parse_reading
 from agent.v1_request import (
     role_permissions,
@@ -77,6 +78,8 @@ def _result(decision, reason, message, metric=None, label=None, extra=None) -> d
         "decision": decision,
         "outcome": OUTCOME_BY_DECISION[decision],
         "reason": reason,
+        "reason_type": classify_failure_reason(decision, str(reason or "")),
+        "schema_version": SCHEMA_VERSION,
         "metric": metric,
         "metric_label": label or metric or "",
         "message": message,
@@ -853,12 +856,19 @@ def _resolve_item_reference(reading, record, policy) -> dict | None:
         if subject not in resolved:
             resolved.append(subject)
     listed = [item for item in (reading.get("items_included") or []) if item]
-    if str(reading.get("items_followup") or "").strip().lower() == "add" and listed:
-        merged = list(listed)
-        for subject in resolved:
+    action = str(reading.get("items_followup") or "").strip().lower()
+    if action == "add" and listed:
+        merged = list(resolved)
+        for subject in listed:
             if subject not in merged:
                 merged.append(subject)
         reading["items_included"] = merged
+    elif action == "replace" and listed:
+        reading["items_included"] = listed
+    elif action == "keep":
+        reading["items_included"] = resolved
+    elif listed and set(listed) != set(resolved) and not (set(listed) <= set(ordered)):
+        return _result("ASK", "ambiguous", "The follow-up item reference conflicts with the named items. Please clarify which items to use.")
     else:
         reading["items_included"] = resolved
     return None
@@ -1061,9 +1071,16 @@ def _handle_v1_request(payload: dict, client=None) -> dict:
     context_prompt = prompt
     if record:
         context_prompt = _record_text(record) + chr(10) + _session_items_text(record, policy) + chr(10) + "LATEST_QUESTION" + chr(10) + prompt
-    retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + context_prompt, recent))
+    try:
+        retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + context_prompt, recent))
+    except Exception:
+        try:
+            retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + context_prompt, recent))
+        except Exception:
+            return _result("ASK", "system_error", "A transient read error occurred. Please retry.")
     answer_text = str((retrieve or {}).get("answer") or "")
-    source_queries = extract_source_queries(retrieve)
+    first_source_queries = extract_source_queries(retrieve)
+    source_queries = list(first_source_queries)
     lowered = answer_text.lower()
     missing_phrases = [str(item).lower() for item in policy.get("missing_answer_phrases") or []]
     unavailable_phrases = [str(item).lower() for item in policy.get("unavailable_phrases") or ["unavailable", "not available", "cannot access", "no authorized"]]
@@ -1072,14 +1089,24 @@ def _handle_v1_request(payload: dict, client=None) -> dict:
         reading = parse_reading(answer_text, policy)
     except ReadingError:
         retry_prompt = context_prompt + chr(10) + "Return one READING block. Use only the listed value for each field."
-        retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + retry_prompt, recent))
+        try:
+            retrieve = runtime.retrieve(build_messages(official_metrics_line(policy) + chr(10) + retry_prompt, recent))
+        except Exception:
+            return _result("ASK", "system_error", "A transient read error occurred while retrying the reading block.")
         answer_text = str((retrieve or {}).get("answer") or "")
-        source_queries = extract_source_queries(retrieve)
+        retry_queries = extract_source_queries(retrieve)
+        # Preserve first reply's non-catalog queries when retry returns only a READING block
+        if any(q.get("sql") and not is_catalog_lookup(q["sql"], policy) for q in retry_queries):
+            source_queries = retry_queries
+        elif first_source_queries:
+            source_queries = first_source_queries
+        else:
+            source_queries = retry_queries
         lowered = answer_text.lower()
         try:
             reading = parse_reading(answer_text, policy)
         except ReadingError:
-            return _result("ASK", "missing_reading", "The reading block is missing or not valid. No official answer is used.")
+            return _result("ASK", "system_error", "The reading block is missing or not valid. No official answer is used.")
 
     _CURRENT_READING.set(reading)
 
@@ -1105,8 +1132,13 @@ def _handle_v1_request(payload: dict, client=None) -> dict:
         if names:
             message = "Which catalog item should I use: " + ", ".join(names) + "?"
         return _result("ASK", "ambiguous", message)
-    if reading.get("metric_choice") == "other" and reading.get("request_kind") == "exploratory":
+    raw_measures_field = [m for m in (reading.get("raw_measures") or []) if m]
+    if reading.get("metric_choice") == "other" and (
+        reading.get("request_kind") == "exploratory"
+        or (reading.get("request_kind") != "other" and bool(raw_measures_field))
+    ):
         reading["metrics"] = []
+        reading["request_kind"] = "exploratory"
     elif reading.get("metric_choice") == "other" or reading.get("request_kind") == "other":
         return _result("STOP", "unsupported_metric", "That measure is not an official metric. No estimate is used.")
     if reading.get("metric_choice") == "unclear" or reading.get("request_kind") == "unclear":
@@ -1454,8 +1486,16 @@ def _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, met
         return _result("DENIED", "denied", f"Role '{role}' is not authorized.")
     sql = next((item["sql"] for item in source_queries if item.get("sql") and not is_catalog_lookup(item["sql"], policy)), "")
     if not sql:
-        # A catalog lookup is not the requested result. Do not show it in place of that result.
-        return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
+        # Missing exploratory SQL is a system/retrieval gap, NEVER a false access denial.
+        return _result("STOP", "system_error", "No exploratory query was returned for that request. No estimate is used.")
+    if re.match(r"^\s*SELECT\s+\*\s+FROM\b", sql, re.I):
+        exp_tables = tables_from_sql(sql)
+        if len(exp_tables) == 1:
+            tname = exp_tables[0]
+            tcols = [c.split(".", 1)[1] for c in (perms.get("exploratory_columns") or []) if c.startswith(tname + ".")]
+            if tcols:
+                proj = ", ".join(f'"{c}"' for c in tcols)
+                sql = re.sub(r"^(\s*SELECT\s+)\*(\s+FROM\b)", rf"\1{proj}\2", sql, count=1, flags=re.I)
     sql = apply_role_scope(sql, policy, role)
     rows = []
     tables = tables_from_sql(sql)

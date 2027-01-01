@@ -36,6 +36,9 @@ OPTIONAL_FIELDS = (
     "rank_count",
     "requested_period",
     "item_reference",
+    "raw_measures",
+    "period_start",
+    "period_end",
 )
 IDENTIFICATIONS = {"exact", "partial", "unclear"}
 FOLLOWUP_ACTIONS = {"none", "keep", "replace", "add", "unclear"}
@@ -87,8 +90,7 @@ def parse_reading(answer: str, policy: dict) -> dict:
     matches = list(BLOCK_RE.finditer(text))
     if len(matches) != 1:
         raise ReadingError("The answer does not contain exactly one READING block.")
-    if text[matches[0].end() :].strip():
-        raise ReadingError("The READING block must be the end of the answer.")
+    # Trailing text after a valid END_READING block is tolerated.
     fields = {}
     for raw_line in matches[0].group(1).splitlines():
         line = raw_line.strip()
@@ -173,10 +175,10 @@ def parse_reading(answer: str, policy: dict) -> dict:
         breakdown = ""
 
     ambiguous = fields["ambiguous"].strip()
-    if ambiguous.lower() == "none":
+    if ambiguous.lower() in ("none", "false", "no", "null"):
         ambiguous = ""
     unanswered = fields["unanswered"].strip()
-    if unanswered.lower() == "none":
+    if unanswered.lower() in ("none", "false", "no", "null"):
         unanswered = ""
 
     identification = {}
@@ -278,6 +280,7 @@ def parse_reading(answer: str, policy: dict) -> dict:
         "refers_to": refers_to,
         "refers_stated": refers_stated,
         "request_kind": request_kind,
+        "raw_measures": _split_list(fields["raw_measures"]) if "raw_measures" in fields else [],
         "restricted": restricted,
         "items_excluded": excluded,
         "included_raw": included_raw,
