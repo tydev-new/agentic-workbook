@@ -1,129 +1,565 @@
 {
-  "note": "Access declarations read by engine.py. Column classes: identifier (keys, names, dates, dimension values), measure (numeric facts), restricted (never shown). Roles list the measure columns they may read in exploratory results, and optional scope limits. Derived measures list their source columns and the inputs that may be shown together with them. Official metrics list the source columns they are built from and the inputs that may be shown with an official result. Breakdown dimensions list which official metrics are exploratory or unsupported on that dimension.",
+  "note": "Canonical access and dataset config rulebook shared by V1 and V2. Column classes: identifier (keys, names, dates, dimension values), measure (numeric facts), restricted (never shown). Roles list the measure columns they may read in exploratory results, derived measures they may explore, and optional scope limits. Dataset metadata, breakdown dimensions, output columns, and metric rounding live here so code stays generic.",
   "datasets": {
     "grocery": {
+      "datasetMeta": {
+        "entityTable": "promotions",
+        "entityIdColumn": "promo_id",
+        "entityNameColumn": "promo_name",
+        "catalogDateColumn": "start_date",
+        "factTable": "daily_sales",
+        "factDateColumn": "sale_date",
+        "itemIdPattern": "PR-\\d{4}"
+      },
       "tables": {
         "daily_sales": {
-          "sale_date": "identifier", "store_id": "identifier", "sku_id": "identifier", "region": "identifier",
-          "units": "measure", "net_sales": "measure", "cogs": "measure", "shrink": "measure", "promo_id": "identifier"
+          "sale_date": "identifier",
+          "store_id": "identifier",
+          "sku_id": "identifier",
+          "region": "identifier",
+          "units": "measure",
+          "net_sales": "measure",
+          "cogs": "measure",
+          "shrink": "measure",
+          "promo_id": "identifier"
         },
         "products": {
-          "sku_id": "identifier", "sku_name": "identifier", "unit": "identifier", "base_price": "measure", "unit_cost": "measure"
+          "sku_id": "identifier",
+          "sku_name": "identifier",
+          "unit": "identifier",
+          "base_price": "measure",
+          "unit_cost": "measure"
         },
         "promo_ledger": {
-          "promo_id": "identifier", "promo_name": "identifier", "sku_id": "identifier",
-          "ledger_net_sales": "measure", "ledger_units": "measure", "as_of_utc": "identifier"
+          "promo_id": "identifier",
+          "promo_name": "identifier",
+          "sku_id": "identifier",
+          "ledger_net_sales": "measure",
+          "ledger_units": "measure",
+          "as_of_utc": "identifier"
         },
         "promotions": {
-          "promo_id": "identifier", "promo_name": "identifier", "sku_id": "identifier", "start_date": "identifier", "end_date": "identifier"
+          "promo_id": "identifier",
+          "promo_name": "identifier",
+          "sku_id": "identifier",
+          "start_date": "identifier",
+          "end_date": "identifier"
         },
         "shipments": {
-          "shipment_date": "identifier", "store_id": "identifier", "sku_id": "identifier", "cases": "measure", "received_units": "measure"
+          "shipment_date": "identifier",
+          "store_id": "identifier",
+          "sku_id": "identifier",
+          "cases": "measure",
+          "received_units": "measure"
         },
         "stores": {
-          "store_id": "identifier", "store_name": "identifier", "region": "identifier", "city": "identifier", "opened_on": "identifier"
+          "store_id": "identifier",
+          "store_name": "identifier",
+          "region": "identifier",
+          "city": "identifier",
+          "opened_on": "identifier"
         }
       },
       "roles": {
-        "merchandising_analyst": {"official": true, "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"]},
-        "finance_partner": {"official": true, "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"], "exploratoryDerived": ["gross_margin"]},
+        "merchandising_analyst": {
+          "official": true,
+          "exploratoryColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units"
+          ],
+          "exploratoryDerived": []
+        },
+        "finance_partner": {
+          "official": true,
+          "exploratoryColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units"
+          ],
+          "exploratoryDerived": [
+            "gross_margin"
+          ]
+        },
         "store_ops": {
           "official": false,
-          "exploratoryColumns": ["daily_sales.net_sales", "daily_sales.units"],
-          "scope": {"columns": ["daily_sales.region", "stores.region"], "values": ["Pacific"]}
+          "exploratoryColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units"
+          ],
+          "exploratoryDerived": [],
+          "scope": {
+            "columns": [
+              "daily_sales.region",
+              "stores.region"
+            ],
+            "values": [
+              "Pacific"
+            ]
+          }
         }
       },
       "derivedMeasures": {
         "gross_margin": {
-          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
-          "protectedInputs": ["products.unit_cost"]
+          "sourceColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units",
+            "products.unit_cost"
+          ],
+          "protectedInputs": [
+            "products.unit_cost"
+          ],
+          "outputColumns": [
+            "gross_margin",
+            "gross_margin_percent"
+          ]
         }
       },
       "officialMetrics": {
         "sales_lift": {
-          "sourceColumns": ["daily_sales.net_sales"],
-          "shownInputs": ["daily_sales.net_sales"],
-          "roles": ["merchandising_analyst", "finance_partner"]
+          "sourceColumns": [
+            "daily_sales.net_sales"
+          ],
+          "shownInputs": [
+            "daily_sales.net_sales"
+          ],
+          "outputColumns": [
+            "sales_lift",
+            "promo_sales",
+            "baseline_sales"
+          ],
+          "roles": [
+            "merchandising_analyst",
+            "finance_partner"
+          ],
+          "breakdownRounding": {
+            "grainColumn": "store_id",
+            "grainTableAlias": "d",
+            "subqueryAlias": "store_rounded",
+            "outerMeasures": [
+              {
+                "column": "promo_sales",
+                "expr": "ROUND(SUM(\"promo_sales\"), 2) AS \"promo_sales\""
+              },
+              {
+                "column": "baseline_sales",
+                "expr": "ROUND(SUM(\"baseline_sales\"), 2) AS \"baseline_sales\""
+              },
+              {
+                "column": "sales_lift",
+                "expr": "ROUND(SUM(\"promo_sales\"), 2) / NULLIF(ROUND(SUM(\"baseline_sales\"), 2), 0) - 1 AS \"sales_lift\""
+              }
+            ]
+          }
         },
         "gross_margin": {
-          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
-          "shownInputs": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
-          "roles": ["merchandising_analyst", "finance_partner"]
+          "sourceColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units",
+            "products.unit_cost"
+          ],
+          "shownInputs": [
+            "daily_sales.net_sales",
+            "daily_sales.units",
+            "products.unit_cost"
+          ],
+          "outputColumns": [
+            "gross_margin"
+          ],
+          "roles": [
+            "merchandising_analyst",
+            "finance_partner"
+          ],
+          "breakdownRounding": {
+            "grainColumn": "store_id",
+            "grainTableAlias": "d",
+            "subqueryAlias": "store_rounded",
+            "outerMeasures": [
+              {
+                "column": "promo_sales",
+                "expr": "ROUND(SUM(\"promo_sales\"), 2) AS \"promo_sales\""
+              },
+              {
+                "column": "promo_units",
+                "expr": "ROUND(SUM(\"promo_units\"), 2) AS \"promo_units\""
+              },
+              {
+                "column": "unit_cost",
+                "expr": "MIN(\"unit_cost\") AS \"unit_cost\""
+              },
+              {
+                "column": "gross_margin",
+                "expr": "ROUND(ROUND(SUM(\"promo_sales\"), 2) - ROUND(SUM(\"promo_units\"), 2) * MIN(\"unit_cost\"), 2) AS \"gross_margin\""
+              },
+              {
+                "column": "gross_margin_percent",
+                "expr": "(ROUND(SUM(\"promo_sales\"), 2) - ROUND(SUM(\"promo_units\"), 2) * MIN(\"unit_cost\")) / NULLIF(ROUND(SUM(\"promo_sales\"), 2), 0) AS \"gross_margin_percent\""
+              }
+            ]
+          }
         },
         "gross_margin_percent": {
-          "sourceColumns": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
-          "shownInputs": ["daily_sales.net_sales", "daily_sales.units", "products.unit_cost"],
-          "roles": ["merchandising_analyst", "finance_partner"]
+          "sourceColumns": [
+            "daily_sales.net_sales",
+            "daily_sales.units",
+            "products.unit_cost"
+          ],
+          "shownInputs": [
+            "daily_sales.net_sales",
+            "daily_sales.units",
+            "products.unit_cost"
+          ],
+          "outputColumns": [
+            "gross_margin_percent"
+          ],
+          "roles": [
+            "merchandising_analyst",
+            "finance_partner"
+          ],
+          "breakdownRounding": {
+            "grainColumn": "store_id",
+            "grainTableAlias": "d",
+            "subqueryAlias": "store_rounded",
+            "outerMeasures": [
+              {
+                "column": "promo_sales",
+                "expr": "ROUND(SUM(\"promo_sales\"), 2) AS \"promo_sales\""
+              },
+              {
+                "column": "promo_units",
+                "expr": "ROUND(SUM(\"promo_units\"), 2) AS \"promo_units\""
+              },
+              {
+                "column": "unit_cost",
+                "expr": "MIN(\"unit_cost\") AS \"unit_cost\""
+              },
+              {
+                "column": "gross_margin",
+                "expr": "ROUND(ROUND(SUM(\"promo_sales\"), 2) - ROUND(SUM(\"promo_units\"), 2) * MIN(\"unit_cost\"), 2) AS \"gross_margin\""
+              },
+              {
+                "column": "gross_margin_percent",
+                "expr": "(ROUND(SUM(\"promo_sales\"), 2) - ROUND(SUM(\"promo_units\"), 2) * MIN(\"unit_cost\")) / NULLIF(ROUND(SUM(\"promo_sales\"), 2), 0) AS \"gross_margin_percent\""
+              }
+            ]
+          }
         }
       },
       "breakdownDimensions": {
         "region": {
-          "columns": ["daily_sales.region", "stores.region"],
-          "officialFor": ["sales_lift"],
-          "exploratoryFor": ["gross_margin", "gross_margin_percent"],
+          "columns": [
+            "daily_sales.region",
+            "stores.region"
+          ],
+          "preferredTable": "stores",
+          "officialFor": [
+            "sales_lift"
+          ],
+          "exploratoryFor": [
+            "gross_margin",
+            "gross_margin_percent"
+          ],
           "unsupportedFor": []
         },
         "store": {
-          "columns": ["daily_sales.store_id", "stores.store_id", "stores.store_name"],
+          "columns": [
+            "daily_sales.store_id",
+            "stores.store_id",
+            "stores.store_name"
+          ],
+          "extraColumns": [
+            "store"
+          ],
           "officialFor": [],
-          "exploratoryFor": ["sales_lift"],
-          "unsupportedFor": ["gross_margin", "gross_margin_percent"]
+          "exploratoryFor": [
+            "sales_lift"
+          ],
+          "unsupportedFor": [
+            "gross_margin",
+            "gross_margin_percent"
+          ]
         },
         "sku": {
-          "columns": ["daily_sales.sku_id", "products.sku_id", "products.sku_name"],
+          "columns": [
+            "daily_sales.sku_id",
+            "products.sku_id",
+            "products.sku_name"
+          ],
+          "localAlias": "product",
+          "extraColumns": [
+            "product",
+            "product_id",
+            "product_name"
+          ],
           "officialFor": [],
-          "exploratoryFor": ["sales_lift", "gross_margin", "gross_margin_percent"],
+          "exploratoryFor": [
+            "sales_lift",
+            "gross_margin",
+            "gross_margin_percent"
+          ],
           "unsupportedFor": []
         }
       },
       "breakdownSetting": {
-        "dimensions": ["region"],
-        "metrics": ["gross_margin", "gross_margin_percent"]
+        "dimensions": [
+          "region"
+        ],
+        "metrics": [
+          "gross_margin",
+          "gross_margin_percent"
+        ]
       }
     },
     "saas": {
+      "datasetMeta": {
+        "entityTable": "plans",
+        "entityIdColumn": "plan_id",
+        "entityNameColumn": "plan_name",
+        "catalogDateColumn": null,
+        "factTable": "monthly_metrics",
+        "factDateColumn": null,
+        "itemIdPattern": null
+      },
       "tables": {
         "monthly_metrics": {
-          "plan_id": "identifier", "segment": "identifier", "starting_mrr": "measure", "expansion_mrr": "measure",
-          "churned_mrr": "measure", "ending_mrr": "measure", "active_accounts": "measure"
+          "plan_id": "identifier",
+          "segment": "identifier",
+          "starting_mrr": "measure",
+          "expansion_mrr": "measure",
+          "churned_mrr": "measure",
+          "ending_mrr": "measure",
+          "active_accounts": "measure"
         },
-        "plans": {"plan_id": "identifier", "plan_name": "identifier", "tier_code": "identifier"}
+        "plans": {
+          "plan_id": "identifier",
+          "plan_name": "identifier",
+          "tier_code": "identifier"
+        }
       },
       "roles": {
-        "revops_analyst": {"official": true, "exploratoryColumns": ["monthly_metrics.ending_mrr", "monthly_metrics.active_accounts"]},
-        "cfo": {"official": true, "exploratoryColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.expansion_mrr", "monthly_metrics.churned_mrr", "monthly_metrics.ending_mrr", "monthly_metrics.active_accounts"]},
+        "revops_analyst": {
+          "official": true,
+          "exploratoryColumns": [
+            "monthly_metrics.ending_mrr",
+            "monthly_metrics.active_accounts"
+          ],
+          "exploratoryDerived": []
+        },
+        "cfo": {
+          "official": true,
+          "exploratoryColumns": [
+            "monthly_metrics.starting_mrr",
+            "monthly_metrics.expansion_mrr",
+            "monthly_metrics.churned_mrr",
+            "monthly_metrics.ending_mrr",
+            "monthly_metrics.active_accounts"
+          ],
+          "exploratoryDerived": []
+        },
         "smb_lead": {
           "official": false,
-          "exploratoryColumns": ["monthly_metrics.ending_mrr"],
-          "scope": {"columns": ["monthly_metrics.segment"], "values": ["SMB"]}
+          "exploratoryColumns": [
+            "monthly_metrics.ending_mrr"
+          ],
+          "exploratoryDerived": [],
+          "scope": {
+            "columns": [
+              "monthly_metrics.segment"
+            ],
+            "values": [
+              "SMB"
+            ]
+          }
         }
       },
       "derivedMeasures": {},
       "officialMetrics": {
         "net_revenue_retention": {
-          "sourceColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.ending_mrr"],
-          "shownInputs": ["monthly_metrics.starting_mrr", "monthly_metrics.ending_mrr"],
-          "roles": ["revops_analyst", "cfo"]
+          "sourceColumns": [
+            "monthly_metrics.starting_mrr",
+            "monthly_metrics.ending_mrr"
+          ],
+          "shownInputs": [
+            "monthly_metrics.starting_mrr",
+            "monthly_metrics.ending_mrr"
+          ],
+          "outputColumns": [
+            "net_revenue_retention"
+          ],
+          "roles": [
+            "revops_analyst",
+            "cfo"
+          ],
+          "breakdownRounding": null
         },
         "gross_churn_rate": {
-          "sourceColumns": ["monthly_metrics.starting_mrr", "monthly_metrics.churned_mrr"],
-          "shownInputs": ["monthly_metrics.starting_mrr", "monthly_metrics.churned_mrr"],
-          "roles": ["revops_analyst", "cfo"]
+          "sourceColumns": [
+            "monthly_metrics.starting_mrr",
+            "monthly_metrics.churned_mrr"
+          ],
+          "shownInputs": [
+            "monthly_metrics.starting_mrr",
+            "monthly_metrics.churned_mrr"
+          ],
+          "outputColumns": [
+            "gross_churn_rate"
+          ],
+          "roles": [
+            "revops_analyst",
+            "cfo"
+          ],
+          "breakdownRounding": null
         }
       },
       "breakdownDimensions": {
         "segment": {
-          "columns": ["monthly_metrics.segment"],
-          "officialFor": ["net_revenue_retention", "gross_churn_rate"],
+          "columns": [
+            "monthly_metrics.segment"
+          ],
+          "officialFor": [
+            "net_revenue_retention",
+            "gross_churn_rate"
+          ],
           "exploratoryFor": [],
           "unsupportedFor": []
         },
         "account": {
           "columns": [],
           "officialFor": [],
-          "exploratoryFor": ["gross_churn_rate"],
-          "unsupportedFor": ["net_revenue_retention"]
+          "exploratoryFor": [
+            "gross_churn_rate"
+          ],
+          "unsupportedFor": [
+            "net_revenue_retention"
+          ]
         }
+      },
+      "breakdownSetting": {
+        "dimensions": [],
+        "metrics": []
+      }
+    },
+    "clinic": {
+      "datasetMeta": {
+        "entityTable": "clinic_shipments",
+        "entityIdColumn": "sku_id",
+        "entityNameColumn": "sku_name",
+        "catalogDateColumn": null,
+        "factTable": "clinic_shipments",
+        "factDateColumn": null,
+        "itemIdPattern": "SKU-\\d{3}"
+      },
+      "tables": {
+        "clinic_shipments": {
+          "sku_id": "identifier",
+          "sku_name": "identifier",
+          "district": "identifier",
+          "clinic_tier": "identifier",
+          "period_tag": "identifier",
+          "units_shipped": "measure",
+          "net_revenue": "measure",
+          "order_count": "measure",
+          "on_time_orders": "measure",
+          "supplier_cost": "restricted",
+          "rebate_secret": "restricted"
+        }
+      },
+      "roles": {
+        "finance_lead": {
+          "official": true,
+          "exploratoryColumns": [
+            "clinic_shipments.units_shipped",
+            "clinic_shipments.net_revenue",
+            "clinic_shipments.order_count",
+            "clinic_shipments.on_time_orders"
+          ],
+          "exploratoryDerived": []
+        },
+        "district_manager": {
+          "official": false,
+          "exploratoryColumns": [
+            "clinic_shipments.units_shipped",
+            "clinic_shipments.net_revenue",
+            "clinic_shipments.order_count",
+            "clinic_shipments.on_time_orders"
+          ],
+          "exploratoryDerived": [],
+          "scope": {
+            "columns": [
+              "clinic_shipments.district"
+            ],
+            "values": [
+              "Metro"
+            ]
+          }
+        },
+        "viewer": {
+          "official": false,
+          "exploratoryColumns": [],
+          "exploratoryDerived": []
+        }
+      },
+      "derivedMeasures": {},
+      "officialMetrics": {
+        "net_revenue": {
+          "roles": [
+            "finance_lead"
+          ],
+          "sourceColumns": [
+            "clinic_shipments.net_revenue"
+          ],
+          "shownInputs": [
+            "clinic_shipments.net_revenue"
+          ],
+          "outputColumns": [
+            "net_revenue"
+          ],
+          "breakdownRounding": null
+        },
+        "on_time_rate": {
+          "roles": [
+            "finance_lead"
+          ],
+          "sourceColumns": [
+            "clinic_shipments.on_time_orders",
+            "clinic_shipments.order_count"
+          ],
+          "shownInputs": [
+            "clinic_shipments.on_time_orders",
+            "clinic_shipments.order_count"
+          ],
+          "outputColumns": [
+            "on_time_rate"
+          ],
+          "breakdownRounding": null
+        }
+      },
+      "breakdownDimensions": {
+        "clinic_tier": {
+          "columns": [
+            "clinic_shipments.clinic_tier"
+          ],
+          "officialFor": [
+            "net_revenue"
+          ],
+          "exploratoryFor": [
+            "on_time_rate"
+          ],
+          "unsupportedFor": []
+        },
+        "district": {
+          "columns": [
+            "clinic_shipments.district"
+          ],
+          "officialFor": [],
+          "exploratoryFor": [
+            "net_revenue",
+            "on_time_rate"
+          ],
+          "unsupportedFor": []
+        }
+      },
+      "breakdownSetting": {
+        "dimensions": [],
+        "metrics": []
       }
     }
   }

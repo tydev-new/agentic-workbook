@@ -26,7 +26,14 @@ from agent.v1_context import (
     extract_source_queries,
     get_client,
 )
-from agent.v1_access import check_executed, dimension_status, load_access_policy, strip_unallowed_returned_columns
+from agent.v1_access import check_executed, dimension_status, load_access_policy, resolve_dataset, strip_unallowed_returned_columns
+_DEFAULT_CHECK_EXECUTED = check_executed
+
+
+def _check_executed(sql: str, rows, role: str, official_result: bool, policy: dict | None = None) -> str:
+    if check_executed is _DEFAULT_CHECK_EXECUTED:
+        return check_executed(sql, rows, role, official_result, dataset=resolve_dataset(policy=policy))
+    return check_executed(sql, rows, role, official_result)
 from agent.v1_policy import (
     catalog_by_id,
     compile_patterns,
@@ -35,7 +42,7 @@ from agent.v1_policy import (
     overlay_from_context,
 )
 
-from agent.reading_contract import SCHEMA_VERSION, classify_failure_reason
+from agent.reading_contract import OUTCOME_BY_DECISION, SCHEMA_VERSION, classify_failure_reason
 from agent.v1_reading import ReadingError, exact_named_items, exact_named_metrics, parse_reading
 from agent.v1_request import (
     role_permissions,
@@ -59,13 +66,7 @@ from agent.v1_sql import bind_subject_sql, is_read_only
 _CURRENT_READING = contextvars.ContextVar("v1_reading", default=None)
 _CARRIED_NOTE = contextvars.ContextVar("v1_carried", default="")
 
-OUTCOME_BY_DECISION = {
-    "ANSWER": "official",
-    "EXPLORATORY": "exploratory",
-    "ASK": "ask",
-    "STOP": "stop",
-    "DENIED": "denied",
-}
+# Decision labels and outcomes are shared via agent.reading_contract.OUTCOME_BY_DECISION.
 
 
 def v1_enabled() -> bool:
@@ -383,10 +384,11 @@ def _official_answer(policy, metric_id, rows, sql, definition, source, request=N
 
 
 def _exploratory(policy, prompt, answer_text, sql, metric, role="", rows=None, queries=None) -> dict:
-    denial = check_executed(sql, rows or [], role, False)
+    ds = resolve_dataset(policy=policy)
+    denial = _check_executed(sql, rows or [], role, False, policy)
     if denial:
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
-    rows = strip_unallowed_returned_columns(rows or [], role)
+    rows = strip_unallowed_returned_columns(rows or [], role, dataset=ds)
     limit = int(((policy.get("exploratory") or {}).get("row_limit") or 20))
     assumed = str((policy.get("exploratory") or {}).get("assumed_definition") or "Not in the rulebook yet.")
     safe_sql = sql if is_read_only(sql) else ""
@@ -457,8 +459,9 @@ def handle_v1_request(payload: dict, client=None) -> dict:
     note = _CARRIED_NOTE.get() or ""
     if isinstance(result, dict) and note and result.get("message") and not str(result.get("message")).startswith(note):
         result["message"] = note + str(result.get("message"))
+    active_policy = (payload.get("policy") if isinstance(payload, dict) and isinstance(payload.get("policy"), dict) else None) or load_policy()
     if isinstance(result, dict) and reading is not None:
-        result = _structural_match(result, reading)
+        result = _structural_match(result, reading, active_policy)
     if isinstance(result, dict) and reading is not None:
         result = _append_aggregate(result, reading, load_policy())
         result = _apply_rank_count(result, reading, load_policy())
@@ -548,12 +551,24 @@ def _attach_lineage(result: dict, prompt: str) -> None:
 
 
 
-def _structural_match(result: dict, reading: dict) -> dict:
+def _structural_match(result: dict, reading: dict, policy: dict | None = None) -> dict:
     """Stop before display when the reading and the executed query or rows disagree."""
     decision = result.get("decision")
     if decision not in {"ANSWER", "EXPLORATORY"}:
         return result
-    items = [str(item) for item in reading.get("items_included") or [] if str(item).startswith("PR-")]
+    subjects_cfg = (policy or {}).get("subjects") or {}
+    known_ids = {str(item.get("id") or "") for item in (subjects_cfg.get("catalog") or []) if item.get("id")}
+    id_pattern = str(subjects_cfg.get("id_pattern") or "").strip()
+    if not id_pattern:
+        access = load_access_policy(resolve_dataset(policy=policy))
+        id_pattern = (access.item_id_pattern() or "") if access is not None else ""
+    raw_items = [str(item) for item in reading.get("items_included") or [] if str(item).strip()]
+    if known_ids:
+        items = [item for item in raw_items if item in known_ids]
+    elif id_pattern:
+        items = [item for item in raw_items if re.fullmatch(id_pattern, item)]
+    else:
+        items = raw_items
     sql = str(result.get("sql") or "")
     exploratory = result.get("exploratory") or {}
     if not sql:
@@ -561,7 +576,12 @@ def _structural_match(result: dict, reading: dict) -> dict:
     rows = list(exploratory.get("rows") or [])
     if decision == "ANSWER" and items and sql:
         present = [item for item in items if item in sql]
-        sql_ids = set(__import__("re").findall(r"PR-\d{4}", sql))
+        if id_pattern:
+            sql_ids = set(re.findall(id_pattern, sql))
+        elif known_ids:
+            sql_ids = {cid for cid in known_ids if cid in sql}
+        else:
+            sql_ids = set()
         if sql_ids and not present:
             return _result("STOP", "coverage_mismatch", "The reading items do not match the executed query. No official answer is used.")
         if sql_ids and present and not set(items) <= sql_ids and sql_ids - set(items):
@@ -687,34 +707,48 @@ def _build_record(history, role, client) -> list[dict]:
 
 
 
-_CATALOG_DATES: dict[str, str] | None = None
+_CATALOG_DATES: dict[tuple[str, str, str], dict[str, str]] | None = {}
+
+
+def _catalog_dates_cache_key(policy: dict) -> tuple[str, str, str]:
+    ds = resolve_dataset(policy=policy) or str(policy.get("dataset_id") or policy.get("policy_id") or "")
+    return (ds, os.environ.get("AGENT_CONTEXT_ID", "").strip(), os.environ.get("GLUE_DATABASE", "").strip())
 
 
 def _catalog_dates(runtime, policy) -> dict[str, str]:
-    """Catalog item start dates from the promotions table. Empty when they cannot be read."""
+    """Catalog item dates from the declared entity table and date column. Empty when unavailable."""
     global _CATALOG_DATES
-    if _CATALOG_DATES is not None:
-        return _CATALOG_DATES
+    if _CATALOG_DATES is None:
+        _CATALOG_DATES = {}
+    cache_key = _catalog_dates_cache_key(policy)
+    if cache_key in _CATALOG_DATES:
+        return _CATALOG_DATES[cache_key]
+    subjects = policy.get("subjects") or {}
+    access = load_access_policy(resolve_dataset(policy=policy))
+    table = str(subjects.get("table") or (access.entity_table() if access is not None else "") or "").strip()
+    date_col = str(subjects.get("date_column") or (access.catalog_date_column() if access is not None else "") or "").strip()
+    if not table or not date_col:
+        return {}
     dates: dict[str, str] = {}
-    id_col = str((policy.get("subjects") or {}).get("id_column") or "id")
+    id_col = str(subjects.get("id_column") or (access.entity_id_column() if access is not None else "") or "id")
     sql = (
-        'SELECT DISTINCT "' + id_col + '", "start_date" FROM '
-        '"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/promotions"'
+        'SELECT DISTINCT "' + id_col + '", "' + date_col + '" FROM '
+        '"arn:aws:glue:<REGION>:<ACCOUNT_ID>:table/<GLUE_DATABASE>/' + table + '"'
     )
     try:
-        rows = runtime.execute_sql(sql, ["promotions"])
+        rows = runtime.execute_sql(sql, [table])
     except Exception:
         rows = []
     for row in rows or []:
         item = str(row.get(id_col) or "").strip()
-        start = str(row.get("start_date") or "").strip()
+        start = str(row.get(date_col) or "").strip()
         if item and len(start) >= 4 and start[:4].isdigit():
             dates[item] = start[:10]
-    known = {str(item.get("id") or "") for item in (policy.get("subjects") or {}).get("catalog") or []}
+    known = {str(item.get("id") or "") for item in subjects.get("catalog") or []}
     if dates and known and not (set(dates) & known):
         dates = {}
     if dates:
-        _CATALOG_DATES = dates
+        _CATALOG_DATES[cache_key] = dates
     return dates
 
 
@@ -986,7 +1020,7 @@ def _append_aggregate(result, reading, policy) -> dict:
 
 def _overlay_shared_access(policy: dict) -> dict:
     """Replace V1 access declarations with the shared access rulebook."""
-    access = load_access_policy()
+    access = load_access_policy(resolve_dataset(policy=policy))
     merged = json.loads(json.dumps(policy))
     if access is None:
         merged["role_permissions"] = {}
@@ -1024,17 +1058,27 @@ def _overlay_shared_access(policy: dict) -> dict:
     exploratory = dict(merged.get("exploratory") or {})
     exploratory["roles"] = {role: {"columns": roles[role].get("columns") or []} for role in roles}
     merged["exploratory"] = exploratory
+    merged["derived_outputs"] = {
+        str(dname).lower(): [str(c).lower() for c in ((dspec or {}).get("outputColumns") or [])]
+        for dname, dspec in (access.derived or {}).items()
+    }
     dimensions = []
     for dim_id, spec in (access.dimensions or {}).items():
-        local_id = "product" if dim_id == "sku" else dim_id
-        dimensions.append({
+        local_id = access.dimension_local_id(dim_id)
+        dim_entry = {
             "id": local_id,
             "aliases": [],
             "official": False,
             "official_roles": [],
             "exploratory_roles": sorted(roles),
             "access_id": dim_id,
-        })
+            "columns": list((spec or {}).get("columns") or []),
+            "extra_columns": list((spec or {}).get("extraColumns") or []),
+        }
+        pref_table = str((spec or {}).get("preferredTable") or "").strip()
+        if pref_table:
+            dim_entry["preferred_table"] = pref_table
+        dimensions.append(dim_entry)
     merged["dimensions"] = dimensions
     return merged
 
@@ -1504,7 +1548,7 @@ def _rerun_exploratory(runtime, policy, prompt, answer_text, source_queries, met
             rows = runtime.execute_sql(sql, tables)
         except Exception:
             rows = []
-    denial = check_executed(sql, rows, role, False)
+    denial = _check_executed(sql, rows, role, False, policy)
     if denial:
         return _result("DENIED", "denied", f"Role '{role}' is not authorized for that result.")
     return _exploratory(policy, prompt, "", sql, metric, role, rows, source_queries)

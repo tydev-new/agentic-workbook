@@ -1,0 +1,10 @@
+{
+  "canonical_repo": "agentic-workbook (V1)",
+  "files": {
+    "reading_contract.py": "7b11f4ee158c82f6d0019252f4f10ac3bb6b92f61a1b09f30de8da960cdd3aaa",
+    "rulebook.py": "5ffe2dbff06b6b49f3ba7d0133d153f8abd1762ffb56a6f98d6db9d580afe21c",
+    "sql_guard.py": "495bb8b3860381c7a5d826fa785e67a3a613b9e6cd6c78403c5f90f6d869e572",
+    "access_policy.json": "2d5dd1b116768ebe95aa6a972a12300f248d87cbc3b42fc2b19d50ed6710c5ba",
+    "breakdown_policy.json": "b58d75deb811c9d383521fae3acace2e5be72c53f5e4da729ecc51c2fb98ab98"
+  }
+}

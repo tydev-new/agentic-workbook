@@ -158,14 +158,31 @@ def _table_aliases(sql: str) -> list[tuple[str, str]]:
     return found
 
 
-def _scope_qualifier(sql: str, column: str) -> str:
+def _preferred_tables_for_column(policy: dict | None, column: str) -> set[str]:
+    col_l = str(column or "").strip().lower()
+    tables: set[str] = set()
+    for dim in (policy or {}).get("dimensions") or []:
+        if not isinstance(dim, dict):
+            continue
+        pref = str(dim.get("preferred_table") or dim.get("preferredTable") or "").strip().lower()
+        if not pref:
+            continue
+        dim_cols = {str(dim.get("id") or "").strip().lower()}
+        dim_cols.update(str(c).split(".")[-1].lower() for c in (dim.get("columns") or []))
+        if col_l in dim_cols:
+            tables.add(pref)
+    return tables
+
+
+def _scope_qualifier(sql: str, column: str, policy: dict | None = None) -> str:
     aliases = _table_aliases(sql)
-    preferred = [alias for table, alias in aliases if table in {"stores", "store"}]
-    if column == "region" and preferred:
+    pref_tables = _preferred_tables_for_column(policy, column)
+    preferred = [alias for table, alias in aliases if table in pref_tables] if pref_tables else []
+    if preferred:
         return preferred[0]
     if len(aliases) == 1:
         return aliases[0][1]
-    return preferred[0] if preferred else ""
+    return ""
 
 
 def _insert_before_tail(sql: str, clause: str) -> str:
@@ -198,7 +215,7 @@ def apply_role_scope(sql: str, policy: dict, role: str) -> str:
         return text
     clauses = []
     for column, values in allowed.items():
-        qualifier = _scope_qualifier(text, column)
+        qualifier = _scope_qualifier(text, column, policy)
         text = _ensure_scope_column(text, column, qualifier)
         if _sql_filters(text, column):
             continue
@@ -314,9 +331,13 @@ def exploratory_protected_columns(policy: dict, role: str) -> set[str]:
             exclusive -= public_inputs
         if names & allowed:
             granted.update(names | exclusive)
-        elif str(metric_id).lower() == "gross_margin_percent" and "gross_margin" in allowed:
-            # Margin percent is gross margin divided by net sales. If the role may explore margin, it may explore the percent.
-            granted.update(names)
+        else:
+            derived_from = str(spec.get("derived_from") or "").strip().lower()
+            derived_outputs = policy.get("derived_outputs") or {}
+            if derived_from and derived_from in allowed:
+                granted.update(names)
+            elif any(str(dname).lower() in allowed and (names & {str(c).lower() for c in cols}) for dname, cols in derived_outputs.items()):
+                granted.update(names)
         protected.update(names | exclusive)
     for column in policy.get("restricted_columns") or []:
         protected.add(str(column).lower())
@@ -373,11 +394,24 @@ def guard_exploratory_measures(sql: str, rows: list[dict], policy: dict, role: s
     return cleaned_rows, ""
 
 
-DIMENSION_COLUMNS = {
-    "region": {"region"},
-    "product": {"sku_id", "sku_name", "product", "product_id", "product_name"},
-    "store": {"store_id", "store_name", "store"},
-}
+def _dimension_columns(policy: dict | None) -> dict[str, set[str]]:
+    mapping: dict[str, set[str]] = {}
+    for item in (policy or {}).get("dimensions") or []:
+        if not isinstance(item, dict):
+            continue
+        dim_id = str(item.get("id") or "").strip().lower()
+        if not dim_id:
+            continue
+        cols = {dim_id}
+        access_id = str(item.get("access_id") or "").strip().lower()
+        if access_id:
+            cols.add(access_id)
+        for col in item.get("columns") or []:
+            cols.add(str(col).split(".")[-1].lower())
+        for col in item.get("extra_columns") or []:
+            cols.add(str(col).lower())
+        mapping[dim_id] = cols
+    return mapping
 
 
 def _dimension_allowed(dimension: dict, role: str) -> bool:
@@ -439,7 +473,7 @@ def disclosed_dimensions(sql: str, rows: list[dict], policy: dict) -> set[str]:
     for row in rows or []:
         names.update(str(key).lower() for key in row)
     found = set()
-    for dimension, columns in DIMENSION_COLUMNS.items():
+    for dimension, columns in _dimension_columns(policy).items():
         if names & columns:
             found.add(dimension)
     return found

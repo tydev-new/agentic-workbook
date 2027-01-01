@@ -12,7 +12,16 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-SCHEMA_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.1.0"
+
+DECISION_LABELS = ("ANSWER", "EXPLORATORY", "ASK", "STOP", "DENIED")
+OUTCOME_BY_DECISION: dict[str, str] = {
+    "ANSWER": "official",
+    "EXPLORATORY": "exploratory",
+    "ASK": "ask",
+    "STOP": "stop",
+    "DENIED": "denied",
+}
 
 ALLOWED_OPERATIONS = ("single", "compare", "difference", "ratio", "rank", "breakdown", "aggregate")
 ALLOWED_REQUEST_KINDS = ("official", "exploratory", "mixed", "other", "unclear")
@@ -20,6 +29,8 @@ ALLOWED_AGGREGATES = ("none", "average", "total")
 ALLOWED_RANK_ORDERS = ("none", "high_to_low", "low_to_high")
 ALLOWED_FOLLOWUPS = ("none", "replace", "add", "keep", "unclear")
 ALLOWED_PERIOD_KINDS = ("default", "range", "other", "unclear")
+ALLOWED_METRIC_SELECTIONS = ("named", "unspecified", "unclear")
+ALLOWED_PERIOD_SCOPES = ("approved", "outside_approved", "unspecified")
 ALLOWED_FAILURE_REASONS = ("unsupported", "restricted", "ambiguous", "system_error")
 
 # Complete registry of schema fields and their declared types.
@@ -32,6 +43,8 @@ SCHEMA_FIELDS: dict[str, str] = {
     "operations": "list[enum:ALLOWED_OPERATIONS]",
     "breakdown": "str",
     "period": "enum:ALLOWED_PERIOD_KINDS",
+    "metric_selection": "enum:ALLOWED_METRIC_SELECTIONS",
+    "period_scope": "enum:ALLOWED_PERIOD_SCOPES",
     "period_start": "date_or_none",
     "period_end": "date_or_none",
     "filters": "str",
@@ -71,6 +84,8 @@ MERGE_PRECEDENCE: dict[str, str] = {
     "operations": "agent_on_escalation",
     "breakdown": "agent_on_escalation",
     "period": "agent_on_escalation",
+    "metric_selection": "agent_on_escalation",
+    "period_scope": "agent_on_escalation",
     "period_start": "fill_if_none",
     "period_end": "fill_if_none",
     "filters": "agent_on_escalation",
@@ -332,6 +347,18 @@ def validate_json_reading(obj: dict[str, Any], contract: ReadingContract) -> dic
             raise ReadingParseError(f"invalid rank_order: {ro!r}", "ambiguous")
         normalized["rank_order"] = ro
 
+    if "metric_selection" in normalized and normalized["metric_selection"] is not None:
+        ms = str(normalized["metric_selection"]).strip().lower()
+        if ms not in ALLOWED_METRIC_SELECTIONS:
+            raise ReadingParseError(f"invalid metric_selection: {ms!r}", "ambiguous")
+        normalized["metric_selection"] = ms
+
+    if "period_scope" in normalized and normalized["period_scope"] is not None:
+        ps = str(normalized["period_scope"]).strip().lower()
+        if ps not in ALLOWED_PERIOD_SCOPES:
+            raise ReadingParseError(f"invalid period_scope: {ps!r}", "ambiguous")
+        normalized["period_scope"] = ps
+
     if "period" in normalized:
         per = str(normalized["period"] or "default").strip().lower()
         if per in ("", "none", "approved", "valid", "approved_default"):
@@ -428,6 +455,8 @@ CHECKER_FIELD_HANDLERS: dict[str, str] = {
     "operations": "handled",
     "breakdown": "handled",
     "period": "handled",
+    "metric_selection": "handled",
+    "period_scope": "handled",
     "period_start": "handled",
     "period_end": "handled",
     "filters": "handled",
